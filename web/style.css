@@ -415,10 +415,12 @@ h3 {
   pointer-events: none;
   z-index: 70;
 }
-.board.maximized-board { padding: 0; }
-.maximized-board .grid-stack .grid-stack-item-content.panel { inset: 0; border: 0; border-radius: 0; box-shadow: none; }
-.maximized-board .grid-stack-item-content.panel:focus-within::after { content: none; }
-.maximized-board .panel-resize { z-index: 21; }
+.board.borderless-board { padding: 0; }
+.borderless-board .grid-stack .grid-stack-item-content.panel,
+.component-flight.borderless-flight .grid-stack-item-content.panel { inset: 0; border: 0; border-radius: 0; box-shadow: none; }
+.borderless-board .grid-stack-item-content.panel:focus-within::after,
+.borderless-flight .grid-stack-item-content.panel:focus-within::after { content: none; }
+.borderless-board .panel-resize { z-index: 21; }
 .panel-header {
   height: 35px;
   min-height: 35px;

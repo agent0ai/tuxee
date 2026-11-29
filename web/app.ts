@@ -432,6 +432,18 @@ function componentTab(panel: Panel, activate?: () => void) {
     updateTab();
     return { group, tab, menu, updateTab };
 }
+// A lone window covering every cell renders borderless like maximized presentation without entering it.
+function borderless(ws: Workspace, compact: boolean) {
+    if (compact) return false;
+    if (ws.maximized) return true;
+    const shown = visiblePanels(ws);
+    return shown.length === 1 && shown[0].x === 0 && shown[0].y === 0 && shown[0].w === ws.columns && shown[0].h === ws.rows;
+}
+function flightFrame(value: Mounted) {
+    const flight = el('div', 'grid-stack component-flight');
+    flight.classList.toggle('borderless-flight', value.board.classList.contains('borderless-board'));
+    return flight;
+}
 function cellHeight(value: Mounted) { return Math.max(140, value.gridEl.clientHeight / value.ws.rows); }
 function syncWorkspace(value: Mounted, previousRects?: Map<string, DOMRect>) {
     const { ws, board, gridEl, items } = value;
@@ -442,7 +454,7 @@ function syncWorkspace(value: Mounted, previousRects?: Map<string, DOMRect>) {
     if (rotated) changed();
     if (compact !== value.compact || rotated) { value.grid?.destroy(false); value.grid = undefined; value.compact = compact; }
     board.classList.toggle('compact-board', compact);
-    board.classList.toggle('maximized-board', !compact && !!ws.maximized);
+    board.classList.toggle('borderless-board', borderless(ws, compact));
     if (!compact && ws.maximized) ws.active = ws.maximized;
     else if (!compact && ws.panels.find(p => p.id === ws.active)?.minimized) ws.active = visiblePanels(ws)[0]?.id || '';
     if (!ws.panels.some(p => p.id === ws.active)) ws.active = (compact ? ws.panels : visiblePanels(ws))[0]?.id || '';
@@ -904,8 +916,9 @@ function beginDrag(event: PointerEvent, kind: Kind, existing?: Panel, favorite?:
         if (!rect) { hidePreview(); return; }
         const layout = dropLayout(ws, panel, rect, true);
         if (layout) where = { layout, rect };
-        // A successful drop leaves maximized presentation and restores the board's padding.
-        const inset = ws.maximized ? parseFloat(getComputedStyle(value.board).getPropertyValue('--board-padding')) : 0;
+        // Preview where the drop settles: leaving borderless presentation restores the board's padding.
+        const inset = value.board.classList.contains('borderless-board') && !(layout && borderless({ ...ws, maximized: undefined, panels: ws.panels.map(p => layout.find(next => next.id === p.id) || p).concat(layout.filter(next => !ws.panels.some(p => p.id === next.id))) }, false))
+            ? parseFloat(getComputedStyle(value.board).getPropertyValue('--board-padding')) : 0;
         const width = (grid.width - 2 * inset) / ws.columns, height = (grid.height - 2 * inset) / ws.rows;
         showPreview(value.gridEl, { x: inset + rect.x * width, y: inset + rect.y * height, w: rect.w * width, h: rect.h * height }, 'empty', !layout);
     }, { signal: events.signal });
@@ -997,7 +1010,7 @@ async function movePanel(panel: Panel, target: Workspace, preview?: DOMRect) {
             || document.querySelector<HTMLElement>('.workspace-tabs > .overflow-toggle, .workspace-tab-actions > .overflow-toggle');
         if (!panel.minimized && tab && from.width && from.height && duration(220)) {
             const to = tab.getBoundingClientRect();
-            flight = el('div', 'grid-stack component-flight');
+            flight = flightFrame(source);
             Object.assign(flight.style, { left: `${from.x}px`, top: `${from.y}px`, width: `${from.width}px`, height: `${from.height}px` });
             Object.assign(node.style, { left: '0', top: '0', width: '100%', height: '100%', transform: 'none' });
             node.classList.remove('panel-dragging');
@@ -1160,7 +1173,7 @@ function minimizeWindow(panel: Panel, from?: DOMRect) {
     const tab = root.querySelector<HTMLElement>(`[data-component-name="${panel.id}"]`);
     const to = (tab?.checkVisibility() ? tab : root.querySelector<HTMLElement>('.window-bar .overflow-toggle'))?.getBoundingClientRect();
     if (!to?.width || !from.width || !duration(320)) return;
-    const node = item.node, style = node.getAttribute('style'), flight = el('div', 'grid-stack component-flight');
+    const node = item.node, style = node.getAttribute('style'), flight = flightFrame(value);
     Object.assign(flight.style, { left: `${from.x}px`, top: `${from.y}px`, width: `${size.width}px`, height: `${size.height}px` });
     Object.assign(node.style, { left: '0', top: '0', width: '100%', height: '100%' });
     node.hidden = false; node.inert = true; flight.append(node); document.body.append(flight);
