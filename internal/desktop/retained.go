@@ -124,7 +124,7 @@ func Restore(user identity.User, owner *keeper.Client) (*Display, error) {
 
 func retainedProcess(job *keeper.Job, address string) *process {
 	p := &process{address: address, job: job, done: make(chan struct{})}
-	go func() { _ = job.Wait(); p.mu.Lock(); p.exited = true; p.mu.Unlock(); close(p.done) }()
+	go func() { _, _ = job.Wait(); p.mu.Lock(); p.exited = true; p.mu.Unlock(); close(p.done) }()
 	return p
 }
 

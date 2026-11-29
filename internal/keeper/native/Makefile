@@ -3,7 +3,7 @@ CFLAGS = -std=c11 -Os -flto -Wall -Wextra -Werror -Wformat=2 -Wconversion -Wshad
 LDFLAGS = -Wl,--gc-sections,-z,relro,-z,now -s
 
 ../keeper.bin: keeper.c
-	$(CC) $(CFLAGS) -fPIE -static-pie $< $(LDFLAGS) -o $@
+	$(CC) $(CPPFLAGS) $(CFLAGS) -fPIE -static-pie $< $(LDFLAGS) -o $@
 
 .PHONY: check
 check:

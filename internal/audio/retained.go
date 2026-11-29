@@ -195,7 +195,7 @@ func (a *runtime) watchJob(job *keeper.Job) {
 	a.job = job
 	a.exited = make(chan struct{})
 	exited := a.exited
-	go func() { _ = job.Wait(); close(exited) }()
+	go func() { _, _ = job.Wait(); close(exited) }()
 }
 
 func (a *runtime) startRetainedLocked() error {

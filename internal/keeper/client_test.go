@@ -9,6 +9,8 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 	"tuxee/internal/identity"
@@ -108,7 +110,13 @@ func TestGuardianDeathWakesWaiters(t *testing.T) {
 		t.Fatal(err)
 	}
 	jobDone, acceptDone := make(chan error, 1), make(chan error, 1)
-	go func() { jobDone <- job.Wait() }()
+	go func() {
+		exited, err := job.Wait()
+		if exited {
+			t.Error("connection loss reported a confirmed exit")
+		}
+		jobDone <- err
+	}()
 	go func() { _, err := c.Accept(ctx, 2); acceptDone <- err }()
 	// Both waiters must already be asleep when the guardian disappears.
 	time.Sleep(100 * time.Millisecond)
@@ -130,6 +138,33 @@ func TestGuardianDeathWakesWaiters(t *testing.T) {
 	case <-wake:
 	default:
 		t.Error("guardian death did not wake output reader")
+	}
+}
+
+func TestJobWaitConfirmsNonzeroExit(t *testing.T) {
+	_, job, _, _ := fixture(t, "exit 7")
+	if exited, err := job.Wait(); !exited || err == nil {
+		t.Fatalf("expected confirmed exit with error: %v (%v)", exited, err)
+	}
+}
+
+func TestCleanupReapsSeparateSession(t *testing.T) {
+	c, job, _, _ := fixture(t, "/usr/bin/setsid /bin/sh -c 'printf \"%s\\n\" \"$$\"; exec /bin/sleep 60' & wait")
+	record := next(t, c, c.Head)
+	child, err := strconv.Atoi(strings.TrimSpace(string(record.Data)))
+	if err != nil || child < 2 {
+		t.Fatalf("expected descendant PID: %q (%v)", record.Data, err)
+	}
+	if group, err := unix.Getpgid(child); err != nil || group != child {
+		t.Fatalf("descendant has no independent process group: %d (%v)", group, err)
+	}
+	if err = c.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	for _, pid := range []int{job.PID, child} {
+		if err = unix.Kill(pid, 0); err != unix.ESRCH {
+			t.Fatalf("process %d survived acknowledged cleanup: %v", pid, err)
+		}
 	}
 }
 
@@ -294,8 +329,8 @@ func TestBackpressureAndFinalOutput(t *testing.T) {
 	if total != 8388608+5 {
 		t.Fatal("lost output", total)
 	}
-	if err = j.Wait(); err != nil {
-		t.Fatal(err)
+	if exited, err := j.Wait(); err != nil || !exited {
+		t.Fatalf("expected confirmed exit: %v (%v)", exited, err)
 	}
 }
 

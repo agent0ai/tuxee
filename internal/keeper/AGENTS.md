@@ -21,6 +21,7 @@ Own credential-dropped directory/socket access, embedded helper execution, descr
 - Native cleanup is unprivileged. If descendants changed UID, root Go may assist using SO_PEERPIDFD and pinned proc descriptors, deriving children only from the kernel. Older kernels without SO_PEERPIDFD cannot provide this assistance; report failure and preserve metadata. Never trust protocol-supplied PIDs for privileged signals.
 - Build before Go compilation: `make -C internal/keeper/native` with musl-tools, make and binutils. Docker supplies a separate native builder and adds no guardian runtime packages.
 - Go watches both journal notifications and controller socket hangup through its poller. Guardian death must wake output, process and accept waiters even with no further request or eventfd write; do not add polling intervals or a blocked OS thread per helper.
+- Job waits distinguish a confirmed exit, including a nonzero status, from a transport or protocol failure.
 
 # Work Guidance
 

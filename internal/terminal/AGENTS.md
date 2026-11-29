@@ -28,6 +28,8 @@ Attachment loss never kills a shell. There is no idle or detached timeout. Expli
 
 With archival enabled, output EOF captures final text and releases the ended session/engine; API lookup falls back to its archive. Isolated managers without an installation ID retain ended output in memory for attachment tests. The frontend must persist a new session ID before connecting, and coalesce creation while its panel is being remounted.
 
+A guardian transport failure alone does not prove shell exit. Preserve the exit state and shell/audio resources until the guardian confirms exit or cleanup succeeds.
+
 Serialize process-group signals with child reaping. Never signal a retained terminal's numeric PID after it has exited and been reaped.
 
 `WorkingDirectory` resolves the live tracked terminal process's `/proc/PID/cwd` through the credential-dropped file worker. Hold the session lock through the bounded, cancellable lookup so PID reuse cannot redirect it; reject closed or reaped sessions. The result is the process's current directory, not historical output or necessarily a nested shell's directory.

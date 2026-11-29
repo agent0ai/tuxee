@@ -113,6 +113,7 @@ type Session struct {
 	readDone       chan struct{}
 	releaseShell   func()
 	releaseAudio   func()
+	releaseOnce    sync.Once
 	shellDirectory string
 }
 
@@ -305,37 +306,22 @@ func (m *Manager) Create(user identity.User, directory, name string, columns, ro
 	go s.readOutput()
 	go s.writeInput()
 	s.checkpointLocked()
-	go func() {
-		if job != nil {
-			_ = job.Wait()
-			s.mu.Lock()
-			if s.detached {
-				s.mu.Unlock()
-				close(s.exited)
-				return
-			}
-			s.mu.Unlock()
-		} else {
+	if job != nil {
+		go s.waitRetainedExit(job)
+	} else {
+		go func() {
+			defer close(s.exited)
 			// Keep the PID allocated until group signaling and reaping can be serialized.
 			var status unix.Siginfo
 			for unix.Waitid(unix.P_PID, cmd.Process.Pid, &status, unix.WEXITED|unix.WNOWAIT, nil) == unix.EINTR {
 			}
-		}
-		s.mu.Lock()
-		if job == nil {
+			s.mu.Lock()
 			_ = cmd.Wait()
-		}
-		s.info.Exited = true
-		if s.info.TerminatedAt == nil {
-			terminated := time.Now().UTC()
-			s.info.TerminatedAt = &terminated
-		}
-		s.mu.Unlock()
-		display.Close()
-		releaseAudio()
-		releaseShell()
-		close(s.exited)
-	}()
+			s.recordExitLocked()
+			s.mu.Unlock()
+			s.releaseProcessResources()
+		}()
+	}
 	return s, nil
 }
 
@@ -791,6 +777,23 @@ func (s *Session) writeInput() {
 }
 
 func (s *Session) Close() error { return s.close(true) }
+
+func (s *Session) recordExitLocked() {
+	s.info.Exited = true
+	if s.info.TerminatedAt == nil {
+		terminated := time.Now().UTC()
+		s.info.TerminatedAt = &terminated
+	}
+}
+
+func (s *Session) releaseProcessResources() {
+	s.releaseOnce.Do(func() {
+		s.Display.Close()
+		s.releaseAudio()
+		s.releaseShell()
+	})
+}
+
 func (s *Session) close(explicit bool) error {
 	s.manager.mu.Lock()
 	s.mu.Lock()
@@ -859,6 +862,7 @@ func (s *Session) destroy() {
 	if s.keeper != nil {
 		s.keeper.Close()
 		<-s.exited
+		s.releaseProcessResources()
 		return
 	}
 	select {

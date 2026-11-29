@@ -177,6 +177,53 @@ func TestRetainedGUIRecovery(t *testing.T) {
 	}
 }
 
+func TestRetainedDisconnectDoesNotMarkShellExited(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("credential worker")
+	}
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	user, err := identity.Lookup("root")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager()
+	m.HistoryInstance = "keeper-disconnect"
+	s, err := m.Create(user, user.Home, "Retained", 80, 24, "", "#000000", "#ffffff", "bash", true, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		m.Detach()
+		client, err := keeper.Connect(user, s.Info().ID, m.HistoryInstance)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		if err := client.Stop(); err != nil {
+			t.Error(err)
+		}
+		client.Close()
+		s.releaseShell()
+	}()
+	m.mu.Lock()
+	defer func() {
+		// Let the output reader finish through detach after inspecting the job watcher.
+		s.mu.Lock()
+		s.detached = true
+		s.mu.Unlock()
+		m.mu.Unlock()
+	}()
+	s.keeper.Close()
+	select {
+	case <-s.exited:
+	case <-time.After(5 * time.Second):
+		t.Fatal("job waiter did not wake on disconnect")
+	}
+	if info := s.Info(); info.Exited || info.TerminatedAt != nil {
+		t.Fatalf("disconnect was recorded as process exit: %+v", info)
+	}
+}
+
 func TestRetainedManagerRecovery(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("credential worker")

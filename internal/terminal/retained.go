@@ -257,26 +257,25 @@ func (m *Manager) adoptSessionLocked(user identity.User, record files.TerminalRe
 	if display != nil {
 		go s.watchDisplay()
 	}
-	go func() {
-		_ = job.Wait()
-		s.mu.Lock()
-		detached := s.detached
-		if !detached {
-			s.info.Exited = true
-			if s.info.TerminatedAt == nil {
-				now := time.Now().UTC()
-				s.info.TerminatedAt = &now
-			}
-		}
-		s.mu.Unlock()
-		if !detached {
-			s.Display.Close()
-			s.releaseAudio()
-			s.releaseShell()
-		}
-		close(s.exited)
-	}()
+	go s.waitRetainedExit(job)
 	return nil
+}
+
+func (s *Session) waitRetainedExit(job *keeper.Job) {
+	defer close(s.exited)
+	confirmed, _ := job.Wait()
+	if !confirmed {
+		return
+	}
+	s.mu.Lock()
+	detached := s.detached
+	if !detached {
+		s.recordExitLocked()
+	}
+	s.mu.Unlock()
+	if !detached {
+		s.releaseProcessResources()
+	}
 }
 
 // Detach is used for a server restart. Explicit session Close remains destructive.

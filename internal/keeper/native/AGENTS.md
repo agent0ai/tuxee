@@ -16,6 +16,8 @@ Protocol 2 uses a 32-byte big-endian header: magic `0x54584b32`, operation, payl
 
 Keep exited job leaders unreaped until replacement/cleanup to pin process groups. Act as a subreaper and reap all descendants before acknowledging closure. Release directory ownership before the success acknowledgement. ACCEPT retains a pending connection until relay commit or rejection, surviving a controller crash between those operations. Job-owned descriptors close on leader exit; TRACK's last EOF triggers cleanup.
 
+Use a procfs PID scan when the kernel omits `/proc/thread-self/children`. Verify direct child identity with non-reaping `waitid` before signalling, including adopted descendants in separate process groups.
+
 # Work Guidance
 
 Poll a relay endpoint only while it can read or has buffered bytes to write; a hung-up descriptor still wakes poll with zero requested events. Handle hangup even without writable readiness. Propagate read EOF after its buffered bytes drain. If a destination stops accepting writes, stop reading its source; continue forwarding buffered and unread bytes in the reverse direction until it also ends.
@@ -25,6 +27,8 @@ Use libc/Linux APIs and hardened static PIE builds. Keep stdout/stderr startup d
 # Verification
 
 Use the parent package's real-system checks plus compiler warnings, ASan/UBSan and Docker footprint measurements.
+
+Build a throwaway helper with `CPPFLAGS` setting `CHILDREN_PATH` to a missing procfs path. Run `TestCleanupReapsSeparateSession` as root with `TUXEE_KEEPER_TEST_BINARY` pointing to that helper to exercise the path used without CONFIG_PROC_CHILDREN.
 
 # Child DOX Index
 

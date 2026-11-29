@@ -479,21 +479,23 @@ func (j *Job) Signal(signal unix.Signal) error {
 	_, err := j.Client.call(opSignal, j.Slot, uint64(signal), nil)
 	return err
 }
-func (j *Job) Wait() error {
+
+// Wait reports whether an exit was confirmed, including a nonzero exit status.
+func (j *Job) Wait() (bool, error) {
 	for {
 		wake := j.Client.Changed()
 		p, err := j.Client.call(opStatus, j.Slot, 0, nil)
 		if err != nil {
-			return err
+			return false, err
 		}
 		if int(p.arg) != j.PID {
-			return errors.New("keeper job replaced")
+			return false, errors.New("keeper job replaced")
 		}
 		if p.aux>>32 != 0 {
 			if uint32(p.aux) != 0 {
-				return fmt.Errorf("job exit status %d", uint32(p.aux))
+				return true, fmt.Errorf("job exit status %d", uint32(p.aux))
 			}
-			return nil
+			return true, nil
 		}
 		<-wake
 	}

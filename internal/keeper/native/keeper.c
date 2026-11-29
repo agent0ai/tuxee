@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include <arpa/inet.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -23,6 +24,10 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+
+#ifndef CHILDREN_PATH
+#define CHILDREN_PATH "/proc/thread-self/children"
+#endif
 
 /* Protocol 2 is independent of application releases. All integers are big endian.
  * Header: magic, operation, payload length, errno, argument, auxiliary (32 bytes).
@@ -350,14 +355,38 @@ respond:
 }
 
 static int child_action(pid_t pid, int signal_number) {
-    if (signal_number) return kill(pid,signal_number) && errno!=ESRCH ? errno : 0;
+    if (signal_number) {
+        /* Only this thread reaps children, so waitid pins a verified child until the signal. */
+        siginfo_t status={0};
+        if (waitid(P_PID,(id_t)pid,&status,WEXITED|WNOHANG|WNOWAIT)) return errno==ECHILD ? 0 : errno;
+        return kill(pid,signal_number) && errno!=ESRCH ? errno : 0;
+    }
     unsigned i=1; while (i<JOBS && jobs[i].pid!=pid) i++;
     if (i==JOBS) waitpid(pid,NULL,WNOHANG);
     return 0;
 }
 
+static int scan_children(int signal_number) {
+    DIR *proc=opendir("/proc");
+    if (!proc) return errno;
+    int error=0;
+    for (;;) {
+        errno=0;
+        struct dirent *entry=readdir(proc);
+        if (!entry) { if (errno) error=errno; break; }
+        char *end;
+        long pid=strtol(entry->d_name,&end,10);
+        if (*end || pid<=1 || pid>INT_MAX) continue;
+        int result=child_action((pid_t)pid,signal_number);
+        if (result) error=result;
+    }
+    closedir(proc);
+    return error;
+}
+
 static int children(int signal_number) {
-    int fd=open("/proc/thread-self/children",O_RDONLY|O_CLOEXEC);
+    int fd=open(CHILDREN_PATH,O_RDONLY|O_CLOEXEC);
+    if (fd<0 && errno==ENOENT) return scan_children(signal_number);
     if (fd<0) return errno;
     char bytes[256]; unsigned pid=0; int error=0;
     for (;;) {
