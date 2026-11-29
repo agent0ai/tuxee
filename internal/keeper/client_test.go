@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"tuxee/internal/i18n"
 	"tuxee/internal/identity"
 
 	"github.com/creack/pty"
@@ -29,7 +31,7 @@ func TestMain(m *testing.M) {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "__keeper" {
 		if err := Worker(); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			_ = json.NewEncoder(os.Stderr).Encode(i18n.Describe(err))
 			os.Exit(1)
 		}
 		os.Exit(0)

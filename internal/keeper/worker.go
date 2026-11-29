@@ -6,13 +6,15 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 	"tuxee/internal/files"
+	"tuxee/internal/i18n"
 	"tuxee/internal/identity"
 
 	"golang.org/x/sys/unix"
@@ -53,31 +55,41 @@ func Worker() error {
 		} else {
 			f, err = files.TerminalDirectory(r.ID, r.Instance, r.Create)
 		}
-		if err == nil && r.Operation == "connect" {
+		if err != nil {
+			return phaseError(r.ID, "backend.keeper.metadata", err)
+		}
+		if r.Operation == "connect" {
 			err = f.Chdir()
 			f.Close()
 			f = nil
+			if err != nil {
+				return phaseError(r.ID, "backend.keeper.metadata", err)
+			}
+			var fd int
+			fd, err = unix.Socket(unix.AF_UNIX, unix.SOCK_SEQPACKET|unix.SOCK_CLOEXEC, 0)
 			if err == nil {
-				var fd int
-				fd, err = unix.Socket(unix.AF_UNIX, unix.SOCK_SEQPACKET|unix.SOCK_CLOEXEC, 0)
+				f = os.NewFile(uintptr(fd), "keeper-control")
+				err = unix.Connect(fd, &unix.SockaddrUnix{Name: "keeper.sock"})
 				if err == nil {
-					f = os.NewFile(uintptr(fd), "keeper-control")
-					err = unix.Connect(fd, &unix.SockaddrUnix{Name: "keeper.sock"})
-					if err == nil {
-						var peer *unix.Ucred
-						peer, err = unix.GetsockoptUcred(fd, unix.SOL_SOCKET, unix.SO_PEERCRED)
-						if err == nil && peer.Uid != uint32(os.Geteuid()) {
-							err = os.ErrPermission
-						}
+					var peer *unix.Ucred
+					peer, err = unix.GetsockoptUcred(fd, unix.SOL_SOCKET, unix.SO_PEERCRED)
+					if err == nil && peer.Uid != uint32(os.Geteuid()) {
+						err = os.ErrPermission
 					}
 				}
+			}
+			if err != nil {
+				err = phaseError(r.ID, "backend.keeper.socket", err)
 			}
 		}
 	case "path":
 		if !filepath.IsAbs(r.Path) {
-			return os.ErrInvalid
+			return phaseError("", "backend.keeper.workingDirectory", i18n.New("backend.terminal.workingDirectoryMustBeAbsolute"))
 		}
 		f, err = os.OpenFile(r.Path, os.O_RDONLY|unix.O_DIRECTORY, 0)
+		if err != nil {
+			return phaseError("", "backend.keeper.workingDirectory", err)
+		}
 	default:
 		return os.ErrInvalid
 	}
@@ -92,9 +104,17 @@ func Worker() error {
 }
 
 func access(user identity.User, request accessRequest) (*os.File, error) {
+	phase := "backend.keeper.metadata"
+	switch request.Operation {
+	case "path":
+		phase = "backend.keeper.workingDirectory"
+	case "connect":
+		phase = "backend.keeper.socket"
+	}
+	fail := func(err error) (*os.File, error) { return nil, phaseError(request.ID, phase, err) }
 	pair, err := unix.Socketpair(unix.AF_UNIX, unix.SOCK_SEQPACKET|unix.SOCK_CLOEXEC, 0)
 	if err != nil {
-		return nil, err
+		return fail(err)
 	}
 	parent, child := os.NewFile(uintptr(pair[0]), "keeper-access"), os.NewFile(uintptr(pair[1]), "keeper-access-child")
 	defer parent.Close()
@@ -113,17 +133,21 @@ func access(user identity.User, request accessRequest) (*os.File, error) {
 	var diagnostic bytes.Buffer
 	cmd.Stderr = &diagnostic
 	if err = cmd.Run(); err != nil {
-		return nil, fmt.Errorf("keeper access: %s: %w", diagnostic.String(), err)
+		var message i18n.Message
+		if json.Unmarshal(diagnostic.Bytes(), &message) == nil && message.Key == "backend.keeper.failed" {
+			return nil, withExitStatus(err, &message, cmd.ProcessState.ExitCode())
+		}
+		return fail(withDiagnostic(err, diagnostic.String()))
 	}
 	data = make([]byte, 1)
 	control := make([]byte, unix.CmsgSpace(4))
 	_, n, flags, _, err := unix.Recvmsg(pair[0], data, control, unix.MSG_CMSG_CLOEXEC|unix.MSG_DONTWAIT)
 	if err != nil {
-		return nil, err
+		return fail(err)
 	}
 	messages, err := unix.ParseSocketControlMessage(control[:n])
 	if err != nil {
-		return nil, err
+		return fail(err)
 	}
 	var descriptors []int
 	for _, msg := range messages {
@@ -137,9 +161,32 @@ func access(user identity.User, request accessRequest) (*os.File, error) {
 		for _, fd := range descriptors {
 			unix.Close(fd)
 		}
-		return nil, errors.New("invalid keeper access response")
+		return fail(i18n.New("backend.keeper.invalidAccessResponse"))
 	}
 	return os.NewFile(uintptr(descriptors[0]), "keeper-access-result"), nil
+}
+
+func phaseError(id, phase string, err error) error {
+	helper := "tuxee-keeper"
+	switch id {
+	case "audio":
+		helper += "/audio"
+	case "":
+	default:
+		helper += "/terminal"
+	}
+	return i18n.Wrap("backend.keeper.failed", err, i18n.Vars{"helper": helper, "phase": i18n.Message{Key: phase}, "detail": i18n.Describe(err)})
+}
+
+func withExitStatus(err error, detail *i18n.Message, status int) error {
+	return i18n.Wrap("backend.keeper.exitStatus", err, i18n.Vars{"detail": detail, "status": status})
+}
+
+func withDiagnostic(err error, diagnostic string) error {
+	if detail := strings.TrimSpace(diagnostic); detail != "" {
+		return i18n.Wrap("backend.keeper.diagnostic", err, i18n.Vars{"detail": i18n.Describe(err), "diagnostic": detail})
+	}
+	return err
 }
 
 func OpenDirectory(user identity.User, path string) (*os.File, error) {
@@ -152,7 +199,11 @@ func Connect(user identity.User, id, instance string) (*Client, error) {
 		return nil, err
 	}
 	defer f.Close()
-	return attach(f)
+	c, err := attach(f)
+	if err != nil {
+		return nil, phaseError(id, "backend.keeper.hello", err)
+	}
+	return c, nil
 }
 
 func Start(user identity.User, id, instance string) (*Client, error) {
@@ -161,43 +212,78 @@ func Start(user identity.User, id, instance string) (*Client, error) {
 		return nil, err
 	}
 	defer dir.Close()
-	return startDirectory(user, dir, func() (*Client, error) { return Connect(user, id, instance) })
-}
-
-func startDirectory(user identity.User, dir *os.File, connect func() (*Client, error)) (*Client, error) {
 	binary, err := executable()
 	if err != nil {
-		return nil, err
+		return nil, phaseError(id, "backend.keeper.loadHelper", err)
 	}
 	cmd := user.Command(context.Background(), "/proc/self/fd/4")
 	cmd.Args[0] = "tuxee-keeper"
 	cmd.SysProcAttr.Pdeathsig = 0
 	cmd.SysProcAttr.Setsid = true
 	cmd.ExtraFiles = []*os.File{dir, binary}
-	ready, err := cmd.StderrPipe()
+	stop, err := startHelper(cmd)
 	if err != nil {
-		return nil, err
+		return nil, phaseError(id, "backend.keeper.startup", err)
 	}
-	if err = cmd.Start(); err != nil {
-		ready.Close()
-		return nil, err
-	}
-	go cmd.Wait()
-	diagnostics := make(chan []byte, 1)
-	go func() { b, _ := io.ReadAll(io.LimitReader(ready, 4096)); diagnostics <- b; ready.Close() }()
-	select {
-	case b := <-diagnostics:
-		if len(b) > 0 {
-			return nil, fmt.Errorf("keeper startup: %s", b)
-		}
-	case <-time.After(5 * time.Second):
-		cmd.Process.Kill()
-		ready.Close()
-		return nil, errors.New("keeper startup timed out")
-	}
-	c, err := connect()
+	c, err := Connect(user, id, instance)
 	if err != nil {
-		cmd.Process.Kill()
+		stop()
 	}
 	return c, err
+}
+
+func startHelper(cmd *exec.Cmd) (func(), error) {
+	const marker = "TUXEE_KEEPER_READY\n"
+	const maxDiagnostic = 4096
+	// Wait must leave the startup reader open even when the child exits first.
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		return nil, err
+	}
+	defer reader.Close()
+	defer writer.Close()
+	deadline := time.Now().Add(5 * time.Second)
+	if err := reader.SetReadDeadline(deadline); err != nil {
+		return nil, err
+	}
+	cmd.Stderr = writer
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	writer.Close()
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	// Reap asynchronously so a stuck child cannot extend the startup deadline.
+	stop := func() { cmd.Process.Kill() }
+	output, err := io.ReadAll(io.LimitReader(reader, maxDiagnostic+1))
+	if err == nil && string(output) == marker {
+		return stop, nil
+	}
+	switch {
+	case err != nil:
+		stop()
+	case len(output) > maxDiagnostic:
+		stop()
+		output = output[:maxDiagnostic]
+		err = i18n.New("backend.keeper.diagnosticLimit", i18n.Vars{"maxBytes": maxDiagnostic})
+	default:
+		timer := time.NewTimer(time.Until(deadline))
+		defer timer.Stop()
+		select {
+		case err = <-exited:
+			failure := i18n.Wrap("backend.keeper.noReadiness", err, nil)
+			if status := cmd.ProcessState.ExitCode(); status >= 0 {
+				err = withExitStatus(err, &failure.Message, status)
+			} else {
+				err = withDiagnostic(failure, err.Error())
+			}
+		case <-timer.C:
+			stop()
+			err = os.ErrDeadlineExceeded
+		}
+	}
+	if errors.Is(err, os.ErrDeadlineExceeded) {
+		err = i18n.Wrap("backend.keeper.readinessTimeout", err, nil)
+	}
+	return nil, withDiagnostic(err, string(output))
 }

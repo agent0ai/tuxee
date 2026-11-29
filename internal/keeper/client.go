@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"sync"
 	"time"
+	"tuxee/internal/i18n"
 
 	"golang.org/x/sys/unix"
 )
@@ -86,7 +87,7 @@ func receive(conn *net.UnixConn) (packet, error) {
 		}
 	}
 	if err == nil && (flags&(unix.MSG_TRUNC|unix.MSG_CTRUNC) != 0 || n < headerSize || binary.BigEndian.Uint32(data) != magic || int(binary.BigEndian.Uint32(data[8:])) != n-headerSize) {
-		err = errors.New("invalid keeper protocol packet")
+		err = i18n.New("backend.keeper.invalidPacket")
 	}
 	if err == nil {
 		p.op = binary.BigEndian.Uint32(data[4:])
@@ -113,13 +114,13 @@ func attach(file *os.File) (*Client, error) {
 	socket, ok := conn.(*net.UnixConn)
 	if !ok {
 		conn.Close()
-		return nil, errors.New("keeper connection is not Unix")
+		return nil, i18n.New("backend.keeper.notUnixSocket")
 	}
 	socket.SetReadDeadline(time.Now().Add(5 * time.Second))
 	hello, err := receive(socket)
 	socket.SetReadDeadline(time.Time{})
 	if err == nil && (hello.op != 0x80000000 || len(hello.fds) != 1) {
-		err = errors.New("unsupported keeper protocol")
+		err = i18n.New("backend.keeper.unsupportedProtocol")
 	}
 	if err != nil {
 		socket.Close()

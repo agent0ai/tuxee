@@ -450,7 +450,10 @@ int main(void) {
     if (signal_fd<0) fail("signalfd");
     int null=open("/dev/null",O_RDWR|O_CLOEXEC);
     if (null<0) fail("null");
-    for (int i=0;i<3;i++) if (dup2(null,i)<0) fail("detach stdio");
+    for (int i=0;i<2;i++) if (dup2(null,i)<0) fail("detach stdio");
+    static const char ready[]="TUXEE_KEEPER_READY\n";
+    if (write(STDERR_FILENO,ready,sizeof(ready)-1)!=(ssize_t)(sizeof(ready)-1)) fail("signal readiness");
+    if (dup2(null,STDERR_FILENO)<0) fail("detach stderr");
     close(null);
     int stopping=0;
     while (!stopping) {

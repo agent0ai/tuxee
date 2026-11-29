@@ -57,7 +57,7 @@ func main() {
 		switch os.Args[1] {
 		case "__keeper":
 			if err := keeper.Worker(); err != nil {
-				fmt.Fprintln(os.Stderr, err)
+				_ = json.NewEncoder(os.Stderr).Encode(i18n.Describe(err))
 				os.Exit(1)
 			}
 			return

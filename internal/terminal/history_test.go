@@ -2,6 +2,7 @@ package terminal
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"tuxee/internal/files"
+	"tuxee/internal/i18n"
 	"tuxee/internal/identity"
 	"tuxee/internal/keeper"
 )
@@ -17,7 +19,7 @@ import (
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "__keeper" {
 		if err := keeper.Worker(); err != nil {
-			os.Stderr.WriteString(err.Error())
+			_ = json.NewEncoder(os.Stderr).Encode(i18n.Describe(err))
 			os.Exit(1)
 		}
 		os.Exit(0)
