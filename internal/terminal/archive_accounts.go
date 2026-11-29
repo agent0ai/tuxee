@@ -89,7 +89,7 @@ func (m *Manager) cleanArchives() {
 		}
 		user, err := identity.Lookup(name)
 		if err == nil && user.UID == uid {
-			m.PruneHistory(user)
+			m.RecoverHistory(user)
 		}
 	}
 }

@@ -4,13 +4,20 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
 	"time"
+	"tuxee/internal/files"
 	"tuxee/internal/i18n"
 	"tuxee/internal/identity"
 	"tuxee/internal/keeper"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestEnginePersistentCheckpoint(t *testing.T) {
@@ -149,7 +156,7 @@ func TestRetainedGUIRecovery(t *testing.T) {
 	m.Detach()
 	broken := NewManager()
 	broken.HistoryInstance = m.HistoryInstance
-	broken.PruneHistory(u)
+	broken.RecoverHistory(u)
 	recoverable, err := broken.Get(u, id)
 	if err != nil {
 		t.Fatal("observer failure lost terminal", err)
@@ -164,7 +171,7 @@ func TestRetainedGUIRecovery(t *testing.T) {
 	n := NewManager()
 	n.HistoryInstance = m.HistoryInstance
 	defer n.Close()
-	n.PruneHistory(u)
+	n.RecoverHistory(u)
 	restored, err := n.Get(u, id)
 	if err != nil {
 		t.Fatal(err)
@@ -224,6 +231,64 @@ func TestRetainedDisconnectDoesNotMarkShellExited(t *testing.T) {
 	}
 }
 
+func TestTerminalLifecycleSkipsUnrelatedKeeper(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("credential worker")
+	}
+	state := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", state)
+	user, err := identity.Lookup("root")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager()
+	m.HistoryInstance = "keeper-lifecycle"
+	defer m.Close()
+	stuck := newID()
+	if _, err = files.Run(t.Context(), user, files.Request{
+		Operation: "terminal-record", Instance: m.HistoryInstance, Path: stuck,
+		Terminal: &files.TerminalRecord{ID: stuck, State: "dead", Name: "Stuck"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := os.Open(filepath.Join(state, "tuxee", "terminals", stuck))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dir.Close()
+	if err = unix.Flock(int(dir.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.ListenUnix("unixpacket", &net.UnixAddr{
+		Net: "unixpacket", Name: fmt.Sprintf("/proc/self/fd/%d/keeper.sock", dir.Fd()),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer listener.Close()
+
+	start := time.Now()
+	s, err := m.Create(user, user.Home, "Healthy", 80, 24, "", "", "", "bash", false, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("create took %s", time.Since(start))
+	start = time.Now()
+	if err = s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("close took %s", time.Since(start))
+	if err = listener.SetDeadline(time.Now().Add(100 * time.Millisecond)); err != nil {
+		t.Fatal(err)
+	}
+	if conn, err := listener.AcceptUnix(); err == nil {
+		conn.Close()
+		t.Fatal("terminal lifecycle attempted to attach to an unrelated keeper")
+	} else if !errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatal(err)
+	}
+}
+
 func TestRetainedManagerRecovery(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("credential worker")
@@ -278,7 +343,7 @@ func TestRetainedManagerRecovery(t *testing.T) {
 	n := NewManager()
 	n.HistoryInstance = m.HistoryInstance
 	defer n.Close()
-	n.PruneHistory(u)
+	n.RecoverHistory(u)
 	retained, err := n.Get(u, id)
 	if err != nil {
 		t.Fatal(err)

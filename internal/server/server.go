@@ -661,7 +661,7 @@ func (s *Server) issueLogin(w http.ResponseWriter, r *http.Request, user identit
 		return
 	}
 	s.Terminals.RegisterArchiveUser(user)
-	s.Terminals.PruneHistory(user)
+	s.Terminals.RecoverHistory(user)
 	token := randomToken()
 	ctx, cancel := context.WithCancel(context.Background())
 	session := &login{user: user, csrf: randomToken(), expires: time.Now().Add(24 * time.Hour), ctx: ctx, cancel: cancel, clientIP: s.clientIP(r)}

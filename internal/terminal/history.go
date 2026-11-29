@@ -22,15 +22,26 @@ func (m *Manager) InputDraft(ctx context.Context, user identity.User, id string,
 	return response.Draft, err
 }
 
-// PruneHistory reconciles this installation's user folders with its live sessions.
+// RecoverHistory attaches retained guardians before reconciling user folders.
+func (m *Manager) RecoverHistory(user identity.User) {
+	m.reconcileHistory(user, true)
+}
+
+// PruneHistory reconciles archives without contacting unrelated guardians.
 func (m *Manager) PruneHistory(user identity.User) {
+	m.reconcileHistory(user, false)
+}
+
+func (m *Manager) reconcileHistory(user identity.User, adopt bool) {
 	if m.HistoryInstance == "" {
 		return
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if adopt {
+		m.adoptLocked(user)
+	}
 	live := []string{}
-	m.adoptLocked(user)
 	for id, s := range m.sessions {
 		if s.user.UID != user.UID {
 			continue
