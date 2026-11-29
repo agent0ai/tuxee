@@ -1399,7 +1399,6 @@ h3 {
 .monitor-download svg { color: var(--monitor-purple); }
 .monitor-upload svg, .monitor-cache { color: var(--monitor-green); }
 .monitor-gauge { --gauge-color: var(--monitor-purple); width: .24em; height: 1.75em; flex: 0 0 auto; border-radius: 1em; background: linear-gradient(to top, var(--gauge-color) 0% calc(var(--usage) * 1%), var(--monitor-green) calc(var(--usage) * 1%) calc((var(--usage) + var(--cache)) * 1%), var(--line) calc((var(--usage) + var(--cache)) * 1%) 100%); }
-.monitor-chip[data-kind=disk] .monitor-gauge { --gauge-color: var(--monitor-green); }
 .monitor-more { color: var(--muted); font-size: 10px; }
 .monitor-summary[data-state=error] .monitor-strip { opacity: .55; }
 .monitor-modal { width: min(640px, calc(100vw - 24px)); }
