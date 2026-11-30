@@ -103,6 +103,19 @@ try {
     await item(added).locator('.window-maximize').click(); await settled();
     f = await frame(added); expectBorderless(f, 'unmaximized stretched'); assert.equal(f.maxActive, false); assert.equal(f.minimizeShown, true);
 
+    // 4b. A maximized one-cell window's header menu adds like the navbar: the new window becomes the
+    // maximized selection and the previous one moves to the bar instead of the action being disabled.
+    await fixture([workspace('one', [panel('small', 0, 0, 1, 1), panel('other', 1, 0, 1, 1)], { maximized: 'small' })]);
+    await item('small').locator('.panel-header').click({ button: 'right', position: { x: 60, y: 10 } });
+    const addFromMenu = page.getByRole('menu').getByRole('menuitem', { name: 'Add terminal', exact: true });
+    assert.ok(await addFromMenu.isEnabled(), 'header addition enabled while maximized'); await addFromMenu.click(); await settled();
+    ws = await current(); const fromMenu = ws.panels.find(p => !['small', 'other'].includes(p.id));
+    assert.ok(fromMenu, 'header addition created a window'); assert.equal(ws.maximized, fromMenu.id); assert.equal(ws.panels.length, 3);
+    assert.deepEqual(['x', 'y', 'w', 'h'].map(k => ws.panels.find(p => p.id === 'small')[k]), [0, 0, 1, 1], 'previous window keeps its saved rectangle');
+    assert.equal(await title('small').isVisible(), true, 'previous window moves to the bar');
+    await page.screenshot({ path: `${shots}/4b-maximized-menu-add.png` });
+    for (const terminal of await (await api('/terminals')).json()) await api('/terminals/' + terminal.id, 'DELETE');
+
     // 5. Minimized windows stay in the bar as ordinary minimized tabs; restoring one splits the desktop.
     await fixture([workspace('one', [panel('files', 0, 0, 4, 2, { kind: 'terminal' }), panel('hidden', 0, 0, 2, 2, { minimized: true })])]);
     expectBorderless(await frame('files'), 'stretched beside minimized');

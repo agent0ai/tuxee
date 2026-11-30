@@ -990,10 +990,10 @@ async function openFileBrowser(owner: Mounted, path: string, line?: number, colu
 }
 function addSplitPanel(kind: Kind, target: Panel) {
     const ws = current();
-    if (visiblePanels(ws).length === 8) { addPanel(kind); return; }
+    if (ws.maximized || visiblePanels(ws).length === 8) { addPanel(kind); return; }
     const panel = newPanel(kind, defaultDirectory(ws));
     if (!splitPanel(target, panel)) return;
-    ws.active = panel.id; if (ws.maximized) ws.maximized = panel.id; layoutChanged(ws); render();
+    ws.active = panel.id; layoutChanged(ws); render();
     if (kind === 'terminal') focusActivePanel();
 }
 function stopPanel(panel: Panel, value?: Mounted) {
@@ -1201,7 +1201,7 @@ function toggleMaximize(panel: Panel) {
 function componentMenu(panel: Panel, tab: HTMLElement, position?: { x: number; y: number }, header = false) {
     const item = mounted!.items.get(panel.id)!;
     const actions: (TabAction | TabSubmenu)[] = header ? [] : [[t("app.activate"), 'ArrowRight', () => activatePanel(panel), panel.id === current().active]];
-    const disabled = current().panels.length >= MAX_PANELS || visiblePanels(current()).length < 8 && (panel.minimized || panel.w === 1 && panel.h === 1);
+    const ws = current(), disabled = ws.panels.length >= MAX_PANELS || !ws.maximized && visiblePanels(ws).length < 8 && (panel.minimized || panel.w === 1 && panel.h === 1);
     for (const [kind, label, name] of [['terminal', t("app.addTerminal"), 'SquareTerminal'], ['files', t("app.addFileBrowser"), 'FolderPlus']] as const)
         actions.push([label, name, () => addSplitPanel(kind, panel), disabled]);
     actions.push(workspaceMoves(panel));
