@@ -4,6 +4,7 @@ import './security.css';
 
 type Factor = { enabled: boolean; recoveryRemaining: number; recoveryCodes?: string[] };
 type Network = { allowedNetworks: string[]; trustedProxies: string[] };
+type Warning = { shown: () => boolean; dismiss: () => Promise<void>; factorChanged: (enabled: boolean) => void };
 type Status = { user: Factor; canAdmin: boolean; clientIP: string; network?: Network; networkRecoveryCommand?: string };
 
 const field = (key: string, input: HTMLInputElement | HTMLTextAreaElement) => {
@@ -51,7 +52,7 @@ function authenticateSecurity(): Promise<boolean> {
     });
 }
 
-export async function openSecurity() {
+export async function openSecurity(warning: Warning) {
     if (!await authenticateSecurity()) return;
     const status = await api<Status>('/security');
     const content = el('div', 'security-settings'), tabs = el('div', 'monitor-tabs'), panel = el('div');
@@ -119,6 +120,18 @@ export async function openSecurity() {
         row.append(state, action);
         if (enabled) section.append(el('p', 'muted', t('security.recoveryRemaining', { count: status.user.recoveryRemaining })));
         panel.replaceChildren(section);
+        if (!enabled && warning.shown()) {
+            const banner = el('div', 'security-banner'), text = el('p', '', t('security.publicAddressBanner'));
+            banner.setAttribute('role', 'status');
+            const dismiss = button(t('security.dismissPublicAddressWarning'), 'X', async () => {
+                dismiss.disabled = true;
+                try { await warning.dismiss(); banner.remove(); action.focus(); }
+                catch (error) { if (!controller.signal.aborted) text.textContent = errorText(error); }
+                finally { dismiss.disabled = false; }
+            }, 'security-banner-dismiss');
+            banner.append(icon('TriangleAlert'), text, dismiss);
+            panel.prepend(banner);
+        }
         dialog.setFooter();
     }
     async function changeFactor(enabled: boolean) {
@@ -143,7 +156,7 @@ export async function openSecurity() {
         else {
             const body = form(action, async () => {
                 status.user = await api<Factor>('/security/disable', 'POST', {}, signal);
-                changed = true;
+                changed = true; warning.factorChanged(false);
                 flow.close();
             }, step, flow, signal);
             body.prepend(el('p', '', t('security.enabled')));
@@ -153,7 +166,7 @@ export async function openSecurity() {
             const otp = code(); otp.inputMode = 'numeric'; otp.pattern = '[0-9]{6}'; otp.maxLength = 6;
             const body = form(action, async () => {
                 status.user = await api<Factor>('/security/enable', 'POST', { code: otp.value }, signal);
-                changed = true;
+                changed = true; warning.factorChanged(true);
                 if (!signal.aborted) showRecovery(status.user.recoveryCodes!);
                 delete status.user.recoveryCodes;
             }, step, flow, signal);

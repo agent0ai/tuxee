@@ -25,3 +25,7 @@
 :root[data-theme=light] .security-network-result .allowed { color: #187b66; }
 .security-network-result .blocked { color: var(--danger); }
 .security-instructions a { color: var(--accent); text-decoration: underline; }
+.security-banner { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 16px; padding: 8px 6px 8px 10px; border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); border-radius: 6px; }
+.security-banner > svg { width: 16px; height: 16px; flex: none; margin-top: 4px; color: var(--warning); }
+.security-banner p { flex: 1; min-width: 0; }
+.security-banner-dismiss { flex: none; min-height: 26px; padding: 3px; }

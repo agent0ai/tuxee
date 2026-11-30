@@ -28,6 +28,7 @@ export type Workspace = {
 };
 export type Settings = {
     howToSeen?: boolean;
+    twoFactorWarningDismissed?: boolean;
     shortcuts?: ShortcutBindings;
     commandShortcuts?: CommandShortcut[];
     closedTerminalHistoryHours?: number;

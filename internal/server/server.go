@@ -466,7 +466,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.pruneEditors(ctx, session.user, settings)
-		jsonResponse(w, 200, map[string]any{"user": session.user, "csrf": session.csrf, "settings": settings, "audio": audio.Available(), "i18n": session.translations, "reset": s.resetEpoch(session.user.UID)})
+		response := map[string]any{"user": session.user, "csrf": session.csrf, "settings": settings, "audio": audio.Available(), "i18n": session.translations, "reset": s.resetEpoch(session.user.UID)}
+		// The Security menu warns about public addresses only when the factor state is known.
+		if factor, err := files.Run(ctx, session.user, files.Request{Operation: "security-status"}); err == nil {
+			response["twoFactor"] = factor.Security.Enabled
+		}
+		jsonResponse(w, 200, response)
 	case r.URL.Path == "/api/logout" && r.Method == "POST":
 		cookie, _ := r.Cookie(s.cookieName)
 		s.mu.Lock()

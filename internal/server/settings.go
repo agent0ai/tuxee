@@ -68,6 +68,7 @@ type Layout struct {
 type Settings struct {
 	CommandShortcuts           []CommandShortcut     `json:"commandShortcuts,omitempty"`
 	HowToSeen                  bool                  `json:"howToSeen,omitempty"`
+	TwoFactorWarningDismissed  bool                  `json:"twoFactorWarningDismissed,omitempty"`
 	Shortcuts                  map[string][][]string `json:"shortcuts,omitempty"`
 	ClosedTerminalHistoryHours *int                  `json:"closedTerminalHistoryHours,omitempty"`
 	ShellCommand               string                `json:"shellCommand,omitempty"`

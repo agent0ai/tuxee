@@ -26,6 +26,7 @@ import { connectEvents } from './events';
 import { Inbox } from './notifications';
 import { openHowTo } from './how-to';
 import { openSecurity } from './security';
+import { publicAddress } from './public-address';
 import { setFaviconColor } from './favicon';
 import { formatDateTime, locale, t, errorText, translations, setTranslations, type Translations } from './i18n';
 import { preventFileNavigation } from './file-drag';
@@ -38,7 +39,7 @@ if (boot) {
     void image.decode().then(() => boot.classList.add('ready')).catch(() => {});
 }
 const hostname = document.querySelector<HTMLMetaElement>('meta[name="tuxee-hostname"]')!.content;
-let user: User, settings: Settings;
+let user: User, settings: Settings, twoFactor: boolean | undefined;
 let loggedIn = false, loggingOut = false, resetEpoch = '', saveTimer: ReturnType<typeof setTimeout> | undefined, savePromise = Promise.resolve();
 let monitoring: Monitoring | undefined;
 let connection: BackendConnection | undefined;
@@ -160,12 +161,14 @@ async function load(signal?: AbortSignal) {
         audio: boolean;
         i18n: Translations;
         reset?: string;
+        twoFactor?: boolean;
     }>('/me', 'GET', undefined, signal);
     if (signal?.aborted) return;
     resetEpoch = value.reset ?? '';
     if (value.i18n) setTranslations(value.i18n);
     user = value.user;
     settings = value.settings;
+    twoFactor = value.twoFactor;
     setUploadConcurrency(settings.uploadConcurrency);
     setCSRF(value.csrf);
     loggedIn = true;
@@ -1482,13 +1485,29 @@ async function runShortcut(action: string) {
 }
 const disposeShortcuts = installShortcuts(() => settings.shortcuts || {}, () => loggedIn && !loggingOut && !dragging, runShortcut);
 
+// Unknown factor state (failed status read) never warns.
+function twoFactorWarning() {
+    return twoFactor === false && !settings.twoFactorWarningDismissed && publicAddress(location.hostname);
+}
+function securityDialog() {
+    return openSecurity({
+        shown: twoFactorWarning,
+        dismiss: async () => {
+            const value = settings;
+            value.twoFactorWarningDismissed = true;
+            try { await save(); } catch (error) { value.twoFactorWarningDismissed = false; throw error; }
+            updateMenuWarnings();
+        },
+        factorChanged: enabled => { twoFactor = enabled; updateMenuWarnings(); },
+    });
+}
 type MenuCount = { count: number; label: string };
 function accountActions(): [string, Parameters<typeof icon>[0], () => unknown, string?, MenuCount?][] {
     // Retained terminals count both tabs: lost plus closed archives.
     const count = unlistedTerminals().filter(info => !info.exited).length, retained = unlistedTerminals().length + terminalSessions.filter(info => info.closedAt).length, archived = settings.archivedWorkspaces?.length || 0;
     const actions: ReturnType<typeof accountActions> = [
         [t("app.settings"), 'Settings', openSettings],
-        [t('security.title'), 'ShieldCheck', openSecurity],
+        [t('security.title'), 'ShieldCheck', securityDialog, twoFactorWarning() ? t('security.publicAddressWarning') : ''],
         [t("shortcuts.title"), 'Keyboard', editShortcuts],
         [t("app.retainedTerminals"), 'SquareTerminal', retainedTerminals, terminalError || (count ? t(count === 1 ? 'app.retainedOne' : 'app.retainedMany', { count }) : ''), terminalLoaded && !terminalError ? { count: retained, label: t("app.retainedTerminalsCount", { count: retained }) } : undefined],
         [t("app.archivedWorkspaces"), 'Archive', archivedWorkspaces, '', { count: archived, label: t("app.archivedWorkspacesCount", { count: archived }) }],
@@ -1517,12 +1536,13 @@ function setMenuWarning(control: HTMLElement, label: string, warning: string, co
     if (!warning && !counted) return;
     // Keep the warning and count together so labels keep their width.
     const status = el('span', 'menu-status'); status.setAttribute('aria-hidden', 'true');
+    // Counts precede warnings so warning icons share the trailing edge.
+    if (counted) status.append(el('span', 'menu-count', String(counted.count)));
     if (warning) {
         const badge = el('span', 'menu-warning');
         badge.append(icon('TriangleAlert')); status.append(badge);
         control.setAttribute('aria-description', warning); control.title += `: ${warning}`;
     }
-    if (counted) status.append(el('span', 'menu-count', String(counted.count)));
     control.append(status);
 }
 function updateMenuWarnings() {
