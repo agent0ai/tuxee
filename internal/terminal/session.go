@@ -85,8 +85,11 @@ type Manager struct {
 }
 
 type Session struct {
-	Display        *desktop.Display
-	mu             sync.Mutex
+	Display *desktop.Display
+	mu      sync.Mutex
+	// hangupMu serializes guardian hangup across concurrent closers.
+	hangupMu       sync.Mutex
+	hungUp         bool
 	manager        *Manager
 	user           identity.User
 	info           Info
@@ -806,12 +809,30 @@ func (s *Session) close(explicit bool) error {
 	if !wasClosed && s.keeper != nil {
 		s.mu.Unlock()
 		s.checkpointLocked()
+		// A hangup can wait for a grace period; other terminals must not wait with it.
+		s.manager.mu.Unlock()
+		s.hangupMu.Lock()
+		var err error
+		if !s.hungUp {
+			err = s.keeper.Hangup()
+			s.hungUp = err == nil
+		}
+		s.hangupMu.Unlock()
+		s.manager.mu.Lock()
 		s.mu.Lock()
-		if err := s.keeper.Stop(); err != nil {
+		if err != nil {
 			s.mu.Unlock()
 			s.manager.mu.Unlock()
 			return fmt.Errorf("terminal cleanup: %w", err)
 		}
+		// A detach or concurrent closer may have finished while unlocked; an
+		// explicit closer still records its closure below.
+		if s.detached {
+			s.mu.Unlock()
+			s.manager.mu.Unlock()
+			return nil
+		}
+		wasClosed = s.closed
 	}
 	s.closed = true
 	if s.info.TerminatedAt == nil {

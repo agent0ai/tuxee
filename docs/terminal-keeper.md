@@ -2,8 +2,11 @@
 
 The persistent-terminal implementation keeps terminals, TUIs, X11 applications and shared user audio alive
 across **Tuxee** crashes, binary updates and restarts. Browser login sessions still
-end. Linux reboot, container restart, deleting the container, killing a guardian
-or explicit terminal closure ends the corresponding processes.
+end. Linux reboot, container restart, deleting the container or killing a guardian
+ends the corresponding processes. Explicit terminal closure hangs up the terminal like
+a dropped SSH session: processes deliberately detached with `nohup`, `setsid`,
+`disown`, tmux or a daemon fork keep running under init; the shell, its foreground
+job and the terminal's display runtime end.
 
 Each terminal has one small static C guardian, running as its Linux user. Its
 `keeper.sock` lives beside `meta.json`, output and input history under the existing

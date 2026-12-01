@@ -41,7 +41,7 @@ struct job { pid_t pid; unsigned exited, status; };
 struct stream { int fd; unsigned start, end; int eof; char data[4096]; };
 struct relay { struct stream side[2]; };
 static struct job jobs[JOBS];
-static int slots[SLOTS], master = -1, notification, client = -1, master_ended;
+static int slots[SLOTS], master = -1, notification, client = -1, master_ended, hangup;
 static unsigned owners[SLOTS], references, armed;
 static int watches[WATCHES];
 static int pending[SLOTS];
@@ -323,7 +323,9 @@ static int command(void) {
         master=fds[--count]; break;
     }
     case CLOSE:
-        if (count || length) error=EINVAL; else closing=2;
+        /* Argument 1 hangs up the terminal instead of killing every descendant.
+         * Earlier helpers ignore the argument and keep full cleanup. */
+        if (count || length || arg>1) error=EINVAL; else { closing=2; hangup=(int)arg; }
         break;
     case TRACK: {
         if (count!=1 || length) { error=EINVAL; break; }
@@ -402,6 +404,102 @@ static int children(int signal_number) {
     }
     if (pid) { int e=child_action((pid_t)pid,signal_number); if (e) error=e; }
     close(fd); return error;
+}
+
+/* A hangup ends what the closing terminal signalled: its shell group and the
+ * foreground job, except processes that ignore SIGHUP (nohup). Sessions of
+ * non-terminal jobs (display runtimes) belong to Tuxee and always end.
+ * Everything else, including new sessions, disowned jobs and their
+ * descendants, is released. */
+static pid_t targets[2], owned[JOBS];
+static ssize_t proc_read(pid_t pid, const char *name, char *text, size_t size) {
+    char path[48]="/proc/", digits[12], *p=digits+sizeof(digits);
+    unsigned n=(unsigned)pid; *--p=0;
+    do { *--p=(char)('0'+n%10); n/=10; } while (n);
+    strcat(strcat(strcat(path,p),"/"),name);
+    int fd=open(path,O_RDONLY|O_CLOEXEC);
+    if (fd<0) return -1;
+    ssize_t length=read(fd,text,size-1); close(fd);
+    if (length>=0) text[length]=0;
+    return length;
+}
+/* Returns 2 for a process in an owned session, 1 for a hung-up target, else 0. */
+static int targeted(pid_t pid, int *zombie) {
+    char text[4096];
+    if (proc_read(pid,"stat",text,512)<=0) return 0;
+    /* After the command name: state, ppid, pgrp, session. */
+    char *field=strrchr(text,')');
+    if (!field || field[1]!=' ' || !field[2]) return 0;
+    *zombie=field[2]=='Z';
+    field=strchr(field+3,' ');
+    if (!field || !(field=strchr(field+1,' '))) return 0;
+    char *next;
+    long group=strtol(field+1,&next,10), session=strtol(next,NULL,10);
+    for (unsigned i=2;i<JOBS;i++) if (owned[i] && session==owned[i]) return 2;
+    if (group<=0 || (group!=targets[0] && group!=targets[1])) return 0;
+    if (proc_read(pid,"status",text,sizeof(text))<=0) return 0;
+    char *ignored=strstr(text,"\nSigIgn:");
+    if (!ignored) return 1;
+    ignored+=8; while (*ignored==' ' || *ignored=='\t') ignored++;
+    size_t digits=strspn(ignored,"0123456789abcdef");
+    /* SIGHUP is bit 0, the last hexadecimal digit. */
+    return !digits || !((ignored[digits-1]>='a' ? ignored[digits-1]-'a'+10 : ignored[digits-1]-'0')&1);
+}
+/* Returns the number of live targets; kills owned sessions and, with a signal,
+ * also signals hung-up targets (only group `only` when set) through a pidfd.
+ * A foreground group without members stops matching so a recycled group ID is
+ * never targeted. */
+static int sweep(int signal_number, pid_t only, int *error) {
+    DIR *proc=opendir("/proc");
+    if (!proc) { *error=errno; return 1; }
+    int live=0, foreground=0;
+    for (struct dirent *entry; (entry=readdir(proc));) {
+        char *end; long pid=strtol(entry->d_name,&end,10);
+        int zombie=0, kind=0;
+        if (*end || pid<=1 || pid>INT_MAX || !(kind=targeted((pid_t)pid,&zombie)) || zombie) continue;
+        live++;
+        pid_t group=kind==1 ? getpgid((pid_t)pid) : 0;
+        if (kind==1 && targets[1] && group==targets[1]) foreground++;
+        int number=kind==2 ? SIGKILL : only && group!=only ? 0 : signal_number;
+        if (!number) continue;
+        int handle=(int)syscall(SYS_pidfd_open,(pid_t)pid,0);
+        if (handle<0) continue;
+        /* The pidfd pins this PID while membership is checked again. */
+        if (targeted((pid_t)pid,&zombie)==kind && !zombie && syscall(SYS_pidfd_send_signal,handle,number,NULL,0) && errno!=ESRCH) *error=errno;
+        close(handle);
+    }
+    closedir(proc);
+    if (!foreground) targets[1]=0;
+    return live;
+}
+static void hang_up(void) {
+    targets[0]=jobs[1].pid;
+    targets[1]=master>=0 ? tcgetpgrp(master) : -1;
+    if (targets[1]<=0 || targets[1]==targets[0]) targets[1]=0;
+    for (unsigned i=2;i<JOBS;i++) owned[i]=jobs[i].pid;
+    for (unsigned i=0;i<2;i++) if (targets[i]>0) { kill(-targets[i],SIGHUP); kill(-targets[i],SIGCONT); }
+    if (master>=0) { close(master); master=-1; }
+}
+/* Waits one second for targets to exit after SIGHUP, then kills the
+ * foreground job. A shell blocked waiting for that job handles its pending
+ * SIGHUP (hanging up its own jobs) only once the job ends, so it gets up to
+ * another second before the rest is killed. */
+static int release(void) {
+    struct timespec now, deadline;
+    clock_gettime(CLOCK_MONOTONIC,&deadline); deadline.tv_sec++;
+    for (int stage=0;;) {
+        children(0);
+        clock_gettime(CLOCK_MONOTONIC,&now);
+        int error=0, signal_number=0; pid_t only=0;
+        if (now.tv_sec>deadline.tv_sec || (now.tv_sec==deadline.tv_sec && now.tv_nsec>=deadline.tv_nsec)) {
+            signal_number=SIGKILL;
+            if (!stage && targets[1]) { only=targets[1]; deadline=now; deadline.tv_sec++; }
+            stage=only ? 1 : 2;
+        }
+        if (!sweep(signal_number,only,&error)) return 0;
+        if (error && stage==2) return error;
+        struct timespec delay={0,20000000}; nanosleep(&delay,NULL);
+    }
 }
 
 static void reap(void) {
@@ -510,8 +608,20 @@ int main(void) {
             }
         }
     }
-    /* Never claim successful cleanup while an elevated or uninterruptible child lives. */
-    for (;;) {
+    /* Never claim successful cleanup while an elevated or uninterruptible target lives. */
+    if (hangup && jobs[1].pid) {
+        hang_up();
+        for (;;) {
+            int error=release();
+            /* Dead job leaders no longer pin anything; leave no zombies to init. */
+            if (!error) { for (unsigned i=1;i<JOBS;i++) if (jobs[i].pid) waitpid(jobs[i].pid,NULL,WNOHANG); break; }
+            /* Root assistance may end only these groups and owned sessions. */
+            unsigned char sessions[4*JOBS]; unsigned length=0;
+            for (unsigned i=2;i<JOBS;i++) if (owned[i]) { put32(sessions+length,(uint32_t)owned[i]); length+=4; }
+            if (client>=0) { packet(client,CLOSE,(unsigned)error,(uint64_t)targets[0],(uint64_t)(targets[1]>0?targets[1]:0),sessions,length,NULL,0); close(client); client=-1; }
+            struct timespec delay={0,20000000}; nanosleep(&delay,NULL);
+        }
+    } else for (;;) {
         int error=children(SIGKILL);
         int status; pid_t pid=waitpid(-1,&status,WNOHANG);
         if (pid<0 && errno==ECHILD) break;

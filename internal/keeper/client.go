@@ -58,6 +58,7 @@ type Client struct {
 	Head, Tail   uint64
 	peer         *os.File
 	peerPID      int
+	hangup       *hangupScope
 }
 
 var receiveBuffers = sync.Pool{New: func() any { return new([headerSize + maxPayload]byte) }}
@@ -289,16 +290,40 @@ func (c *Client) Close() error {
 	c.notification.Close()
 	return c.conn.Close()
 }
-func (c *Client) Stop() error {
-	_, err := c.call(opClose, 0, 0, nil)
+
+// Stop terminates every process the guardian adopted.
+func (c *Client) Stop() error { return c.stop(0) }
+
+// Hangup closes a terminal like a dropped SSH session: the shell group and
+// foreground job receive SIGHUP and are killed after a grace period unless they
+// ignore it; other descendants are released. Guardians that predate hangup
+// ignore the argument and terminate everything.
+func (c *Client) Hangup() error { return c.stop(1) }
+
+func (c *Client) stop(hangup uint64) error {
+	p, err := c.call(opClose, hangup, 0, nil)
 	if err != nil && os.Geteuid() == 0 && c.peer != nil {
-		err = c.finishCleanup()
+		var scope *hangupScope
+		if hangup != 0 {
+			if p.arg != 0 {
+				c.hangup = parseHangupScope(p)
+			} else if _, replied := err.(unix.Errno); !replied && c.hangup == nil {
+				// No reply, e.g. a timeout or a retry after the guardian closed the
+				// connection: wait for it, but never widen to released processes.
+				c.hangup = &hangupScope{}
+			}
+			// Guardians that predate hangup reply with an errno and no scope and
+			// terminate everything, so full assistance matches their behavior.
+			scope = c.hangup
+		}
+		err = c.finishCleanup(scope)
 	}
 	if err == nil {
 		c.Close()
 	}
 	return err
 }
+
 func (c *Client) PTY(master *os.File) error { _, err := c.call(opPTY, 0, 0, nil, master); return err }
 func (c *Client) Put(slot uint64, file *os.File) error {
 	return c.PutOwned(slot, 0, file)

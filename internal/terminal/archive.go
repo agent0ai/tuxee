@@ -136,7 +136,7 @@ func (m *Manager) CloseArchive(ctx context.Context, user identity.User, id strin
 	defer m.mu.Unlock()
 	if owner, err := keeper.Connect(user, id, m.HistoryInstance); err == nil {
 		defer owner.Close()
-		if err = owner.Stop(); err != nil {
+		if err = owner.Hangup(); err != nil {
 			return err
 		}
 	}
