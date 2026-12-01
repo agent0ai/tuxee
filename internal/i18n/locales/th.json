@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "รหัสผ่านไม่ถูกต้อง",
     "security.wrongCode": "รหัส 2FA ไม่ถูกต้อง",
     "security.passwordKnownWarning": "รหัส 2FA ที่ไม่ถูกต้องหมายความว่ารหัสผ่านถูกต้อง หากไม่ใช่คุณ ให้เปลี่ยนรหัสผ่าน Linux ของคุณ",
+    "security.logsHeading": "บันทึกความปลอดภัย",
+    "security.logOutSession": "ออกจากระบบ",
+    "security.networkFilterEnabled": "เปิดตัวกรองเครือข่ายอยู่",
+    "security.networkFilterDisabled": "ปิดตัวกรองเครือข่ายอยู่",
     "login.verificationCode": "รหัสยืนยัน / รหัสกู้คืน"
   }
 }

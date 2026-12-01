@@ -91,6 +91,40 @@ try {
     await locked.getByRole('button', { name: 'Cancel', exact: true }).click();
     assert.equal((await api(0, '/security')).status(), 403);
     let dialog = await open(page, 0);
+    // Closing leaves five minutes to reopen without a password.
+    await dialog.getByRole('button', { name: 'Close dialog', exact: true }).click();
+    await dialog.waitFor({ state: 'hidden' });
+    dialog = await prompt(page);
+    await dialog.getByRole('tab', { name: 'User', exact: true }).waitFor();
+    assert.equal(await dialog.locator('[name=password]').count(), 0, 'reopening shortly after closing asked for the password again');
+    // Logins refresh while visible and other logins can be logged out.
+    await mkdir('test-results/security', { recursive: true });
+    const loginsButton = dialog.locator('.security-logins-button');
+    assert.equal(await loginsButton.textContent(), 'Active logins: 2');
+    await dialog.screenshot({ path: 'test-results/security/user-sections.png' });
+    await loginsButton.click();
+    const loginsView = page.getByRole('dialog', { name: 'Logins', exact: true }); await loginsView.waitFor();
+    assert.equal(await loginsView.locator('.security-login-revoke').count(), 1, 'only other logins can be logged out');
+    const extra = await browser.newContext();
+    assert.equal((await extra.request.post(base + '/api/login', { data: { username: users[0].name, password: users[0].password }, headers: { 'X-Tuxee-Client': 'web' } })).status(), 200);
+    await page.waitForFunction(() => document.querySelectorAll('.security-login-revoke').length === 2, null, { timeout: 15000 });
+    await loginsView.screenshot({ path: 'test-results/security/logins.png' });
+    await loginsView.locator('.security-login-revoke').first().click();
+    await page.waitForFunction(() => document.querySelectorAll('.security-login-revoke').length === 1, null, { timeout: 15000 });
+    assert.equal((await (await extra.request.get(base + '/api/connection')).json()).authenticated, false, 'Log out did not end the other login');
+    await extra.close();
+    await loginsView.getByRole('button', { name: 'Close', exact: true }).click();
+    assert.equal(await loginsButton.textContent(), 'Active logins: 2');
+    // An open modal returns to the password prompt after 15 minutes.
+    const timed = await appPage(contexts[0]); await timed.clock.install();
+    await timed.goto(base); await timed.locator('.topbar').waitFor();
+    const timedDialog = await prompt(timed);
+    await timedDialog.getByRole('tab', { name: 'User', exact: true }).waitFor();
+    await timed.clock.fastForward('14:00');
+    assert.equal(await timedDialog.getByRole('tab', { name: 'User', exact: true }).count(), 1, 'Security locked before 15 minutes');
+    await timed.clock.fastForward('01:00');
+    await timed.getByRole('dialog', { name: 'Security', exact: true }).locator('[name=password]').waitFor();
+    await timed.close();
     const ordinary = await (await api(0, '/security')).json();
     assert.equal(ordinary.canAdmin, false); assert.equal(ordinary.network, undefined);
     assert.equal((await api(0, '/security/network', 'PUT', { allowedNetworks: [], trustedProxies: [] })).status(), 403);
@@ -150,20 +184,25 @@ try {
     dialog = await open(adminPage, 1); await dialog.getByRole('tab', { name: 'Global', exact: true }).click();
     const global = await (await api(1, '/security')).json();
     assert.equal(global.canAdmin, true);
+    const networkButton = dialog.locator('.security-network-button');
+    assert.equal(await networkButton.textContent(), 'Network filter is disabled');
+    await dialog.screenshot({ path: 'test-results/security/global-sections.png' });
+    await networkButton.click();
+    const net = adminPage.locator('dialog[open]:has([name=allowedNetworks])'); await net.waitFor();
     for (const width of [1440, 390, 320]) {
-        await adminPage.setViewportSize({ width, height: 900 }); await dialog.screenshot({ path: `test-results/security/global-${width}.png` });
-        const bounds = await dialog.boundingBox(); assert.ok(bounds.width <= width && bounds.x >= 0);
+        await adminPage.setViewportSize({ width, height: 900 }); await net.screenshot({ path: `test-results/security/global-${width}.png` });
+        const bounds = await net.boundingBox(); assert.ok(bounds.width <= width && bounds.x >= 0);
     }
-    await dialog.locator('[name=allowedNetworks]').fill('invalid-network'); await dialog.getByRole('button', { name: 'Save', exact: true }).click();
-    await dialog.locator('[role=alert]').filter({ hasText: 'valid IP' }).waitFor();
-    await dialog.locator('[name=allowedNetworks]').fill('198.51.100.0/24\n2001:db8::/64');
-    const testIP = dialog.locator('[name=testIP]');
+    await net.locator('[name=allowedNetworks]').fill('invalid-network'); await net.getByRole('button', { name: 'Save', exact: true }).click();
+    await net.locator('[role=alert]').filter({ hasText: 'valid IP' }).waitFor();
+    await net.locator('[name=allowedNetworks]').fill('198.51.100.0/24\n2001:db8::/64');
+    const testIP = net.locator('[name=testIP]');
     await testIP.fill('2001:db8::1');
     await testIP.press('Enter');
-    await dialog.getByRole('status').filter({ hasText: 'This IP would be allowed.' }).waitFor();
+    await net.getByRole('status').filter({ hasText: 'This IP would be allowed.' }).waitFor();
     await testIP.fill('203.0.113.1');
-    await dialog.getByRole('button', { name: 'Test', exact: true }).click();
-    await dialog.getByRole('status').filter({ hasText: 'This IP would be blocked.' }).waitFor();
+    await net.getByRole('button', { name: 'Test', exact: true }).click();
+    await net.getByRole('status').filter({ hasText: 'This IP would be blocked.' }).waitFor();
     assert.deepEqual((await (await api(1, '/security')).json()).network, global.network, 'tester persisted the draft');
 
     const proxyPreview = await contexts[1].request.put(base + '/api/security/network', {
@@ -172,8 +211,8 @@ try {
     });
     assert.deepEqual(await proxyPreview.json(), { saved: false }, 'save must resolve the current request using draft proxy settings');
 
-    const save = dialog.getByRole('button', { name: 'Save', exact: true });
-    const warning = adminPage.getByRole('dialog', { name: 'Network filter', exact: true });
+    const save = net.getByRole('button', { name: 'Save', exact: true });
+    const warning = adminPage.locator('dialog[open]').filter({ hasText: 'These settings would disconnect you.' });
     await save.click();
     await warning.getByText('These settings would disconnect you. Save anyway?').waitFor();
     await warning.getByRole('button', { name: 'Cancel', exact: true }).click();
@@ -181,7 +220,7 @@ try {
     assert.deepEqual((await (await api(1, '/security')).json()).network, global.network, 'cancel persisted the draft');
     await save.click();
     await warning.getByRole('button', { name: 'Save', exact: true }).click();
-    await dialog.waitFor({ state: 'hidden' });
+    await net.waitFor({ state: 'hidden' });
     assert.equal((await contexts[0].request.get(base)).status(), 403);
     assert.equal((await contexts[0].request.get(base + '/health')).status(), 200);
     assert.equal((await contexts[0].request.get(base, { headers: { 'X-Forwarded-For': '198.51.100.10' } })).status(), 403, 'untrusted forwarding header bypassed filter');
@@ -202,10 +241,12 @@ try {
     await rtlDialog.locator('[name=password]').fill(users[1].password);
     await rtlDialog.locator('button[type=submit]').click();
     await rtlDialog.locator('[data-tab=global]').click();
+    await rtlDialog.locator('.security-network-button').click();
+    const rtlNetwork = rtlPage.locator('dialog[open]:has(.update-command)'); await rtlNetwork.waitFor();
     assert.equal(await rtlPage.locator('html').getAttribute('dir'), 'rtl');
-    assert.equal(await rtlDialog.locator('.update-command').getAttribute('dir'), 'ltr');
-    assert.ok((await rtlDialog.locator('.update-command').textContent()).includes('security network --clear --state'));
-    await rtlDialog.screenshot({ path: 'test-results/security/global-ar-320.png' });
+    assert.equal(await rtlNetwork.locator('.update-command').getAttribute('dir'), 'ltr');
+    assert.ok((await rtlNetwork.locator('.update-command').textContent()).includes('security network --clear --state'));
+    await rtlNetwork.screenshot({ path: 'test-results/security/global-ar-320.png' });
     const rtlCSRF = (await rtlLogin.json()).csrf;
     const rtlAPI = (path, method, data) => rtl.request.fetch(base + '/api/security' + path, {
         method, data, headers: { 'X-Tuxee-CSRF': rtlCSRF },

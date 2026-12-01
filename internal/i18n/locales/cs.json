@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Chybné heslo",
     "security.wrongCode": "Chybný kód 2FA",
     "security.passwordKnownWarning": "Chybný kód 2FA znamená, že heslo bylo správné. Pokud jste to nebyli vy, změňte si heslo k Linuxu.",
+    "security.logsHeading": "Bezpečnostní protokoly",
+    "security.logOutSession": "Odhlásit",
+    "security.networkFilterEnabled": "Síťový filtr je zapnutý",
+    "security.networkFilterDisabled": "Síťový filtr je vypnutý",
     "login.verificationCode": "Ověřovací / záložní kód"
   }
 }

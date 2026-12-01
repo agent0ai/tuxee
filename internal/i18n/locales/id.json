@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Kata sandi salah",
     "security.wrongCode": "Kode 2FA salah",
     "security.passwordKnownWarning": "Kode 2FA yang salah berarti kata sandinya benar. Jika itu bukan Anda, ganti kata sandi Linux Anda.",
+    "security.logsHeading": "Log keamanan",
+    "security.logOutSession": "Keluarkan",
+    "security.networkFilterEnabled": "Filter jaringan aktif",
+    "security.networkFilterDisabled": "Filter jaringan nonaktif",
     "login.verificationCode": "Kode verifikasi / pemulihan"
   }
 }

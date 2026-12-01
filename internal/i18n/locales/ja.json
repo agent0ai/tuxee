@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "パスワードが違います",
     "security.wrongCode": "2FAコードが違います",
     "security.passwordKnownWarning": "2FAコードの誤りは、パスワードが正しかったことを意味します。心当たりがない場合は、Linuxのパスワードを変更してください。",
+    "security.logsHeading": "セキュリティログ",
+    "security.logOutSession": "ログアウト",
+    "security.networkFilterEnabled": "ネットワークフィルターは有効です",
+    "security.networkFilterDisabled": "ネットワークフィルターは無効です",
     "login.verificationCode": "確認コード / リカバリーコード"
   }
 }

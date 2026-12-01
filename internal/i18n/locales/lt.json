@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Neteisingas slaptažodis",
     "security.wrongCode": "Neteisingas 2FA kodas",
     "security.passwordKnownWarning": "Neteisingas 2FA kodas reiškia, kad slaptažodis buvo teisingas. Jei tai buvote ne jūs, pakeiskite savo „Linux“ slaptažodį.",
+    "security.logsHeading": "Saugos žurnalai",
+    "security.logOutSession": "Atjungti",
+    "security.networkFilterEnabled": "Tinklo filtras įjungtas",
+    "security.networkFilterDisabled": "Tinklo filtras išjungtas",
     "login.verificationCode": "Patvirtinimo / atkūrimo kodas"
   }
 }

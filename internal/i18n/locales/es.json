@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Contraseña incorrecta",
     "security.wrongCode": "Código 2FA incorrecto",
     "security.passwordKnownWarning": "Un código 2FA incorrecto significa que la contraseña era correcta. Si no fue usted, cambie su contraseña de Linux.",
+    "security.logsHeading": "Registros de seguridad",
+    "security.logOutSession": "Cerrar sesión",
+    "security.networkFilterEnabled": "Filtro de red activado",
+    "security.networkFilterDisabled": "Filtro de red desactivado",
     "login.verificationCode": "Código de verificación / recuperación"
   }
 }

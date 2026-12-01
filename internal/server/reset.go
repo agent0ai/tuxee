@@ -218,7 +218,7 @@ func (s *Server) resetOperation(w http.ResponseWriter, r *http.Request, session 
 	}
 	s.resets.mu.Unlock()
 	// Replace every login of this account so other browsers cannot save stale layouts.
-	token, replacement := randomToken(), &login{user: session.user, translations: session.translations, csrf: randomToken(), created: session.created, agent: session.agent, expires: session.expires, clientIP: session.clientIP}
+	token, replacement := randomToken(), &login{id: session.id, user: session.user, translations: session.translations, csrf: randomToken(), created: session.created, agent: session.agent, expires: session.expires, clientIP: session.clientIP}
 	replacement.ctx, replacement.cancel = context.WithCancel(context.Background())
 	s.mu.Lock()
 	for key, other := range s.logins {

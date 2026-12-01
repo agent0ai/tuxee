@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Maling password",
     "security.wrongCode": "Maling 2FA code",
     "security.passwordKnownWarning": "Ang maling 2FA code ay nangangahulugang tama ang password. Kung hindi ikaw iyon, palitan ang iyong password sa Linux.",
+    "security.logsHeading": "Mga security log",
+    "security.logOutSession": "I-sign out",
+    "security.networkFilterEnabled": "Naka-enable ang filter ng network",
+    "security.networkFilterDisabled": "Naka-disable ang filter ng network",
     "login.verificationCode": "Verification / recovery code"
   }
 }

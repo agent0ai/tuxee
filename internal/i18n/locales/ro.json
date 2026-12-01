@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Parolă greșită",
     "security.wrongCode": "Cod 2FA greșit",
     "security.passwordKnownWarning": "Un cod 2FA greșit înseamnă că parola a fost corectă. Dacă nu ați fost dvs., schimbați parola de Linux.",
+    "security.logsHeading": "Jurnale de securitate",
+    "security.logOutSession": "Deconectează",
+    "security.networkFilterEnabled": "Filtrul de rețea este activat",
+    "security.networkFilterDisabled": "Filtrul de rețea este dezactivat",
     "login.verificationCode": "Cod de verificare / recuperare"
   }
 }

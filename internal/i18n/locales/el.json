@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Λάθος κωδικός πρόσβασης",
     "security.wrongCode": "Λάθος κωδικός 2FA",
     "security.passwordKnownWarning": "Ένας λάθος κωδικός 2FA σημαίνει ότι ο κωδικός πρόσβασης ήταν σωστός. Αν δεν ήσασταν εσείς, αλλάξτε τον κωδικό πρόσβασης του Linux.",
+    "security.logsHeading": "Αρχεία καταγραφής ασφαλείας",
+    "security.logOutSession": "Αποσύνδεση",
+    "security.networkFilterEnabled": "Το φίλτρο δικτύου είναι ενεργό",
+    "security.networkFilterDisabled": "Το φίλτρο δικτύου είναι ανενεργό",
     "login.verificationCode": "Κωδικός επαλήθευσης / ανάκτησης"
   }
 }

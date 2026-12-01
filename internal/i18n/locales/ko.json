@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "잘못된 비밀번호",
     "security.wrongCode": "잘못된 2FA 코드",
     "security.passwordKnownWarning": "잘못된 2FA 코드는 비밀번호가 맞았다는 뜻입니다. 본인이 아니라면 Linux 비밀번호를 변경하세요.",
+    "security.logsHeading": "보안 로그",
+    "security.logOutSession": "로그아웃",
+    "security.networkFilterEnabled": "네트워크 필터가 켜져 있습니다",
+    "security.networkFilterDisabled": "네트워크 필터가 꺼져 있습니다",
     "login.verificationCode": "인증 / 복구 코드"
   }
 }

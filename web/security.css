@@ -29,14 +29,25 @@
 .security-banner > svg { width: 16px; height: 16px; flex: none; margin-top: 4px; color: var(--warning); }
 .security-banner p { flex: 1; min-width: 0; }
 .security-banner-dismiss { flex: none; min-height: 26px; padding: 3px; }
-.security-action { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
-.security-logins-button.warning > svg, .security-logins h3 > svg { color: var(--warning); }
-.security-logins { display: flex; flex-direction: column; gap: 10px; }
+.security-section { display: flex; flex-direction: column; gap: 10px; padding-block: 16px; }
+.security-section:first-child, .security-banner + .security-section { padding-top: 0; }
+.security-section:last-child { padding-bottom: 0; }
+.security-section + .security-section { border-top: 1px solid var(--line); }
+.security-action { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 8px; background: var(--raised); }
+.security-action:hover { background: var(--accent-bg); }
+.security-action > svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
+.security-action[data-tone=on] > svg { color: var(--accent); }
+.security-action[data-tone=warning] > svg, .security-logins h3 > svg { color: var(--warning); }
+.security-logins { display: flex; flex-direction: column; }
 .security-logins h3 { display: flex; align-items: center; gap: 6px; }
 .security-logins h3 > svg { width: 16px; height: 16px; flex: none; }
 .security-login-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 30vh; overflow-y: auto; overscroll-behavior: contain; }
-.security-login-list li { display: flex; flex-wrap: wrap; column-gap: 10px; align-items: baseline; }
+.security-login-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 8px; background: var(--raised); }
+.security-login-details { display: flex; flex-wrap: wrap; column-gap: 10px; row-gap: 2px; align-items: baseline; min-width: 0; }
 .security-login-list time { font-weight: 600; }
-.security-login-agent { flex-basis: 100%; overflow-wrap: anywhere; }
+.security-login-agent { flex-basis: 100%; overflow-wrap: anywhere; line-height: 1.4; }
 .security-login-note { color: var(--accent); }
+.security-login-revoke { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 6px; border-color: var(--line); }
+.security-login-revoke:hover { color: var(--danger); border-color: currentColor; }
+.security-login-revoke > svg { width: 14px; height: 14px; }
 .security-login-warning { padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); border-radius: 6px; }

@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Nesprávne heslo",
     "security.wrongCode": "Nesprávny kód 2FA",
     "security.passwordKnownWarning": "Nesprávny kód 2FA znamená, že heslo bolo správne. Ak ste to neboli vy, zmeňte si heslo do Linuxu.",
+    "security.logsHeading": "Bezpečnostné protokoly",
+    "security.logOutSession": "Odhlásiť",
+    "security.networkFilterEnabled": "Sieťový filter je zapnutý",
+    "security.networkFilterDisabled": "Sieťový filter je vypnutý",
     "login.verificationCode": "Overovací / záložný kód"
   }
 }

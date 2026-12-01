@@ -128,3 +128,33 @@ func TestSecondFactorChallengesBoundedPerAccount(t *testing.T) {
 		t.Fatal("one account exhausted another account's challenges")
 	}
 }
+
+func TestSecurityGrantOpenAndCloseWindows(t *testing.T) {
+	now := time.Now()
+	session := &login{}
+	if session.openSecurity(now) != 0 {
+		t.Fatal("opening without an unlock authorized Security")
+	}
+	session.securityAuthorizedUntil = now.Add(securityOpenWindow)
+	session.closeSecurity(now)
+	if want := now.Add(securityClosedWindow); !session.securityAuthorizedUntil.Equal(want) {
+		t.Fatalf("closing left %v, want %v", session.securityAuthorizedUntil, want)
+	}
+	later := now.Add(securityClosedWindow - time.Second)
+	if session.openSecurity(later) != securityOpenWindow || !session.securityAuthorizedUntil.Equal(later.Add(securityOpenWindow)) {
+		t.Fatal("reopening within the closed window did not restore the open window")
+	}
+	session.closeSecurity(later)
+	session.closeSecurity(later.Add(-time.Minute))
+	if !session.securityAuthorizedUntil.Equal(later.Add(securityClosedWindow - time.Minute)) {
+		t.Fatal("closing never extends the grant beyond its earliest close window")
+	}
+	if session.openSecurity(later.Add(securityClosedWindow)) != 0 {
+		t.Fatal("reopening after the closed window skipped the password")
+	}
+	session.securityAuthorizedUntil = now.Add(time.Minute)
+	session.closeSecurity(now)
+	if !session.securityAuthorizedUntil.Equal(now.Add(time.Minute)) {
+		t.Fatal("closing extended a grant that was about to expire")
+	}
+}

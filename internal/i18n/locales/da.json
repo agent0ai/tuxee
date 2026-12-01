@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Forkert adgangskode",
     "security.wrongCode": "Forkert 2FA-kode",
     "security.passwordKnownWarning": "En forkert 2FA-kode betyder, at adgangskoden var korrekt. Hvis det ikke var dig, så skift din Linux-adgangskode.",
+    "security.logsHeading": "Sikkerhedslogge",
+    "security.logOutSession": "Log ud",
+    "security.networkFilterEnabled": "Netværksfilter er aktiveret",
+    "security.networkFilterDisabled": "Netværksfilter er deaktiveret",
     "login.verificationCode": "Bekræftelses- / gendannelseskode"
   }
 }

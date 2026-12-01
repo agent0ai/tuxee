@@ -354,6 +354,11 @@ try{
  await page.setViewportSize(desktop);await page.waitForTimeout(300);
  await file.getByRole('button',{name:'Previous file',exact:true}).click();assert.equal(await openedName(),'photo-b.png');
  assert.equal(await file.locator('.image-controls').count(),1);await file.getByRole('button',{name:'Back to files',exact:true}).click();await file.locator('.file-inspector').waitFor({state:'detached'});assert.equal(await file.locator('.image-controls').count(),0);
+ // Opening by path from another folder still lists the file's siblings.
+ await file.getByRole('button',{name:'Parent directory',exact:true}).click();await page.waitForFunction(path=>document.querySelector('.path-input').value===path,home+'/tuxee-fixtures');await file.locator('.file-list:not(.loading)').waitFor();
+ {const pathInput=file.locator('..').locator('.path-input');await pathInput.fill(`${dir}/photo-b.png`);await pathInput.press('Enter');}
+ await page.waitForFunction(()=>document.querySelector('.file-image')?.naturalWidth===1);assert.equal(await file.locator('.inspector-position').textContent(),'3/5');
+ await file.getByRole('button',{name:'Back to files',exact:true}).click();await file.locator('.file-inspector').waitFor({state:'detached'});await page.waitForFunction(path=>document.querySelector('.path-input').value===path,dir);check('files opened by path list their siblings');
  for(const name of ['photo-a.png','document.pdf','sound.wav']){
   await filterButton.click();await filter.fill(name);await row(name).locator('.file-name').dblclick();
   assert.equal(await file.locator('.inspector-position').textContent(),'1/1');

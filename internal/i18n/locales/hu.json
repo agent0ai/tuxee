@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Hibás jelszó",
     "security.wrongCode": "Hibás 2FA-kód",
     "security.passwordKnownWarning": "A hibás 2FA-kód azt jelenti, hogy a jelszó helyes volt. Ha nem Ön volt, változtassa meg a Linux-jelszavát.",
+    "security.logsHeading": "Biztonsági naplók",
+    "security.logOutSession": "Kijelentkeztetés",
+    "security.networkFilterEnabled": "A hálózati szűrő be van kapcsolva",
+    "security.networkFilterDisabled": "A hálózati szűrő ki van kapcsolva",
     "login.verificationCode": "Ellenőrző / helyreállítási kód"
   }
 }

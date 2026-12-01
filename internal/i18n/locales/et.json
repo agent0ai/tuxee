@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Vale parool",
     "security.wrongCode": "Vale 2FA-kood",
     "security.passwordKnownWarning": "Vale 2FA-kood tähendab, et parool oli õige. Kui see polnud teie, muutke oma Linuxi parooli.",
+    "security.logsHeading": "Turvalogid",
+    "security.logOutSession": "Logi välja",
+    "security.networkFilterEnabled": "Võrgufilter on lubatud",
+    "security.networkFilterDisabled": "Võrgufilter on keelatud",
     "login.verificationCode": "Kinnitus- / taastekood"
   }
 }

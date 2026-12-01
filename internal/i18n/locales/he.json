@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "סיסמה שגויה",
     "security.wrongCode": "קוד 2FA שגוי",
     "security.passwordKnownWarning": "קוד 2FA שגוי פירושו שהסיסמה הייתה נכונה. אם זה לא היית אתה, החלף את סיסמת ה־Linux שלך.",
+    "security.logsHeading": "יומני אבטחה",
+    "security.logOutSession": "ניתוק",
+    "security.networkFilterEnabled": "מסנן הרשת פעיל",
+    "security.networkFilterDisabled": "מסנן הרשת כבוי",
     "login.verificationCode": "קוד אימות / שחזור"
   }
 }

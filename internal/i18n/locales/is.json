@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Rangt lykilorð",
     "security.wrongCode": "Rangur 2FA-kóði",
     "security.passwordKnownWarning": "Rangur 2FA-kóði þýðir að lykilorðið var rétt. Ef þetta varst ekki þú skaltu breyta Linux-lykilorðinu þínu.",
+    "security.logsHeading": "Öryggisskrár",
+    "security.logOutSession": "Skrá út",
+    "security.networkFilterEnabled": "Netsía er virk",
+    "security.networkFilterDisabled": "Netsía er óvirk",
     "login.verificationCode": "Staðfestingar- / endurheimtarkóði"
   }
 }

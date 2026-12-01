@@ -774,12 +774,23 @@ export class FileView implements View {
             if (archiveExtension.test(entry.name)) { await this.archiveDialog(true, entry); return true; }
             this.request?.abort(); this.request = undefined;
             const parent = entry.path.split('/').slice(0, -1).join('/') || '/';
-            const files = parent === this.panel.path ? this.visibleEntries().filter(file => !file.directory) : [];
-            if (!files.some(file => file.path === entry.path)) files.push(entry);
+            // Files opened by path (terminal links, the path bar, restored editors) need
+            // their folder's listing so previous/next can reach the siblings.
+            let listing: Entry[] | undefined;
+            if (parent !== this.panel.path || !this.entries.some(file => file.path === entry.path)) {
+                const request = this.request = new AbortController();
+                try { listing = (await api('/files', 'POST', { operation: 'list', path: parent }, request.signal)).entries || []; }
+                catch { /* An unreadable folder still opens the file alone. */ }
+                if (this.request === request) this.request = undefined;
+                if (this.disposed || request.signal.aborted) return false;
+            }
             if (parent !== this.panel.path) {
                 this.panel.path = parent; this.entries = []; this.selected.clear(); this.filter = this.filterInput.value = '';
                 this.hooks.changed();
             }
+            if (listing) this.entries = listing;
+            const files = this.visibleEntries().filter(file => !file.directory);
+            if (!files.some(file => file.path === entry.path)) files.push(entry);
             await this.hooks.changed(true);
             if (this.disposed) return false;
             await this.inspector?.discard();

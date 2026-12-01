@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Väärä salasana",
     "security.wrongCode": "Väärä 2FA-koodi",
     "security.passwordKnownWarning": "Väärä 2FA-koodi tarkoittaa, että salasana oli oikea. Jos se et ollut sinä, vaihda Linux-salasanasi.",
+    "security.logsHeading": "Suojauslokit",
+    "security.logOutSession": "Kirjaa ulos",
+    "security.networkFilterEnabled": "Verkkosuodatin on käytössä",
+    "security.networkFilterDisabled": "Verkkosuodatin ei ole käytössä",
     "login.verificationCode": "Vahvistus- / palautuskoodi"
   }
 }

@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Sai mật khẩu",
     "security.wrongCode": "Sai mã 2FA",
     "security.passwordKnownWarning": "Mã 2FA sai nghĩa là mật khẩu đã đúng. Nếu đó không phải bạn, hãy đổi mật khẩu Linux của bạn.",
+    "security.logsHeading": "Nhật ký bảo mật",
+    "security.logOutSession": "Đăng xuất",
+    "security.networkFilterEnabled": "Bộ lọc mạng đang bật",
+    "security.networkFilterDisabled": "Bộ lọc mạng đang tắt",
     "login.verificationCode": "Mã xác minh / khôi phục"
   }
 }

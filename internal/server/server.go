@@ -38,6 +38,8 @@ import (
 )
 
 type login struct {
+	// id names the login in Security's active-login list; it is not a credential.
+	id                       string
 	created                  time.Time
 	agent                    string
 	clientIP                 string
@@ -693,7 +695,7 @@ func (s *Server) issueLogin(w http.ResponseWriter, r *http.Request, user identit
 	s.Terminals.RecoverHistory(user)
 	token := randomToken()
 	ctx, cancel := context.WithCancel(context.Background())
-	session := &login{user: user, csrf: randomToken(), created: time.Now(), expires: time.Now().Add(24 * time.Hour), ctx: ctx, cancel: cancel, clientIP: s.clientIP(r), agent: strings.ToValidUTF8(r.UserAgent(), "\uFFFD")}
+	session := &login{id: randomToken(), user: user, csrf: randomToken(), created: time.Now(), expires: time.Now().Add(24 * time.Hour), ctx: ctx, cancel: cancel, clientIP: s.clientIP(r), agent: strings.ToValidUTF8(r.UserAgent(), "\uFFFD")}
 	if len(session.agent) > 256 {
 		session.agent = strings.ToValidUTF8(session.agent[:256], "")
 	}

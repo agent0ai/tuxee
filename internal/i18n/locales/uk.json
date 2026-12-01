@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Неправильний пароль",
     "security.wrongCode": "Неправильний код 2FA",
     "security.passwordKnownWarning": "Неправильний код 2FA означає, що пароль був правильним. Якщо це були не ви, змініть пароль Linux.",
+    "security.logsHeading": "Журнали безпеки",
+    "security.logOutSession": "Відключити",
+    "security.networkFilterEnabled": "Мережевий фільтр увімкнено",
+    "security.networkFilterDisabled": "Мережевий фільтр вимкнено",
     "login.verificationCode": "Код перевірки / відновлення"
   }
 }

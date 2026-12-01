@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "كلمة مرور خاطئة",
     "security.wrongCode": "رمز 2FA خاطئ",
     "security.passwordKnownWarning": "رمز 2FA خاطئ يعني أن كلمة المرور كانت صحيحة. إن لم تكن أنت، غيّر كلمة مرور Linux.",
+    "security.logsHeading": "سجلات الأمان",
+    "security.logOutSession": "تسجيل الخروج",
+    "security.networkFilterEnabled": "مرشح الشبكة مفعّل",
+    "security.networkFilterDisabled": "مرشح الشبكة معطّل",
     "login.verificationCode": "رمز التحقق / الاسترداد"
   }
 }

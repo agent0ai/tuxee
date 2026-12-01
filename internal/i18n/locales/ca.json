@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Contrasenya incorrecta",
     "security.wrongCode": "Codi 2FA incorrecte",
     "security.passwordKnownWarning": "Un codi 2FA incorrecte vol dir que la contrasenya era correcta. Si no heu estat vós, canvieu la contrasenya de Linux.",
+    "security.logsHeading": "Registres de seguretat",
+    "security.logOutSession": "Tanca la sessió",
+    "security.networkFilterEnabled": "Filtre de xarxa activat",
+    "security.networkFilterDisabled": "Filtre de xarxa desactivat",
     "login.verificationCode": "Codi de verificació / recuperació"
   }
 }

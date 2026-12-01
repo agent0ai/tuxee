@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Feil passord",
     "security.wrongCode": "Feil 2FA-kode",
     "security.passwordKnownWarning": "En feil 2FA-kode betyr at passordet var riktig. Hvis det ikke var deg, bør du endre Linux-passordet ditt.",
+    "security.logsHeading": "Sikkerhetslogger",
+    "security.logOutSession": "Logg ut",
+    "security.networkFilterEnabled": "Nettverksfilter er aktivert",
+    "security.networkFilterDisabled": "Nettverksfilter er deaktivert",
     "login.verificationCode": "Bekreftelses- / gjenopprettingskode"
   }
 }

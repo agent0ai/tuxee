@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "گذرواژه نادرست",
     "security.wrongCode": "کد 2FA نادرست",
     "security.passwordKnownWarning": "کد 2FA نادرست یعنی گذرواژه درست بوده است. اگر شما نبودید، گذرواژه Linux خود را تغییر دهید.",
+    "security.logsHeading": "گزارش‌های امنیتی",
+    "security.logOutSession": "خروج",
+    "security.networkFilterEnabled": "فیلتر شبکه فعال است",
+    "security.networkFilterDisabled": "فیلتر شبکه غیرفعال است",
     "login.verificationCode": "کد تأیید / بازیابی"
   }
 }

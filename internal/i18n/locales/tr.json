@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Yanlış parola",
     "security.wrongCode": "Yanlış 2FA kodu",
     "security.passwordKnownWarning": "Yanlış 2FA kodu, parolanın doğru olduğu anlamına gelir. Bu siz değilseniz Linux parolanızı değiştirin.",
+    "security.logsHeading": "Güvenlik günlükleri",
+    "security.logOutSession": "Oturumu kapat",
+    "security.networkFilterEnabled": "Ağ filtresi açık",
+    "security.networkFilterDisabled": "Ağ filtresi kapalı",
     "login.verificationCode": "Doğrulama / kurtarma kodu"
   }
 }

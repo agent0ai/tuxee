@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Pogrešna lozinka",
     "security.wrongCode": "Pogrešan 2FA kôd",
     "security.passwordKnownWarning": "Pogrešan 2FA kôd znači da je lozinka bila točna. Ako to niste bili vi, promijenite svoju lozinku za Linux.",
+    "security.logsHeading": "Sigurnosni zapisnici",
+    "security.logOutSession": "Odjavi",
+    "security.networkFilterEnabled": "Mrežni filtar je uključen",
+    "security.networkFilterDisabled": "Mrežni filtar je isključen",
     "login.verificationCode": "Kod za provjeru / oporavak"
   }
 }

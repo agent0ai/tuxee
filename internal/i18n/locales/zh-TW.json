@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "密碼錯誤",
     "security.wrongCode": "2FA 驗證碼錯誤",
     "security.passwordKnownWarning": "2FA 驗證碼錯誤表示密碼是正確的。如果不是你本人，請變更 Linux 密碼。",
+    "security.logsHeading": "安全性記錄",
+    "security.logOutSession": "登出",
+    "security.networkFilterEnabled": "網路篩選已啟用",
+    "security.networkFilterDisabled": "網路篩選已停用",
     "login.verificationCode": "驗證碼 / 復原碼"
   }
 }

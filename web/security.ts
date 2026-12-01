@@ -5,8 +5,9 @@ import './security.css';
 type Factor = { enabled: boolean; recoveryRemaining: number; recoveryCodes?: string[] };
 type Network = { allowedNetworks: string[]; trustedProxies: string[] };
 type Warning = { shown: () => boolean; dismiss: () => Promise<void>; factorChanged: (enabled: boolean) => void; openFolder: (path: string) => unknown };
-type ActiveLogin = { created: string; expires: string; ip: string; agent: string; current: boolean };
+type ActiveLogin = { id: string; created: string; expires: string; ip: string; agent: string; current: boolean };
 type LoginEvent = { time: string; name: string; ip?: string; agent?: string; detail?: string };
+type Logins = { logins?: ActiveLogin[]; history?: LoginEvent[]; historyDays?: number; logs?: string };
 type Status = { user: Factor; canAdmin: boolean; clientIP: string; network?: Network; networkRecoveryCommand?: string; logs?: string; globalLogs?: string; logins?: ActiveLogin[]; history?: LoginEvent[]; historyDays?: number };
 
 // A short product and system name; the full user agent stays in the tooltip.
@@ -24,7 +25,8 @@ const field = (key: string, input: HTMLInputElement | HTMLTextAreaElement) => {
 const password = () => { const input = el('input'); input.type = 'password'; input.autocomplete = 'current-password'; input.name = 'password'; input.required = true; return input; };
 const code = () => { const input = el('input'); input.name = 'code'; input.autocomplete = 'one-time-code'; input.required = true; input.spellcheck = false; input.autocapitalize = 'off'; return input; };
 
-function authenticateSecurity(): Promise<boolean> {
+// Resolves to the seconds the server grants an open Security modal, or 0 when cancelled.
+function authenticateSecurity(): Promise<number> {
     return new Promise(resolve => {
         const form = el('form', 'security-settings security-form'), pass = password(), otp = code();
         const notice = el('p', 'error'); notice.setAttribute('role', 'alert');
@@ -36,7 +38,7 @@ function authenticateSecurity(): Promise<boolean> {
         setFooter(actions, form);
         let challenge = '';
         dialog.addEventListener('close', () => {
-            controller.abort(); form.replaceChildren(); resolve(false);
+            controller.abort(); form.replaceChildren(); resolve(0);
         }, { once: true });
         form.append(field('login.password', pass), notice);
         pass.focus();
@@ -48,9 +50,9 @@ function authenticateSecurity(): Promise<boolean> {
             const input = challenge ? { challenge, code: otp.value } : { password: pass.value };
             pass.value = ''; otp.value = '';
             try {
-                const result = await api<{ authorized?: boolean; challenge?: string }>('/security/unlock', 'POST', input, controller.signal);
+                const result = await api<{ authorized?: boolean; remaining?: number; challenge?: string }>('/security/unlock', 'POST', input, controller.signal);
                 if (!dialog.open) return;
-                if (result.authorized) { resolve(true); close(); return; }
+                if (result.authorized) { resolve(result.remaining || 0); close(); return; }
                 if (!result.challenge) throw Error(t('common.failed'));
                 challenge = result.challenge;
                 otp.inputMode = 'numeric'; otp.pattern = '[0-9]{6}'; otp.maxLength = 6;
@@ -63,8 +65,14 @@ function authenticateSecurity(): Promise<boolean> {
     });
 }
 
-export async function openSecurity(warning: Warning) {
-    if (!await authenticateSecurity()) return;
+// Reopening shortly after closing resumes the server grant without a password;
+// an open modal returns to the password prompt when its grant runs out.
+const loginsRefreshMs = 5000;
+
+export async function openSecurity(warning: Warning, resume = true) {
+    const resumed = resume ? await api<{ authorized: boolean; remaining: number }>('/security/open', 'POST', {}) : undefined;
+    const remaining = resumed?.authorized ? resumed.remaining : await authenticateSecurity();
+    if (!remaining) return;
     const status = await api<Status>('/security');
     const content = el('div', 'security-settings'), tabs = el('div', 'monitor-tabs'), panel = el('div');
     const controller = new AbortController();
@@ -72,6 +80,9 @@ export async function openSecurity(warning: Warning) {
     panel.id = 'security-panel'; panel.setAttribute('role', 'tabpanel');
     content.append(tabs, panel);
     const dialog = modal(t('security.title'), content);
+    let expired = false;
+    // Fire a second early so the prompt never trails the server's expiry.
+    const expiry = setTimeout(() => { expired = true; dialog.close(); openSecurity(warning, false).catch(() => {}); }, Math.max(0, remaining - 1) * 1000);
     let busy = false, current = 'user';
     const tabButtons: HTMLButtonElement[] = [];
     for (const name of status.canAdmin ? ['global', 'user'] : ['user']) {
@@ -120,65 +131,115 @@ export async function openSecurity(warning: Warning) {
         form.append(notice); target.replaceChildren(form);
         return form;
     }
+    // A titled block of the Security tabs, separated from its neighbours by a line.
+    function section(title: string, ...children: Node[]) {
+        const block = el('section', 'security-section');
+        block.append(el('h3', '', title), ...children);
+        return block;
+    }
+    // An icon-and-label button whose label states the current value.
+    function stateButton(target: HTMLButtonElement, label: string, name: 'CircleCheck' | 'CircleAlert' | 'Monitor' | 'TriangleAlert' | 'FolderOpen', tone = '') {
+        target.title = label; target.setAttribute('aria-label', label);
+        target.replaceChildren(icon(name), label);
+        target.dataset.tone = tone;
+        return target;
+    }
+    let loginsButton: HTMLButtonElement | undefined, renderLogins: (() => void) | undefined;
+    const failedLogins = () => (status.history || []).filter(event => event.name !== 'login.succeeded');
+    function updateLoginsButton() {
+        if (!loginsButton?.isConnected) return;
+        const warn = failedLogins().length > 0;
+        stateButton(loginsButton, t('security.activeLogins', { count: (status.logins || []).length }), warn ? 'TriangleAlert' : 'Monitor', warn ? 'warning' : '');
+    }
+    // Active logins come from memory and change without notice; poll while they are visible.
+    async function refreshLogins() {
+        const value = await api<Logins>('/security/logins', 'GET', undefined, controller.signal);
+        const before = JSON.stringify([status.logins, status.history]);
+        Object.assign(status, value);
+        if (JSON.stringify([status.logins, status.history]) === before) return;
+        updateLoginsButton(); renderLogins?.();
+    }
+    const poll = setInterval(() => {
+        if (!busy && (renderLogins || current === 'user')) refreshLogins().catch(() => {});
+    }, loginsRefreshMs);
     // Active logins plus the last days' sign-ins and failed attempts from the account's log.
     function showLogins() {
-        const days = status.historyDays || 7, history = status.history || [];
-        const failed = history.filter(event => event.name !== 'login.succeeded');
         const body = el('div', 'security-settings security-logins');
-        const list = (title: string, rows: { time: string; ip?: string; agent?: string; note?: string }[], warn = false) => {
-            const heading = el('h3');
-            if (warn) heading.append(icon('TriangleAlert'));
-            heading.append(title);
-            const items = el('ul', 'security-login-list');
-            for (const row of rows) {
-                const item = el('li'), time = el('time', '', formatDateTime(row.time)), address = el('span', 'security-login-address', row.ip || '');
-                time.dateTime = row.time; address.dir = 'ltr';
-                item.append(time, address);
-                if (row.note) item.append(el('span', 'security-login-note', row.note));
-                if (row.agent) { const agent = el('span', 'muted security-login-agent', browserName(row.agent)); agent.title = row.agent; agent.dir = 'ltr'; item.append(agent); }
-                items.append(item);
-            }
-            body.append(heading, rows.length ? items : el('p', 'muted', t('security.noEntries')));
-        };
-        list(t('security.activeLogins', { count: (status.logins || []).length }), (status.logins || []).map(login => ({ time: login.created, ip: login.ip, agent: login.agent, note: login.current ? t('security.thisBrowser') : '' })));
-        list(t('security.recentLogins', { days }), history.filter(event => event.name === 'login.succeeded'));
-        list(t('security.failedAttempts', { days }), failed.map(event => ({ ...event, note: t(event.detail === 'second factor' ? 'security.wrongCode' : 'security.wrongPassword') })), failed.length > 0);
-        if (failed.some(event => event.detail === 'second factor')) {
-            const warning = el('p', 'security-login-warning', t('security.passwordKnownWarning'));
-            warning.setAttribute('role', 'status');
-            body.append(warning);
-        }
         const view = modal(t('security.logins'), body);
+        const render = () => {
+            const days = status.historyDays || 7, history = status.history || [], failed = failedLogins();
+            const scroll = [...body.querySelectorAll('.security-login-list')].map(list => list.scrollTop);
+            const list = (title: string, rows: { time: string; ip?: string; agent?: string; note?: string; id?: string }[], warn = false) => {
+                const heading = el('h3');
+                if (warn) heading.append(icon('TriangleAlert'));
+                heading.append(title);
+                const items = el('ul', 'security-login-list');
+                for (const row of rows) {
+                    const item = el('li'), details = el('div', 'security-login-details');
+                    const time = el('time', '', formatDateTime(row.time)), address = el('span', 'security-login-address', row.ip || '');
+                    time.dateTime = row.time; address.dir = 'ltr';
+                    details.append(time, address);
+                    if (row.note) details.append(el('span', 'security-login-note', row.note));
+                    if (row.agent) { const agent = el('span', 'muted security-login-agent', browserName(row.agent)); agent.title = row.agent; agent.dir = 'ltr'; details.append(agent); }
+                    item.append(details);
+                    if (row.id) {
+                        const label = t('security.logOutSession'), id = row.id;
+                        const revoke = button(label, 'LogOut', async () => {
+                            revoke.disabled = true;
+                            try { await api('/security/logins', 'DELETE', { id }, controller.signal); await refreshLogins(); }
+                            finally { revoke.disabled = false; }
+                        }, 'security-login-revoke');
+                        revoke.append(label);
+                        item.append(revoke);
+                    }
+                    items.append(item);
+                }
+                const block = section(title, rows.length ? items : el('p', 'muted', t('security.noEntries')));
+                block.firstElementChild!.replaceWith(heading);
+                body.append(block);
+            };
+            body.replaceChildren();
+            list(t('security.activeLogins', { count: (status.logins || []).length }), (status.logins || []).map(login => ({ time: login.created, ip: login.ip, agent: login.agent, note: login.current ? t('security.thisBrowser') : '', id: login.current ? undefined : login.id })));
+            // A sign-in that is still active already appears above.
+            const active = (event: LoginEvent) => (status.logins || []).some(login => login.ip === (event.ip || '') && Math.abs(Date.parse(login.created) - Date.parse(event.time)) < 5000);
+            list(t('security.recentLogins', { days }), history.filter(event => event.name === 'login.succeeded' && !active(event)));
+            list(t('security.failedAttempts', { days }), failed.map(event => ({ ...event, note: t(event.detail === 'second factor' ? 'security.wrongCode' : 'security.wrongPassword') })), failed.length > 0);
+            if (failed.some(event => event.detail === 'second factor')) {
+                const warning = el('p', 'security-login-warning', t('security.passwordKnownWarning'));
+                warning.setAttribute('role', 'status');
+                body.lastElementChild!.append(warning);
+            }
+            body.querySelectorAll('.security-login-list').forEach((list, index) => { list.scrollTop = scroll[index] || 0; });
+        };
+        render();
+        renderLogins = render;
+        refreshLogins().catch(() => {});
         view.setFooter(button(t('common.close'), undefined, view.close));
+        view.dialog.addEventListener('close', () => { if (renderLogins === render) renderLogins = undefined; }, { once: true });
         dialog.dialog.addEventListener('close', view.close, { once: true });
     }
     // Opens the daily security-log folder in a file browser.
-    function logsButton(path: string) {
-        const label = t('security.openLogs');
-        const open = button(label, 'FolderOpen', () => { dialog.close(); return warning.openFolder(path); }, 'security-action security-logs');
-        open.append(label);
-        return open;
+    function logsSection(path: string) {
+        const open = stateButton(button('', undefined, () => { dialog.close(); return warning.openFolder(path); }, 'security-action security-logs'), t('security.openLogs'), 'FolderOpen');
+        return section(t('security.logsHeading'), open);
     }
     function userSettings() {
         const enabled = status.user.enabled;
-        const section = el('section', 'security-form');
         const row = el('div', 'security-status-row');
         const state = el('p', 'security-factor-state');
         state.append(icon(enabled ? 'CircleCheck' : 'CircleAlert'), t(enabled ? 'security.enabled' : 'security.disabled'));
-        section.append(el('h3', '', t('security.twoFactor')), row);
         const action = button(t(enabled ? 'security.disable' : 'security.enable'), undefined, () => changeFactor(enabled), 'primary');
         row.append(state, action);
-        if (enabled) section.append(el('p', 'muted', t('security.recoveryRemaining', { count: status.user.recoveryRemaining })));
+        const factor = section(t('security.twoFactor'), row);
+        if (enabled) factor.append(el('p', 'muted', t('security.recoveryRemaining', { count: status.user.recoveryRemaining })));
+        panel.replaceChildren(factor);
+        loginsButton = undefined;
         if (status.logins) {
-            const label = t('security.activeLogins', { count: status.logins.length });
-            const warn = (status.history || []).some(event => event.name !== 'login.succeeded');
-            const logins = button(label, warn ? 'TriangleAlert' : 'Monitor', showLogins, 'security-action security-logins-button');
-            logins.append(label);
-            logins.classList.toggle('warning', warn);
-            section.append(logins);
+            loginsButton = button('', undefined, showLogins, 'security-action security-logins-button');
+            panel.append(section(t('security.logins'), loginsButton));
+            updateLoginsButton();
         }
-        if (status.logs) section.append(logsButton(status.logs));
-        panel.replaceChildren(section);
+        if (status.logs) panel.append(logsSection(status.logs));
         if (!enabled && warning.shown()) {
             const banner = el('div', 'security-banner'), text = el('p', '', t('security.publicAddressBanner'));
             banner.setAttribute('role', 'status');
@@ -206,6 +267,7 @@ export async function openSecurity(warning: Warning) {
         const flow = modal(action, step);
         const flowController = new AbortController(), signal = flowController.signal;
         let changed = false;
+        dialog.dialog.addEventListener('close', flow.close, { once: true });
         flow.dialog.addEventListener('close', () => {
             flowController.abort();
             step.replaceChildren();
@@ -261,6 +323,21 @@ export async function openSecurity(warning: Warning) {
         }
     }
     function globalSettings() {
+        const enabled = status.network!.allowedNetworks.length > 0;
+        const configure = stateButton(button('', undefined, editNetwork, 'security-action security-network-button'),
+            t(enabled ? 'security.networkFilterEnabled' : 'security.networkFilterDisabled'), enabled ? 'CircleCheck' : 'CircleAlert', enabled ? 'on' : '');
+        panel.replaceChildren(section(t('security.networkFilter'), configure));
+        if (status.globalLogs) panel.append(logsSection(status.globalLogs));
+        dialog.setFooter();
+    }
+    // The network filter edits in its own dialog; saving returns to the Global tab.
+    function editNetwork() {
+        if (busy) return;
+        const step = el('div', 'security-settings');
+        const view = modal(t('security.networkFilter'), step);
+        const viewController = new AbortController(), signal = viewController.signal;
+        view.dialog.addEventListener('close', () => { viewController.abort(); step.replaceChildren(); }, { once: true });
+        dialog.dialog.addEventListener('close', view.close, { once: true });
         const network = status.network!, allowed = el('textarea'), proxies = el('textarea');
         allowed.name = 'allowedNetworks'; proxies.name = 'trustedProxies';
         for (const input of [allowed, proxies]) { input.rows = 4; input.dir = 'ltr'; input.spellcheck = false; input.maxLength = 8192; }
@@ -270,14 +347,15 @@ export async function openSecurity(warning: Warning) {
         const draft = () => ({ allowedNetworks: lines(allowed), trustedProxies: lines(proxies) });
         const body = form(t('common.save'), async () => {
             const value = draft();
-            let result = await api<{ saved: boolean }>('/security/network', 'PUT', value, controller.signal);
+            let result = await api<{ saved: boolean }>('/security/network', 'PUT', value, signal);
             if (!result.saved) {
-                if (!await confirmAction(t('security.networkFilter'), t('security.confirmNetworkDisconnect'), t('common.save'))) return;
-                result = await api<{ saved: boolean }>('/security/network', 'PUT', { ...value, confirmDisconnect: true }, controller.signal);
+                if (!await confirmAction(t('security.networkFilter'), t('security.confirmNetworkDisconnect'), t('common.save'), signal)) return;
+                result = await api<{ saved: boolean }>('/security/network', 'PUT', { ...value, confirmDisconnect: true }, signal);
             }
             if (!result.saved) throw Error(t('common.failed'));
-            status.network = value; dialog.close();
-        });
+            status.network = value; view.close();
+            if (current === 'global') globalSettings();
+        }, step, view, signal);
         const testIP = el('input');
         testIP.id = 'security-test-ip'; testIP.name = 'testIP'; testIP.dir = 'ltr'; testIP.maxLength = 64;
         testIP.autocomplete = 'off'; testIP.spellcheck = false;
@@ -291,14 +369,14 @@ export async function openSecurity(warning: Warning) {
             result.textContent = '';
             test.disabled = true;
             try {
-                const { allowed } = await api<{ allowed: boolean }>('/security/network', 'POST', { ...draft(), ip: testIP.value }, controller.signal);
+                const { allowed } = await api<{ allowed: boolean }>('/security/network', 'POST', { ...draft(), ip: testIP.value }, signal);
                 if (tested === revision) {
                     const indicator = icon(allowed ? 'CircleCheck' : 'CircleAlert');
                     indicator.classList.add(allowed ? 'allowed' : 'blocked');
                     result.replaceChildren(indicator, t(allowed ? 'security.testAllowed' : 'security.testBlocked'));
                 }
             } catch (error) {
-                if (tested === revision && !controller.signal.aborted) result.textContent = errorText(error);
+                if (tested === revision && !signal.aborted) result.textContent = errorText(error);
             } finally { test.disabled = false; }
         });
         test.append(testLabel);
@@ -320,12 +398,15 @@ export async function openSecurity(warning: Warning) {
             if (index) { const command = el('code', 'update-command', status.networkRecoveryCommand || ''); command.dir = 'ltr'; recovery.append(command); }
             recovery.append(document.createTextNode(part));
         });
-        body.prepend(el('h3', '', t('security.networkFilter')), el('p', '', t('security.currentIP', { address: status.clientIP })),
+        body.prepend(el('p', '', t('security.currentIP', { address: status.clientIP })),
             field('security.allowedNetworks', allowed), el('p', 'muted', t('security.networkHelp')),
             field('security.trustedProxies', proxies), el('p', 'muted', t('security.proxyHelp')),
             tester, recovery);
-        if (status.globalLogs) body.append(logsButton(status.globalLogs));
+        allowed.focus();
     }
-    dialog.dialog.addEventListener('close', () => { controller.abort(); content.replaceChildren(); }, { once: true });
+    dialog.dialog.addEventListener('close', () => {
+        clearTimeout(expiry); clearInterval(poll); controller.abort(); content.replaceChildren();
+        if (!expired) api('/security/close', 'POST', {}).catch(() => {});
+    }, { once: true });
     select('user');
 }

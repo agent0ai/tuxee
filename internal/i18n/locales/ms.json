@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Kata laluan salah",
     "security.wrongCode": "Kod 2FA salah",
     "security.passwordKnownWarning": "Kod 2FA yang salah bermaksud kata laluan itu betul. Jika itu bukan anda, tukar kata laluan Linux anda.",
+    "security.logsHeading": "Log keselamatan",
+    "security.logOutSession": "Log keluar",
+    "security.networkFilterEnabled": "Penapis rangkaian diaktifkan",
+    "security.networkFilterDisabled": "Penapis rangkaian dinyahaktifkan",
     "login.verificationCode": "Kod pengesahan / pemulihan"
   }
 }

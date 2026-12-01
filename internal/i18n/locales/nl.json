@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Onjuist wachtwoord",
     "security.wrongCode": "Onjuiste 2FA-code",
     "security.passwordKnownWarning": "Een onjuiste 2FA-code betekent dat het wachtwoord klopte. Was u dit niet, wijzig dan uw Linux-wachtwoord.",
+    "security.logsHeading": "Beveiligingslogboeken",
+    "security.logOutSession": "Uitloggen",
+    "security.networkFilterEnabled": "Netwerkfilter is ingeschakeld",
+    "security.networkFilterDisabled": "Netwerkfilter is uitgeschakeld",
     "login.verificationCode": "Verificatie- / herstelcode"
   }
 }

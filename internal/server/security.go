@@ -20,7 +20,31 @@ import (
 	"tuxee/internal/update"
 )
 
-const securityAuthorizationWindow = 5 * time.Minute
+const (
+	// securityAuthorizationWindow bounds a pending Security unlock challenge.
+	securityAuthorizationWindow = 5 * time.Minute
+	// An open Security modal keeps its grant for securityOpenWindow from unlock or
+	// reopening; closing it leaves securityClosedWindow to reopen without a password.
+	securityOpenWindow   = 15 * time.Minute
+	securityClosedWindow = 5 * time.Minute
+)
+
+// openSecurity extends a still-valid grant for a newly opened modal and returns
+// the remaining time; an expired grant stays expired.
+func (session *login) openSecurity(now time.Time) time.Duration {
+	if !now.Before(session.securityAuthorizedUntil) {
+		return 0
+	}
+	session.securityAuthorizedUntil = now.Add(securityOpenWindow)
+	return securityOpenWindow
+}
+
+// closeSecurity shortens the grant to the reopening window without extending it.
+func (session *login) closeSecurity(now time.Time) {
+	if limit := now.Add(securityClosedWindow); session.securityAuthorizedUntil.After(limit) {
+		session.securityAuthorizedUntil = limit
+	}
+}
 
 type pendingLogin struct {
 	mu       sync.Mutex
@@ -177,6 +201,16 @@ func (s *Server) securityOperation(w http.ResponseWriter, r *http.Request, sessi
 		s.unlockSecurity(w, r, ctx, session)
 		return
 	}
+	if r.URL.Path == "/api/security/open" && r.Method == "POST" {
+		remaining := session.openSecurity(time.Now())
+		jsonResponse(w, 200, map[string]any{"authorized": remaining > 0, "remaining": int(remaining / time.Second)})
+		return
+	}
+	if r.URL.Path == "/api/security/close" && r.Method == "POST" {
+		session.closeSecurity(time.Now())
+		jsonResponse(w, 200, map[string]bool{"closed": true})
+		return
+	}
 	if !time.Now().Before(session.securityAuthorizedUntil) {
 		failure(w, 403, i18n.New("security.challengeExpired"))
 		return
@@ -189,33 +223,7 @@ func (s *Server) securityOperation(w http.ResponseWriter, r *http.Request, sessi
 		}
 		admin := s.securityAdmin(ctx, session.user) == nil
 		response := map[string]any{"user": result.Security, "canAdmin": admin, "clientIP": s.clientIP(r)}
-		// Active logins come from memory; the account's log supplies the last week.
-		type activeLogin struct {
-			Created time.Time `json:"created"`
-			Expires time.Time `json:"expires"`
-			IP      string    `json:"ip"`
-			Agent   string    `json:"agent"`
-			Current bool      `json:"current"`
-		}
-		active := []activeLogin{}
-		s.mu.Lock()
-		for _, other := range s.logins {
-			if other.user.UID == session.user.UID {
-				active = append(active, activeLogin{other.created, other.expires, other.clientIP, other.agent, other == session})
-			}
-		}
-		s.mu.Unlock()
-		slices.SortFunc(active, func(a, b activeLogin) int { return b.Created.Compare(a.Created) })
-		response["logins"] = active
-		if logs, err := files.Run(ctx, session.user, files.Request{Operation: "security-history"}); err == nil {
-			response["logs"] = logs.Path
-			history := logs.SecurityEvents
-			if history == nil {
-				history = []security.Event{}
-			}
-			response["history"] = history
-			response["historyDays"] = security.HistoryDays
-		}
+		s.addSecurityLogins(ctx, session, response)
 		if admin && s.SecurityLogs != "" && security.AppendLog(s.SecurityLogs, time.Now(), "") == nil {
 			response["globalLogs"] = s.SecurityLogs
 		}
@@ -231,6 +239,37 @@ func (s *Server) securityOperation(w http.ResponseWriter, r *http.Request, sessi
 			}
 		}
 		jsonResponse(w, 200, response)
+		return
+	}
+	if r.URL.Path == "/api/security/logins" && r.Method == "GET" {
+		response := map[string]any{}
+		s.addSecurityLogins(ctx, session, response)
+		jsonResponse(w, 200, response)
+		return
+	}
+	if r.URL.Path == "/api/security/logins" && r.Method == "DELETE" {
+		var input struct {
+			ID string `json:"id"`
+		}
+		if err := decode(w, r, &input, 1024); err != nil {
+			failure(w, 400, err)
+			return
+		}
+		// Only the account's other logins; an unknown or already ended login is not an error.
+		var revoked *login
+		s.mu.Lock()
+		for key, other := range s.logins {
+			if other.user.UID == session.user.UID && other != session && input.ID != "" && other.id == input.ID {
+				revoked = other
+				other.cancel()
+				delete(s.logins, key)
+			}
+		}
+		s.mu.Unlock()
+		if revoked != nil {
+			s.audit(r, "login.revoked", &session.user, "", "ip="+revoked.clientIP, "")
+		}
+		jsonResponse(w, 200, map[string]bool{"revoked": revoked != nil})
 		return
 	}
 	if r.URL.Path == "/api/security/network" && (r.Method == "PUT" || r.Method == "POST") {
@@ -342,6 +381,38 @@ func (s *Server) securityOperation(w http.ResponseWriter, r *http.Request, sessi
 	}
 }
 
+// addSecurityLogins adds the account's active logins on this instance (from
+// memory) and its recent sign-ins and failures (from its own log) to response.
+func (s *Server) addSecurityLogins(ctx context.Context, session *login, response map[string]any) {
+	type activeLogin struct {
+		ID      string    `json:"id"`
+		Created time.Time `json:"created"`
+		Expires time.Time `json:"expires"`
+		IP      string    `json:"ip"`
+		Agent   string    `json:"agent"`
+		Current bool      `json:"current"`
+	}
+	active := []activeLogin{}
+	s.mu.Lock()
+	for _, other := range s.logins {
+		if other.user.UID == session.user.UID {
+			active = append(active, activeLogin{other.id, other.created, other.expires, other.clientIP, other.agent, other == session})
+		}
+	}
+	s.mu.Unlock()
+	slices.SortFunc(active, func(a, b activeLogin) int { return b.Created.Compare(a.Created) })
+	response["logins"] = active
+	if logs, err := files.Run(ctx, session.user, files.Request{Operation: "security-history"}); err == nil {
+		response["logs"] = logs.Path
+		history := logs.SecurityEvents
+		if history == nil {
+			history = []security.Event{}
+		}
+		response["history"] = history
+		response["historyDays"] = security.HistoryDays
+	}
+}
+
 func (s *Server) unlockSecurity(w http.ResponseWriter, r *http.Request, ctx context.Context, session *login) {
 	var input struct {
 		Password  string `json:"password"`
@@ -387,8 +458,8 @@ func (s *Server) unlockSecurity(w http.ResponseWriter, r *http.Request, ctx cont
 		return
 	}
 	session.securityChallenge = ""
-	session.securityAuthorizedUntil = time.Now().Add(securityAuthorizationWindow)
-	jsonResponse(w, 200, map[string]bool{"authorized": true})
+	session.securityAuthorizedUntil = time.Now().Add(securityOpenWindow)
+	jsonResponse(w, 200, map[string]any{"authorized": true, "remaining": int(securityOpenWindow / time.Second)})
 }
 
 func (s *Server) revokeOtherLogins(current *login) {

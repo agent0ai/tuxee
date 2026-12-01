@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Грешна парола",
     "security.wrongCode": "Грешен 2FA код",
     "security.passwordKnownWarning": "Грешен 2FA код означава, че паролата е била вярна. Ако не сте били вие, сменете паролата си за Linux.",
+    "security.logsHeading": "Журнали за сигурност",
+    "security.logOutSession": "Изход",
+    "security.networkFilterEnabled": "Мрежовият филтър е включен",
+    "security.networkFilterDisabled": "Мрежовият филтър е изключен",
     "login.verificationCode": "Код за проверка / възстановяване"
   }
 }

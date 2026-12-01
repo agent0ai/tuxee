@@ -337,7 +337,7 @@ export function ask(title: string, label: string, initial = '', reset?: string):
         input.select();
     });
 }
-export function confirmAction(title: string, message: string, action = t("common.continue")): Promise<boolean> {
+export function confirmAction(title: string, message: string, action = t("common.continue"), signal?: AbortSignal): Promise<boolean> {
     return new Promise(resolve => {
         const content = el('div', 'form');
         content.append(el('p', 'muted confirmation-message', message));
@@ -347,6 +347,7 @@ export function confirmAction(title: string, message: string, action = t("common
         setFooter(actions);
         actions.querySelector<HTMLButtonElement>('.primary')!.focus();
         dialog.addEventListener('close', () => resolve(false), { once: true });
+        signal?.addEventListener('abort', () => dialog.close(), { once: true });
     });
 }
 export { size } from './monitor-values';

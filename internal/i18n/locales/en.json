@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Wrong password",
     "security.wrongCode": "Wrong 2FA code",
     "security.passwordKnownWarning": "A wrong 2FA code means the password was correct. If this was not you, change your Linux password.",
+    "security.logsHeading": "Security logs",
+    "security.logOutSession": "Log out",
+    "security.networkFilterEnabled": "Network filter is enabled",
+    "security.networkFilterDisabled": "Network filter is disabled",
     "login.verificationCode": "Verification / recovery code"
   }
 }

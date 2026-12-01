@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Nepareiza parole",
     "security.wrongCode": "Nepareizs 2FA kods",
     "security.passwordKnownWarning": "Nepareizs 2FA kods nozīmē, ka parole bija pareiza. Ja tas nebijāt jūs, nomainiet savu Linux paroli.",
+    "security.logsHeading": "Drošības žurnāli",
+    "security.logOutSession": "Izrakstīt",
+    "security.networkFilterEnabled": "Tīkla filtrs ir ieslēgts",
+    "security.networkFilterDisabled": "Tīkla filtrs ir izslēgts",
     "login.verificationCode": "Verifikācijas / atkopšanas kods"
   }
 }

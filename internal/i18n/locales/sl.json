@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "Napačno geslo",
     "security.wrongCode": "Napačna koda 2FA",
     "security.passwordKnownWarning": "Napačna koda 2FA pomeni, da je bilo geslo pravilno. Če to niste bili vi, spremenite svoje geslo za Linux.",
+    "security.logsHeading": "Varnostni dnevniki",
+    "security.logOutSession": "Odjavi",
+    "security.networkFilterEnabled": "Omrežni filter je vklopljen",
+    "security.networkFilterDisabled": "Omrežni filter je izklopljen",
     "login.verificationCode": "Potrditvena / obnovitvena koda"
   }
 }

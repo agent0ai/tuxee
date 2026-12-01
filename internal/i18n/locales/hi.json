@@ -1048,6 +1048,10 @@
     "security.wrongPassword": "गलत पासवर्ड",
     "security.wrongCode": "गलत 2FA कोड",
     "security.passwordKnownWarning": "गलत 2FA कोड का मतलब है कि पासवर्ड सही था। अगर यह आप नहीं थे, तो अपना Linux पासवर्ड बदलें।",
+    "security.logsHeading": "सुरक्षा लॉग",
+    "security.logOutSession": "लॉग आउट करें",
+    "security.networkFilterEnabled": "नेटवर्क फ़िल्टर चालू है",
+    "security.networkFilterDisabled": "नेटवर्क फ़िल्टर बंद है",
     "login.verificationCode": "सत्यापन / रिकवरी कोड"
   }
 }
