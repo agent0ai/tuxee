@@ -286,6 +286,7 @@ export class FileView implements View {
             if (request.signal.aborted || this.disposed) return false;
             if (entry.directory) {
                 let opened = false;
+                const edited = this.inspector ? this.displayedPath : '';
                 const navigate = async () => {
                     if (request.signal.aborted || this.disposed) return;
                     this.request = undefined;
@@ -293,6 +294,7 @@ export class FileView implements View {
                     await this.inspector?.discard();
                     this.inspector?.dispose(); this.inspector = undefined;
                     this.showPath(this.panel.path);
+                    if (edited && (edited.split('/').slice(0, -1).join('/') || '/') === this.panel.path) this.reveal(edited, true);
                     opened = true;
                 };
                 if (this.inspector) await this.inspector.leave(navigate);
@@ -452,6 +454,16 @@ export class FileView implements View {
             this.list.append(row);
         }
         this.paintSelection();
+    }
+    /** Selects a file left in an editor or preview and places its row about a third of the way down the list. */
+    private reveal(path: string, focus: boolean) {
+        const row = [...this.list.querySelectorAll<HTMLElement>('.file-entry')].find(row => row.dataset.path === path);
+        if (row) {
+            this.selected.clear(); this.selected.add(path); this.selectionAnchor = this.focusedPath = path; this.paintSelection();
+            const bounds = this.list.getBoundingClientRect(), rect = row.getBoundingClientRect();
+            this.list.scrollTop += rect.top + rect.height / 2 - bounds.top - bounds.height / 3;
+        }
+        if (focus) row ? row.focus({ preventScroll: true }) : this.focus(path);
     }
     focus(path = this.focusedPath) {
         if (this.inspector) { this.inspector.focus(); return; }
@@ -777,7 +789,7 @@ export class FileView implements View {
                 await this.inspector?.discard();
                 const restoreFocus = document.activeElement === document.body || this.root.contains(document.activeElement);
                 this.inspector?.dispose(); this.inspector = undefined; this.showPath(this.panel.path);
-                if (restoreFocus) this.focus(path);
+                this.reveal(path, restoreFocus);
             }, this.showPath, this.hooks, this.panel.id, line, column, restored);
             return true;
         };

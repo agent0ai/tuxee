@@ -136,6 +136,18 @@ try{
  await page.waitForFunction(()=>document.querySelector('.file-list').scrollTop>200);assert.ok(await file.locator('.file-entry[aria-selected=true]').count()>20);const scrolled=await list.evaluate(node=>node.scrollTop);
  await page.mouse.move(scrollBounds.x+30,scrollBounds.y-25,{steps:8});await page.waitForFunction(before=>document.querySelector('.file-list').scrollTop<before,scrolled);await page.mouse.up();const stopped=await list.evaluate(node=>node.scrollTop);await page.waitForTimeout(100);assert.equal(await list.evaluate(node=>node.scrollTop),stopped);assert.equal(await file.locator('.file-selection-box').count(),0);
  check('rectangle selection from stats/margins supports reverse/additive drags, cancellation and edge auto-scroll');
+ const pathInput=file.locator('..').getByRole('textbox',{name:'File or directory path'});
+ const openByPath=async path=>{await pathInput.fill(path);await pathInput.press('Enter');await file.locator('.cm-content').waitFor();};
+ const listed=async()=>{await file.locator('.file-inspector').waitFor({state:'detached'});await file.locator('.file-list:not(.loading)').waitFor();};
+ const placement=name=>row(name).evaluate(node=>{const list=node.closest('.file-list'),bounds=list.getBoundingClientRect(),rect=node.getBoundingClientRect();return {offset:rect.top+rect.height/2-bounds.top,third:bounds.height/3,row:rect.height,top:list.scrollTop,max:list.scrollHeight-list.clientHeight};});
+ for(const [name,leave] of [['row-50.txt','back'],['row-00.txt','back'],['row-69.txt','back'],['row-35.txt','parent']]){
+  await openByPath(`${controls}/z-rows/${name}`);
+  if(leave==='back')await file.getByRole('button',{name:'Back to files',exact:true}).click();else{await pathInput.fill(controls+'/z-rows');await pathInput.press('Enter');}
+  await listed();assert.deepEqual(await selected(),[name]);const at=await placement(name);
+  if(name==='row-00.txt')assert.equal(at.top,0);else if(name==='row-69.txt')assert.ok(Math.abs(at.top-at.max)<=1,JSON.stringify(at));else assert.ok(Math.abs(at.offset-at.third)<=at.row,JSON.stringify(at));
+  if(leave==='back')assert.ok(await row(name).evaluate(node=>node===document.activeElement));
+ }
+ check('leaving an editor selects its file about a third of the way down the parent folder');
  await navigate(controls);
  const clickRow=async(name,area,count=1)=>{
   const point=await row(name).evaluate((node,area)=>{
