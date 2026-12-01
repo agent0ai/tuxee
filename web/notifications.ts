@@ -3,7 +3,7 @@ import { formatDateTime, locale, t } from './i18n';
 import { api, button, el, icon, popover } from './ui';
 
 const noticeIcons = { default: 'Bell', info: 'Info', success: 'CircleCheck', warning: 'TriangleAlert', error: 'CircleAlert' } as const;
-type Notice = { id: string; type: keyof typeof noticeIcons; text?: string; release?: string; created: string };
+type Notice = { id: string; type: keyof typeof noticeIcons; text?: string; release?: string; event?: 'installed' | 'failed'; detail?: string; created: string };
 type Feed = { items: Notice[]; count: number };
 
 const escaped = (text: string) => el('span', '', text).innerHTML;
@@ -135,7 +135,9 @@ export class Inbox {
                 message.dir = 'auto';
                 if (item.release) {
                     const line = el('p');
-                    t('notifications.releaseAvailable', { version: item.release, update: '\uFFFC' }).split('\uFFFC').forEach((part, index) => {
+                    const key = item.event === 'installed' ? 'notifications.releaseInstalled'
+                        : item.event === 'failed' ? 'notifications.releaseUpdateFailed' : 'notifications.releaseAvailable';
+                    t(key, { version: item.release, update: '\uFFFC' }).split('\uFFFC').forEach((part, index) => {
                         if (index) {
                             const link = el('a', 'inbox-update', t('updates.install'));
                             link.href = '#about-update';
@@ -149,6 +151,8 @@ export class Inbox {
                         line.append(part);
                     });
                     message.append(line);
+                    // Installer diagnostics are literal data, not translated text.
+                    if (item.detail) message.append(el('p', 'inbox-detail', item.detail));
                 } else {
                     try { message.innerHTML = markdown.parse(item.text || '', { async: false }); }
                     catch { message.textContent = item.text || ''; }

@@ -700,6 +700,8 @@
     "notifications.all": "Alle",
     "notifications.dismissAll": "Fjern alle varsler",
     "notifications.releaseAvailable": "En ny versjon av Tuxee ({version}) er tilgjengelig. {update}.",
+    "notifications.releaseInstalled": "Tuxee ble automatisk oppdatert til {version}.",
+    "notifications.releaseUpdateFailed": "Automatisk oppdatering av Tuxee til {version} mislyktes. {update}.",
     "notifications.title": "Varsler",
     "notifications.type.default": "Standard",
     "notifications.type.error": "Feil",

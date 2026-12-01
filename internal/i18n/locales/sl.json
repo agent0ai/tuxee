@@ -700,6 +700,8 @@
     "notifications.all": "Vsa",
     "notifications.dismissAll": "Opusti vsa obvestila",
     "notifications.releaseAvailable": "Na voljo je nova različica Tuxeeja ({version}). {update}.",
+    "notifications.releaseInstalled": "Tuxee je bil samodejno posodobljen na {version}.",
+    "notifications.releaseUpdateFailed": "Samodejna posodobitev Tuxeeja na {version} ni uspela. {update}.",
     "notifications.title": "Obvestila",
     "notifications.type.default": "Privzeto",
     "notifications.type.error": "Napaka",

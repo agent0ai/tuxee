@@ -700,6 +700,8 @@
     "notifications.all": "Toutes",
     "notifications.dismissAll": "Effacer toutes les notifications",
     "notifications.releaseAvailable": "Une nouvelle version de Tuxee ({version}) est disponible. {update}.",
+    "notifications.releaseInstalled": "Tuxee a été mis à jour automatiquement vers {version}.",
+    "notifications.releaseUpdateFailed": "La mise à jour automatique de Tuxee vers {version} a échoué. {update}.",
     "notifications.title": "Notifications",
     "notifications.type.default": "Par défaut",
     "notifications.type.error": "Erreur",

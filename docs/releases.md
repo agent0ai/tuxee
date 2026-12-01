@@ -143,11 +143,11 @@ The server checks GitHub on startup. When automatic updates are off, the daily c
 checker, with overlapping requests coalesced and at most one attempt per clock
 minute across all users. The limit resets when the minute changes, so a check at
 23:16:59 permits another at 23:17:00. Failed checks retain the last known release
-and its warning icon. Manual checks and installations report errors to the caller. Automatic installation failures are logged on the server and retried at the next scheduled check. The displayed time records the last completed check.
+and its warning icon. Manual checks and installations report errors to the caller. Automatic installation failures are logged on the server, announced to users and retried at the next scheduled check. Automatic installation needs only write access to the executable and its directory. The displayed time records the last completed check.
 The server keeps working when GitHub is unavailable.
 
 Signed-in visible browsers read cached status once a minute and on focus/visibility
-return. Available updates show a warning icon on About and its Start item. The nightly check posts a dismissible notification for a newer release.
+return. Available updates show a warning icon on About and its Start item. With automatic updates off, the scheduled check posts a dismissible notification with an About link when it finds a newer release. With them on, Tuxee installs first and then notifies every user either that it was updated to the new version or that the automatic update failed, with the installer's reason and an About link. A new availability notice replaces the previous one, and an update result (success or failure) replaces the previous result.
 Directly below the version, About shows the status, local check time and
 refresh-icon Check now action in one table row. Available updates highlight that
 row and show **Update** beside an icon-only check button. Update is available only

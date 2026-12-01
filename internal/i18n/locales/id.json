@@ -700,6 +700,8 @@
     "notifications.all": "Semua",
     "notifications.dismissAll": "Hapus semua notifikasi",
     "notifications.releaseAvailable": "Versi baru Tuxee ({version}) tersedia. {update}.",
+    "notifications.releaseInstalled": "Tuxee diperbarui otomatis ke {version}.",
+    "notifications.releaseUpdateFailed": "Pembaruan otomatis Tuxee ke {version} gagal. {update}.",
     "notifications.title": "Notifikasi",
     "notifications.type.default": "Bawaan",
     "notifications.type.error": "Kesalahan",

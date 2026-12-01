@@ -101,19 +101,27 @@ func (s *Server) restartRuntime(w http.ResponseWriter) {
 }
 
 // ApplyScheduledUpdate shares the browser install guard and the CLI's installation lock.
-func (s *Server) ApplyScheduledUpdate(ctx context.Context, release update.Release) {
+// It reports every attempted installation, then restarts after verified replacement.
+func (s *Server) ApplyScheduledUpdate(ctx context.Context, release update.Release, report func(context.Context, error)) {
 	if s.Restart == nil || s.updatePath == "" || s.closed.Load() || !s.updateApplying.CompareAndSwap(false, true) {
 		return
 	}
 	defer s.updateApplying.Store(false)
 	installCtx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
-	changed, err := update.NewClient().ApplyAutomatic(installCtx, release, s.updatePath)
-	if err != nil {
-		log.Printf("automatic Tuxee update: %v", err)
+	changed, err := update.NewClient().Apply(installCtx, release, s.updatePath)
+	if ctx.Err() != nil {
 		return
 	}
-	if changed && ctx.Err() == nil && s.closed.CompareAndSwap(false, true) {
-		s.Restart()
+	if err != nil {
+		log.Printf("automatic Tuxee update: %v", err)
+		report(ctx, err)
+		return
+	}
+	if changed {
+		report(ctx, nil)
+		if s.closed.CompareAndSwap(false, true) {
+			s.Restart()
+		}
 	}
 }

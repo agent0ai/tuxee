@@ -700,6 +700,8 @@
     "notifications.all": "Visi",
     "notifications.dismissAll": "Noraidīt visus paziņojumus",
     "notifications.releaseAvailable": "Ir pieejama jauna Tuxee versija ({version}). {update}.",
+    "notifications.releaseInstalled": "Tuxee tika automātiski atjaunināts uz {version}.",
+    "notifications.releaseUpdateFailed": "Tuxee automātiskā atjaunināšana uz {version} neizdevās. {update}.",
     "notifications.title": "Paziņojumi",
     "notifications.type.default": "Noklusējums",
     "notifications.type.error": "Kļūda",

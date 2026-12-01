@@ -93,7 +93,9 @@ func (c *Checker) Check(ctx context.Context) Status {
 	return result
 }
 
-func (c *Checker) Run(ctx context.Context, install, publish func(context.Context, Release)) {
+// Run calls install for a newer release at the scheduled hour when automatic
+// updates are enabled, and otherwise calls notify.
+func (c *Checker) Run(ctx context.Context, install, notify func(context.Context, Release)) {
 	c.Check(ctx)
 	for ctx.Err() == nil {
 		schedule := c.Schedule()
@@ -111,14 +113,14 @@ func (c *Checker) Run(ctx context.Context, install, publish func(context.Context
 				continue
 			}
 			status := c.Check(ctx)
-			if status.Available && status.Error == "" && ctx.Err() == nil && c.Schedule() == schedule {
-				release := Release{Tag: status.Latest}
-				if c.schedulePath != "" {
-					publish(ctx, release)
-				}
-				if schedule.Enabled && ctx.Err() == nil && c.Schedule() == schedule {
-					install(ctx, release)
-				}
+			if !status.Available || status.Error != "" || ctx.Err() != nil || c.Schedule() != schedule || c.schedulePath == "" {
+				continue
+			}
+			release := Release{Tag: status.Latest}
+			if schedule.Enabled {
+				install(ctx, release)
+			} else {
+				notify(ctx, release)
 			}
 		}
 	}

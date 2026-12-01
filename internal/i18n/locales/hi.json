@@ -700,6 +700,8 @@
     "notifications.all": "सभी",
     "notifications.dismissAll": "सभी सूचनाएँ हटाएँ",
     "notifications.releaseAvailable": "Tuxee का नया संस्करण ({version}) उपलब्ध है। {update}।",
+    "notifications.releaseInstalled": "Tuxee अपने-आप {version} में अपडेट हो गया।",
+    "notifications.releaseUpdateFailed": "Tuxee का {version} में स्वचालित अपडेट विफल रहा। {update}।",
     "notifications.title": "सूचनाएँ",
     "notifications.type.default": "डिफ़ॉल्ट",
     "notifications.type.error": "त्रुटि",

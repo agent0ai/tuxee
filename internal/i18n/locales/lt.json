@@ -700,6 +700,8 @@
     "notifications.all": "Visi",
     "notifications.dismissAll": "Atmesti visus pranešimus",
     "notifications.releaseAvailable": "Išleista nauja „Tuxee“ versija ({version}). {update}.",
+    "notifications.releaseInstalled": "„Tuxee“ automatiškai atnaujinta į {version}.",
+    "notifications.releaseUpdateFailed": "Nepavyko automatiškai atnaujinti „Tuxee“ į {version}. {update}.",
     "notifications.title": "Pranešimai",
     "notifications.type.default": "Numatytasis",
     "notifications.type.error": "Klaida",

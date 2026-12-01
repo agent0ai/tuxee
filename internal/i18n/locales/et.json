@@ -700,6 +700,8 @@
     "notifications.all": "Kõik",
     "notifications.dismissAll": "Eemalda kõik teavitused",
     "notifications.releaseAvailable": "Tuxee uus versioon ({version}) on saadaval. {update}.",
+    "notifications.releaseInstalled": "Tuxee uuendati automaatselt versioonile {version}.",
+    "notifications.releaseUpdateFailed": "Tuxee automaatne uuendamine versioonile {version} ebaõnnestus. {update}.",
     "notifications.title": "Teavitused",
     "notifications.type.default": "Vaikimisi",
     "notifications.type.error": "Viga",

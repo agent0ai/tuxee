@@ -700,6 +700,8 @@
     "notifications.all": "全部",
     "notifications.dismissAll": "清除所有通知",
     "notifications.releaseAvailable": "Tuxee 有新版本（{version}）可用。{update}。",
+    "notifications.releaseInstalled": "Tuxee 已自动更新到 {version}。",
+    "notifications.releaseUpdateFailed": "Tuxee 自动更新到 {version} 失败。{update}。",
     "notifications.title": "通知",
     "notifications.type.default": "默认",
     "notifications.type.error": "错误",

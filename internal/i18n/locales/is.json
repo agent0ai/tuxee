@@ -700,6 +700,8 @@
     "notifications.all": "Allar",
     "notifications.dismissAll": "Hreinsa allar tilkynningar",
     "notifications.releaseAvailable": "Ný útgáfa af Tuxee ({version}) er í boði. {update}.",
+    "notifications.releaseInstalled": "Tuxee var sjálfkrafa uppfært í {version}.",
+    "notifications.releaseUpdateFailed": "Sjálfvirk uppfærsla Tuxee í {version} mistókst. {update}.",
     "notifications.title": "Tilkynningar",
     "notifications.type.default": "Sjálfgefið",
     "notifications.type.error": "Villa",

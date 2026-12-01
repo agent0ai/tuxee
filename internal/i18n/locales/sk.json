@@ -700,6 +700,8 @@
     "notifications.all": "Všetky",
     "notifications.dismissAll": "Zavrieť všetky oznámenia",
     "notifications.releaseAvailable": "Je dostupná nová verzia Tuxee ({version}). {update}.",
+    "notifications.releaseInstalled": "Tuxee bol automaticky aktualizovaný na {version}.",
+    "notifications.releaseUpdateFailed": "Automatická aktualizácia Tuxee na {version} zlyhala. {update}.",
     "notifications.title": "Oznámenia",
     "notifications.type.default": "Predvolené",
     "notifications.type.error": "Chyba",

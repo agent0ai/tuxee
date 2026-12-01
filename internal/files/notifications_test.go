@@ -3,6 +3,7 @@ package files
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -98,4 +99,60 @@ func TestNotificationDeliveryAndDismissal(t *testing.T) {
 		t.Fatal(err)
 	}
 
+}
+
+func TestReleaseNoticesReplaceOlderOnes(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	version := "1.0.0"
+	run := func(operation string, notice *Notification) Response {
+		t.Helper()
+		result, err := notificationOperation(t.Context(), Request{Operation: "notification-" + operation, Notice: notice, Version: version})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	events := func() (found []string) {
+		for _, n := range run("list", nil).Inbox.Items {
+			found = append(found, n.Event+"@"+n.Release+n.Text)
+		}
+		slices.Sort(found)
+		return found
+	}
+	for _, n := range []Notification{
+		{Type: "info", Release: "v1.1.0", Event: "unknown"},
+		{Type: "info", Release: "v1.1.0", Detail: "reason"},
+		{Type: "error", Release: "v1.1.0", Event: ReleaseFailed},
+		{Type: "info", Release: "v1.1.0", Event: ReleaseInstalled, Detail: "reason"},
+		{Type: "info", Text: "text", Event: ReleaseInstalled},
+		{Type: "info", Text: "text", Replacement: strings.Repeat("r", 129)},
+		{Type: "info", Text: "text", Replacement: "line\nbreak"},
+	} {
+		if n.Valid() {
+			t.Fatal("accepted", n)
+		}
+	}
+	avail, result := ReplaceReleaseAvailable, ReplaceReleaseResult
+	run("post", &Notification{Type: "info", Text: "keep"})
+	run("post", &Notification{Type: "info", Text: "stacks"})
+	run("post", &Notification{Type: "info", Text: "stacks"})
+	run("post", &Notification{Type: "info", Text: "old status", Replacement: "status"})
+	run("post", &Notification{Type: "info", Text: "status", Replacement: "status"})
+	run("post", &Notification{Type: "info", Release: "v1.1.0", Replacement: avail})
+	run("post", &Notification{Type: "info", Release: "v1.2.0", Replacement: avail})
+	run("post", &Notification{Type: "error", Release: "v1.2.0", Event: ReleaseFailed, Detail: "offline", Replacement: result})
+	run("post", &Notification{Type: "error", Release: "v1.2.0", Event: ReleaseFailed, Detail: "still offline", Replacement: result})
+	if got := events(); !slices.Equal(got, []string{"@keep", "@stacks", "@stacks", "@status", "@v1.2.0", "failed@v1.2.0"}) {
+		t.Fatal(got)
+	}
+	if items := run("list", nil).Inbox.Items; !slices.ContainsFunc(items, func(n Notification) bool { return n.Detail == "still offline" }) {
+		t.Fatal("latest failure must replace the earlier one", items)
+	}
+	run("post", &Notification{Type: "success", Release: "v1.2.0", Event: ReleaseInstalled, Replacement: result})
+	run("post", &Notification{Type: "success", Release: "v1.2.0", Event: ReleaseInstalled, Replacement: result})
+	version = "1.2.0"
+	if got := events(); !slices.Equal(got, []string{"@keep", "@stacks", "@stacks", "@status", "installed@v1.2.0"}) {
+		t.Fatal(got)
+	}
 }

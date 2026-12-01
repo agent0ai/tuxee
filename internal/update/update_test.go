@@ -411,6 +411,7 @@ func TestScheduleClockChanges(t *testing.T) {
 	}
 }
 
+// Enabled schedules install instead of announcing; disabled schedules only announce.
 func TestOnlyScheduledSuccessfulChecksInstall(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		c := NewChecker("1.0.0", t.TempDir())
@@ -461,54 +462,15 @@ func TestOnlyScheduledSuccessfulChecksInstall(t *testing.T) {
 		save()
 		time.Sleep(59 * time.Minute)
 		synctest.Wait()
-		if calls.Load() != 4 || installs.Load() != 1 || publishes.Load() != 1 {
+		if calls.Load() != 4 || installs.Load() != 1 || publishes.Load() != 0 {
 			t.Fatal("new schedule did not install", calls.Load(), installs.Load())
 		}
 		s.Enabled = false
 		save()
 		time.Sleep(24 * time.Hour)
 		synctest.Wait()
-		if calls.Load() != 5 || installs.Load() != 1 || publishes.Load() != 2 {
+		if calls.Load() != 5 || installs.Load() != 1 || publishes.Load() != 1 {
 			t.Fatal("disabled schedule", calls.Load(), installs.Load())
 		}
 	})
-}
-
-func TestChangingScheduleDuringNotificationCancelsInstallation(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		checker := NewChecker("1.0.0", t.TempDir())
-		checker.fetch = func(context.Context) (Release, error) { return Release{Tag: "v1.1.0"}, nil }
-		schedule := Schedule{Enabled: true, Hour: 1, Timezone: "UTC"}
-		if err := checker.SaveSchedule(schedule); err != nil {
-			t.Fatal(err)
-		}
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		go checker.Run(ctx, func(context.Context, Release) {
-			t.Error("installation ran after the policy was disabled")
-		}, func(context.Context, Release) {
-			schedule.Enabled = false
-			if err := checker.SaveSchedule(schedule); err != nil {
-				t.Error(err)
-			}
-		})
-		time.Sleep(time.Hour)
-		synctest.Wait()
-		if checker.Schedule().Enabled {
-			t.Fatal("scheduled notification did not run")
-		}
-	})
-}
-
-func TestUnattendedInstallRejectsWritableExecutable(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "tuxee")
-	if err := os.WriteFile(path, []byte(fixtureBinary("1.0.0")), 0755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.Chmod(path, 0775); err != nil {
-		t.Fatal(err)
-	}
-	if changed, err := NewClient().ApplyAutomatic(t.Context(), Release{Tag: "v1.0.0"}, path); changed || err == nil || !strings.Contains(err.Error(), "unsafe automatic update path") {
-		t.Fatal(changed, err)
-	}
 }

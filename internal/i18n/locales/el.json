@@ -700,6 +700,8 @@
     "notifications.all": "Όλες",
     "notifications.dismissAll": "Απόρριψη όλων των ειδοποιήσεων",
     "notifications.releaseAvailable": "Μια νέα έκδοση του Tuxee ({version}) είναι διαθέσιμη. {update}.",
+    "notifications.releaseInstalled": "Το Tuxee ενημερώθηκε αυτόματα στην έκδοση {version}.",
+    "notifications.releaseUpdateFailed": "Η αυτόματη ενημέρωση του Tuxee στην {version} απέτυχε. {update}.",
     "notifications.title": "Ειδοποιήσεις",
     "notifications.type.default": "Προεπιλογή",
     "notifications.type.error": "Σφάλμα",

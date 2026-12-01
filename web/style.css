@@ -1723,6 +1723,7 @@ pre, code, .process-label small {
 .inbox-message > :last-child { margin-bottom: 0; }
 .inbox-message pre { overflow: auto; padding: 6px; background: var(--surface); }
 .inbox-message table { display: block; overflow: auto; }
+.inbox-detail { margin-top: 4px; font-family: ui-monospace, monospace; font-size: .9em; white-space: pre-wrap; color: var(--muted); }
 @media (max-width: 460px) {
   .start-body { grid-template-columns: minmax(0, .75fr) minmax(0, 1fr); }
   .start-apps, .start-desktop { padding: 6px; }

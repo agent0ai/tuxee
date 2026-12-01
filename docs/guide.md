@@ -386,7 +386,7 @@ with a notification icon and show **Update** with an icon-only check to its righ
 Update uses the same verified installer as `tuxee update` under your Linux account.
 Users without installation or runtime-restart permissions see administrator guidance. Permitted users
 also see the manual command inline. The Update button installs and immediately restarts Tuxee, returning browsers to login while terminals keep running. The manual terminal command leaves restart explicit.
-Available updates also highlight the About item in Start. The scheduled check posts a dismissible notification with an About link when it finds a newer release. Users with update and restart permissions can switch **Automatic updates** on or off in About. While on, the hour and timezone select when Tuxee checks, installs a newer stable release and restarts, even while people are signed in. The default is **04:00, System local**, enabled in official Tuxee containers (including pinned images) and disabled for manual installations. The setting applies to the whole instance and persists in its state directory. Development builds (`0.0.0`) omit the control.
+Available updates also highlight the About item in Start. With automatic updates off, the scheduled check posts a dismissible notification with an About link when it finds a newer release. With them on, Tuxee installs first and then notifies every user either that it was updated to the new version or that the automatic update failed, with the installer's reason and an About link. A new availability notice replaces the previous one, and an update result (success or failure) replaces the previous result. Users with update and restart permissions can switch **Automatic updates** on or off in About. While on, the hour and timezone select when Tuxee checks, installs a newer stable release and restarts, even while people are signed in. The default is **04:00, System local**, enabled in official Tuxee containers (including pinned images) and disabled for manual installations. The setting applies to the whole instance and persists in its state directory. Development builds (`0.0.0`) omit the control.
 Startup and **Check now** only check. With automatic updates off, the server checks daily at 00:01 in its local timezone. Visible browsers refresh the cached result each minute.
 Installing an update and restarting Tuxee preserve guardian-backed terminal processes; browser login sessions end on restart.
 
@@ -401,9 +401,10 @@ The bell appears when you have notifications and disappears when the inbox is em
 ```sh
 tuxee notify --users root,alice --type warning --text '**Maintenance** at 23:00. [Details](https://example.org/maintenance)'
 tuxee notify --users-all --text 'Backups completed.'
+tuxee notify --users-all --replacement backup-status --type error --text 'Backup failed.'
 ```
 
-`--users-all` targets Linux accounts with an existing `~/.config/tuxee` folder. A named recipient can receive notices before first login. Types are `default`, `info`, `success`, `warning` and `error`. Omitting `--type` sends a `default` notice. Markdown supports emphasis, lists, code and absolute HTTP, HTTPS and mail links. Raw HTML appears as text and images show their alt text. Tuxee stores notification files privately in each recipient’s `$XDG_STATE_HOME/tuxee/notifications` (default `~/.local/state/tuxee/notifications`).
+`--users-all` targets Linux accounts with an existing `~/.config/tuxee` folder. A named recipient can receive notices before first login. Types are `default`, `info`, `success`, `warning` and `error`. Omitting `--type` sends a `default` notice. `--replacement VALUE` deletes each recipient's earlier notices with the same value, so repeated status notices do not stack up. Markdown supports emphasis, lists, code and absolute HTTP, HTTPS and mail links. Raw HTML appears as text and images show their alt text. Tuxee stores notification files privately in each recipient’s `$XDG_STATE_HOME/tuxee/notifications` (default `~/.local/state/tuxee/notifications`).
 
 ## Recovery reset
 

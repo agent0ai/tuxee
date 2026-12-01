@@ -700,6 +700,8 @@
     "notifications.all": "Lahat",
     "notifications.dismissAll": "Alisin ang lahat ng abiso",
     "notifications.releaseAvailable": "May bagong bersyon ng Tuxee ({version}). {update}.",
+    "notifications.releaseInstalled": "Awtomatikong na-update ang Tuxee sa {version}.",
+    "notifications.releaseUpdateFailed": "Nabigo ang awtomatikong pag-update ng Tuxee sa {version}. {update}.",
     "notifications.title": "Mga abiso",
     "notifications.type.default": "Default",
     "notifications.type.error": "Error",

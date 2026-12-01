@@ -347,28 +347,54 @@ func TestUpdateRequiresRestartBeforeInstalling(t *testing.T) {
 	}
 }
 
-func TestScheduledInstallFailureKeepsWarningAndSessions(t *testing.T) {
-	s, _ := updateServer(t, identity.User{}, updateFixture{})
-	s.Restart = func() { t.Fatal("failed or unchanged installation requested restart") }
+func TestScheduledInstallReportsAttemptsAndRestarts(t *testing.T) {
+	s, target := updateServer(t, identity.User{}, updateFixture{})
+	restarts := 0
+	s.Restart = func() { restarts++ }
+	var reports []error
+	report := func(_ context.Context, err error) { reports = append(reports, err) }
 	release := update.Release{Tag: "v1.1.0"}
 	s.Updates.Record(release)
+	// Ownership by another account must not block a service that can write its own executable.
+	if err := os.Chown(filepath.Dir(target), 1001, 1001); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(target, 0775); err != nil {
+		t.Fatal(err)
+	}
+	binary := "#!/bin/sh\necho 'Tuxee 1.1.0'\n"
 	previous := http.DefaultTransport
 	t.Cleanup(func() { http.DefaultTransport = previous })
-	downloads := 0
+	downloads, offline := 0, true
 	http.DefaultTransport = updateTransport(func(r *http.Request) (*http.Response, error) {
 		downloads++
-		return nil, fmt.Errorf("fixture download unavailable")
+		if offline {
+			return nil, fmt.Errorf("fixture download unavailable")
+		}
+		body := binary
+		if strings.HasSuffix(r.URL.Path, "/checksums.txt") {
+			body = fmt.Sprintf("%x  tuxee-linux-%s\n", sha256.Sum256([]byte(binary)), runtime.GOARCH)
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
 	})
 	s.updateApplying.Store(true)
-	s.ApplyScheduledUpdate(t.Context(), release)
+	s.ApplyScheduledUpdate(t.Context(), release, report)
 	s.updateApplying.Store(false)
-	s.ApplyScheduledUpdate(t.Context(), update.Release{Tag: "v1.0.0"})
-	if downloads != 0 {
-		t.Fatal("busy or up-to-date installation attempted a download")
+	s.ApplyScheduledUpdate(t.Context(), update.Release{Tag: "v1.0.0"}, report)
+	if downloads != 0 || len(reports) != 0 {
+		t.Fatal("busy or up-to-date installation attempted or reported", downloads, reports)
 	}
-	s.ApplyScheduledUpdate(t.Context(), release)
+	s.ApplyScheduledUpdate(t.Context(), release, report)
 	status := s.Updates.Status()
-	if downloads != 1 || !status.Available || status.Error != "" || s.closed.Load() || s.updateApplying.Load() {
-		t.Fatal("scheduled failure changed browser status or runtime", downloads, status)
+	if downloads != 1 || len(reports) != 1 || reports[0] == nil || restarts != 0 || !status.Available || status.Error != "" || s.closed.Load() || s.updateApplying.Load() {
+		t.Fatal("scheduled failure", downloads, reports, restarts, status)
+	}
+	offline = false
+	s.ApplyScheduledUpdate(t.Context(), release, report)
+	if len(reports) != 2 || reports[1] != nil || restarts != 1 || !s.closed.Load() {
+		t.Fatal("scheduled success", reports, restarts)
+	}
+	if version, err := update.InstalledVersion(t.Context(), target); err != nil || version != "1.1.0" {
+		t.Fatal(version, err)
 	}
 }

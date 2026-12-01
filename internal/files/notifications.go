@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
@@ -22,13 +23,28 @@ import (
 	"tuxee/internal/update"
 )
 
+// Release notices carry Release and an Event instead of Text: empty (newer
+// release available), "installed" or "failed" with a literal Detail reason.
 type Notification struct {
-	ID      string    `json:"id"`
-	Type    string    `json:"type"`
-	Text    string    `json:"text,omitempty"`
-	Release string    `json:"release,omitempty"`
-	Created time.Time `json:"created"`
+	ID      string `json:"id"`
+	Type    string `json:"type"`
+	Text    string `json:"text,omitempty"`
+	Release string `json:"release,omitempty"`
+	Event   string `json:"event,omitempty"`
+	Detail  string `json:"detail,omitempty"`
+	// Publishing a notice with a Replacement deletes the account's other
+	// notices that carry the same value.
+	Replacement string    `json:"replacement,omitempty"`
+	Created     time.Time `json:"created"`
 }
+
+const (
+	ReleaseInstalled = "installed"
+	ReleaseFailed    = "failed"
+	// Update results share one replacement, so a success also clears a failure.
+	ReplaceReleaseAvailable = "tuxee.update.available"
+	ReplaceReleaseResult    = "tuxee.update.result"
+)
 
 type NotificationFeed struct {
 	Items []Notification `json:"items"`
@@ -49,8 +65,25 @@ func (n Notification) Valid() bool {
 	default:
 		return false
 	}
-	return len(n.Text) <= 8192 && utf8.ValidString(n.Text) &&
-		((strings.TrimSpace(n.Text) != "" && n.Release == "") || (n.Text == "" && n.Release != "" && len(n.Release) <= 80))
+	if len(n.Replacement) > 128 || !utf8.ValidString(n.Replacement) || strings.ContainsFunc(n.Replacement, unicode.IsControl) {
+		return false
+	}
+	if n.Release == "" {
+		return len(n.Text) <= 8192 && utf8.ValidString(n.Text) && strings.TrimSpace(n.Text) != "" && n.Event == "" && n.Detail == ""
+	}
+	switch n.Event {
+	case "", ReleaseInstalled:
+		if n.Detail != "" {
+			return false
+		}
+	case ReleaseFailed:
+		if strings.TrimSpace(n.Detail) == "" || len(n.Detail) > 2048 || !utf8.ValidString(n.Detail) {
+			return false
+		}
+	default:
+		return false
+	}
+	return n.Text == "" && len(n.Release) <= 80
 }
 
 // WatchNotifications returns a pollable descriptor. The recipient's worker
@@ -135,7 +168,7 @@ func notificationOperation(ctx context.Context, request Request) (Response, erro
 	case "notification-post", "notification-broadcast":
 		n := *request.Notice
 		n.Created = time.Now().UTC()
-		if n.Release != "" {
+		if n.Release != "" && n.Event == "" {
 			sum := sha256.Sum256([]byte(n.Release))
 			n.ID = hex.EncodeToString(sum[:16])
 			for _, name := range []string{".dismissed-" + n.ID, n.ID + ".json"} {
@@ -154,7 +187,10 @@ func notificationOperation(ctx context.Context, request Request) (Response, erro
 		if err != nil {
 			return response, err
 		}
-		return response, replaceFile(fdPath(dir, n.ID+".json"), data)
+		if err := replaceFile(fdPath(dir, n.ID+".json"), data); err != nil {
+			return response, err
+		}
+		return response, removeReplaced(dir, fd, n)
 	case "notification-dismiss":
 		id := request.Path
 		if !validNotificationID(id) {
@@ -190,7 +226,7 @@ func dismissNotification(dir *os.File, fd int, id, version string) error {
 	if !ok || n.supersededBy(version) {
 		return nil
 	}
-	if n.Release != "" {
+	if n.Release != "" && n.Event == "" {
 		marker, err := os.OpenFile(fdPath(dir, ".dismissed-"+id), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if err == nil {
 			if err := marker.Close(); err != nil {
@@ -207,8 +243,31 @@ func dismissNotification(dir *os.File, fd int, id, version string) error {
 	return err
 }
 
+func removeReplaced(dir *os.File, fd int, n Notification) error {
+	if n.Replacement == "" {
+		return nil
+	}
+	names, err := dir.Readdirnames(-1)
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		id, ok := strings.CutSuffix(name, ".json")
+		if !ok || !validNotificationID(id) {
+			continue
+		}
+		if old, ok := readNotification(fd, id); ok && old.ID != n.ID && old.Replacement == n.Replacement {
+			if err := os.Remove(fdPath(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// Availability and failure notices hide once this instance runs that release.
 func (n Notification) supersededBy(version string) bool {
-	return update.ValidTag(n.Release) && update.ValidTag("v"+strings.TrimPrefix(version, "v")) && !update.Newer(n.Release, version)
+	return n.Event != ReleaseInstalled && update.ValidTag(n.Release) && update.ValidTag("v"+strings.TrimPrefix(version, "v")) && !update.Newer(n.Release, version)
 }
 
 func listNotifications(ctx context.Context, dir *os.File, fd int, version string) (Response, error) {

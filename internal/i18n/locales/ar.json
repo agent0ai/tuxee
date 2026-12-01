@@ -700,6 +700,8 @@
     "notifications.all": "الكل",
     "notifications.dismissAll": "تجاهل كل الإشعارات",
     "notifications.releaseAvailable": "يتوفر إصدار جديد من Tuxee ‏({version}). {update}.",
+    "notifications.releaseInstalled": "تم تحديث Tuxee تلقائيًا إلى {version}.",
+    "notifications.releaseUpdateFailed": "فشل التحديث التلقائي لـ Tuxee إلى {version}. {update}.",
     "notifications.title": "الإشعارات",
     "notifications.type.default": "افتراضي",
     "notifications.type.error": "خطأ",

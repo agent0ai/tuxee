@@ -700,6 +700,8 @@
     "notifications.all": "Tümü",
     "notifications.dismissAll": "Tüm bildirimleri temizle",
     "notifications.releaseAvailable": "Tuxee’nin yeni bir sürümü ({version}) mevcut. {update}.",
+    "notifications.releaseInstalled": "Tuxee otomatik olarak {version} sürümüne güncellendi.",
+    "notifications.releaseUpdateFailed": "Tuxee’nin {version} sürümüne otomatik güncellemesi başarısız oldu. {update}.",
     "notifications.title": "Bildirimler",
     "notifications.type.default": "Varsayılan",
     "notifications.type.error": "Hata",

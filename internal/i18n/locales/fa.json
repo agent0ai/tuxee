@@ -700,6 +700,8 @@
     "notifications.all": "همه",
     "notifications.dismissAll": "رد کردن همهٔ اعلان‌ها",
     "notifications.releaseAvailable": "نسخهٔ جدید Tuxee ‏({version}) در دسترس است. {update}.",
+    "notifications.releaseInstalled": "Tuxee به‌طور خودکار به {version} به‌روزرسانی شد.",
+    "notifications.releaseUpdateFailed": "به‌روزرسانی خودکار Tuxee به {version} ناموفق بود. {update}.",
     "notifications.title": "اعلان‌ها",
     "notifications.type.default": "پیش‌فرض",
     "notifications.type.error": "خطا",

@@ -700,6 +700,8 @@
     "notifications.all": "Összes",
     "notifications.dismissAll": "Összes értesítés törlése",
     "notifications.releaseAvailable": "Elérhető a Tuxee új verziója ({version}). {update}.",
+    "notifications.releaseInstalled": "A Tuxee automatikusan frissült erre: {version}.",
+    "notifications.releaseUpdateFailed": "A Tuxee automatikus frissítése sikertelen ({version}). {update}.",
     "notifications.title": "Értesítések",
     "notifications.type.default": "Alapértelmezett",
     "notifications.type.error": "Hiba",

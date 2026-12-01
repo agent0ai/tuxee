@@ -700,6 +700,8 @@
     "notifications.all": "Totes",
     "notifications.dismissAll": "Descarta totes les notificacions",
     "notifications.releaseAvailable": "Hi ha una nova versió de Tuxee ({version}). {update}.",
+    "notifications.releaseInstalled": "Tuxee s'ha actualitzat automàticament a {version}.",
+    "notifications.releaseUpdateFailed": "Ha fallat l'actualització automàtica de Tuxee a {version}. {update}.",
     "notifications.title": "Notificacions",
     "notifications.type.default": "Per defecte",
     "notifications.type.error": "Error",

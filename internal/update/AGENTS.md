@@ -33,14 +33,14 @@ Shared update status carries structured i18n `text` alongside diagnostic `error`
   Bootstrap replaces recognized Tuxee binaries at either default path, including
   pre-updater builds, without invoking the old executable's installation commands.
 - Check on startup. With automatic updates disabled, check at 00:01 server-local. Otherwise check and install at the configured hour (00–23) in the configured IANA timezone or `Local`. Skip nonexistent DST hours and run once for repeated hours. Recalculate on save; startup and manual checks never trigger installation. Install only after a successful scheduled check; an already-installed release or install error never requests a scheduled restart.
-- Keep the instance policy in a private, atomically replaced `auto-update.json` in the state directory. Absent policy defaults to 04:00 local, on when the image entrypoint exists and off elsewhere. Ignore the policy on development builds; an invalid saved policy disables unattended installation. The unattended installer runs as the service and requires an installation path protected from other users’ writes or replacement.
+- Keep the instance policy in a private, atomically replaced `auto-update.json` in the state directory. Absent policy defaults to 04:00 local, on when the image entrypoint exists and off elsewhere. Ignore the policy on development builds; an invalid saved policy disables unattended installation. The unattended installer runs as the service through the same `Client.Apply` as the CLI; it needs only the access that replacement itself requires. Do not add ownership or permission preconditions that are not real installation failures.
 - Coalesce checks
   and allow one attempt per clock minute across all sessions, including failures;
   the limit resets at the next minute boundary. Preserve the last successful
   release on failure and timestamp completed attempts. GitHub failures must not
   interrupt Tuxee.
 
-The daily checker publishes release notices through the same delivery as `tuxee notify --users-all` before any scheduled installation. Publish only on a successful scheduled check for a newer release in a versioned build, including when automatic installation is disabled. Startup and manual checks still refresh only cached availability. A delivery failure is logged and leaves scheduled installation eligible.
+After a successful scheduled check for a newer release in a versioned build, `Checker.Run` calls the install callback when automatic updates are enabled and the availability-notice callback otherwise; never both. Startup and manual checks only refresh cached availability. The CLI delivers notices through the same broadcast as `tuxee notify --users-all`: availability when disabled; after an attempted unattended installation, an installed notice (before the restart) or a failure notice with the installer's diagnostic. Each carries the notification `replacement` value owned by [files](../files/AGENTS.md), so newer notices replace older ones. Skipped attempts (installation already running, shutdown, release already installed) post nothing. Delivery failures are logged and never block installation or restart.
 
 # Work Guidance
 
@@ -57,7 +57,7 @@ directories and cleanup traps in subshell functions. Preserve error propagation.
 
 `go test ./internal/update` covers release validation, failure preservation,
 checksums, replacement, scheduling, clock-minute boundaries and check concurrency
-without public requests. Server worker fixtures cover root installation, restart denial for writable non-root/supplementary-group installations, permission loss, sticky directories, lock permissions/symlinks/contention, checksum failure, no-op and cancellation without public downloads. Setup tests cover fresh-image skips, legacy upgrades, completion markers, failure retries and child-process cancellation. `tests/setup.py` exercises the real script in disposable chroots; with `TUXEE_SETUP_TEST_BINARY` pointing to a 0.2.1 build it also checks the embedded script through real server startup. No host installation or public downloads.
+without public requests. `internal/server` covers scheduled install reporting, success with a foreign-owned installation directory and restart. Server worker fixtures cover root installation, restart denial for writable non-root/supplementary-group installations, permission loss, sticky directories, lock permissions/symlinks/contention, checksum failure, no-op and cancellation without public downloads. Setup tests cover fresh-image skips, legacy upgrades, completion markers, failure retries and child-process cancellation. `tests/setup.py` exercises the real script in disposable chroots; with `TUXEE_SETUP_TEST_BINARY` pointing to a 0.2.1 build it also checks the embedded script through real server startup. No host installation or public downloads.
 With bin/tuxee built, also verify native bootstrap/reinstallation in temporary paths.
 Verify that writable command directories are rejected before installation and
 that securing their permissions allows installation and reinstallation.

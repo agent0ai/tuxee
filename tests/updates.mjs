@@ -216,6 +216,26 @@ try {
     console.log('PASS periodic notice refresh and logout cleanup; browser makes no external requests');
 
     assert.equal((await context.request.post(base + '/api/login', { data: { username: user, password }, headers: { 'X-Tuxee-Client': 'web' } })).status(), 200);
+    const created = '2026-12-01T04:00:00Z';
+    await page.route(base + '/api/notifications', route => route.fulfill({ json: { count: 3, items: [
+        { id: 'a'.repeat(32), type: 'info', release: 'v1.2.0', created },
+        { id: 'b'.repeat(32), type: 'success', release: 'v1.1.0', event: 'installed', created },
+        { id: 'c'.repeat(32), type: 'error', release: 'v1.2.0', event: 'failed', detail: 'cannot update /usr/local/lib/tuxee/tuxee: read-only file system', created },
+    ] } }));
+    await page.goto(base);
+    await page.locator('.notifications-button').click();
+    const cards = page.locator('.inbox-card .inbox-message');
+    await cards.nth(2).waitFor();
+    assert.deepEqual(await cards.evaluateAll(nodes => nodes.map(node => node.innerText.trim())), [
+        'A new version of Tuxee (v1.2.0) is available. Update.',
+        'Tuxee was automatically updated to v1.1.0.',
+        'Automatic update of Tuxee to v1.2.0 failed. Update.\n\ncannot update /usr/local/lib/tuxee/tuxee: read-only file system',
+    ]);
+    assert.equal(await cards.nth(2).locator('.inbox-update').count(), 1, 'failed automatic update links to manual update');
+    await page.screenshot({ path: 'test-results/update-notifications.png' });
+    await page.unroute(base + '/api/notifications');
+    await page.keyboard.press('Escape');
+    console.log('PASS available, installed and failed release notices');
     let localized;
     // Render every real catalog through the app without making 43 PAM logins.
     await page.route(base + '/api/me', async route => {

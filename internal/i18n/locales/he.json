@@ -700,6 +700,8 @@
     "notifications.all": "הכול",
     "notifications.dismissAll": "ניקוי כל ההתראות",
     "notifications.releaseAvailable": "גרסה חדשה של Tuxee ‏({version}) זמינה. {update}.",
+    "notifications.releaseInstalled": "Tuxee עודכן אוטומטית לגרסה {version}.",
+    "notifications.releaseUpdateFailed": "העדכון האוטומטי של Tuxee לגרסה {version} נכשל. {update}.",
     "notifications.title": "התראות",
     "notifications.type.default": "ברירת מחדל",
     "notifications.type.error": "שגיאה",

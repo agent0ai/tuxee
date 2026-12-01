@@ -117,7 +117,7 @@ func help() {
                                          Use the system service manager
   tuxee restart [--name tuxee] [--state directory]
                                          Restart the running Tuxee runtime
-  tuxee notify [--name NAME] [--state DIR] (--users NAME[,NAME] | --users-all) [--type default|info|success|warning|error] --text TEXT
+  tuxee notify [--name NAME] [--state DIR] (--users NAME[,NAME] | --users-all) [--type default|info|success|warning|error] [--replacement VALUE] --text TEXT
                                          Post a Markdown notification as root
   tuxee version                          Print version
   tuxee update [--check] [--name tuxee]    Check/install the latest stable release
@@ -622,13 +622,23 @@ func serve(value *config) error {
 	updatesDone := make(chan struct{})
 	go func() {
 		defer close(updatesDone)
-		app.Updates.Run(updateCtx, app.ApplyScheduledUpdate, func(ctx context.Context, release update.Release) {
+		notify := func(ctx context.Context, notice files.Notification) {
 			notifyCtx, cancel := context.WithTimeout(ctx, time.Minute)
 			defer cancel()
-			err := postNotifications(notifyCtx, nil, true, files.Notification{Type: "info", Release: release.Tag})
-			if err != nil {
+			if err := postNotifications(notifyCtx, nil, true, notice); err != nil {
 				log.Printf("update notification: %v", err)
 			}
+		}
+		app.Updates.Run(updateCtx, func(ctx context.Context, release update.Release) {
+			app.ApplyScheduledUpdate(ctx, release, func(ctx context.Context, err error) {
+				notice := files.Notification{Type: "success", Release: release.Tag, Event: files.ReleaseInstalled, Replacement: files.ReplaceReleaseResult}
+				if err != nil {
+					notice = files.Notification{Type: "error", Release: release.Tag, Event: files.ReleaseFailed, Detail: updateFailureDetail(err), Replacement: files.ReplaceReleaseResult}
+				}
+				notify(ctx, notice)
+			})
+		}, func(ctx context.Context, release update.Release) {
+			notify(ctx, files.Notification{Type: "info", Release: release.Tag, Replacement: files.ReplaceReleaseAvailable})
 		})
 	}()
 	go app.Prune(ctx)

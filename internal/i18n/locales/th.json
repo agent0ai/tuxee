@@ -700,6 +700,8 @@
     "notifications.all": "ทั้งหมด",
     "notifications.dismissAll": "ล้างการแจ้งเตือนทั้งหมด",
     "notifications.releaseAvailable": "Tuxee เวอร์ชันใหม่ ({version}) พร้อมให้อัปเดตแล้ว {update}",
+    "notifications.releaseInstalled": "อัปเดต Tuxee เป็น {version} โดยอัตโนมัติแล้ว",
+    "notifications.releaseUpdateFailed": "อัปเดต Tuxee เป็น {version} โดยอัตโนมัติไม่สำเร็จ {update}",
     "notifications.title": "การแจ้งเตือน",
     "notifications.type.default": "ค่าเริ่มต้น",
     "notifications.type.error": "ข้อผิดพลาด",

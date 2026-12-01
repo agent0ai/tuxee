@@ -700,6 +700,8 @@
     "notifications.all": "Kaikki",
     "notifications.dismissAll": "Hylkää kaikki ilmoitukset",
     "notifications.releaseAvailable": "Tuxeen uusi versio ({version}) on saatavilla. {update}.",
+    "notifications.releaseInstalled": "Tuxee päivitettiin automaattisesti versioon {version}.",
+    "notifications.releaseUpdateFailed": "Tuxeen automaattinen päivitys versioon {version} epäonnistui. {update}.",
     "notifications.title": "Ilmoitukset",
     "notifications.type.default": "Oletus",
     "notifications.type.error": "Virhe",

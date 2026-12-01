@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"tuxee/internal/files"
 	"tuxee/internal/identity"
@@ -23,15 +24,16 @@ func runNotify(args []string) error {
 	state := flags.String("state", "", "select an instance by its state directory")
 	kind := flags.String("type", "default", "default, info, success, warning or error")
 	text := flags.String("text", "", "notification text (Markdown)")
+	replacement := flags.String("replacement", "", "replace each recipient's earlier notifications with this same value")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() != 0 || (*users != "") == *all {
 		return errors.New("specify exactly one of --users or --users-all")
 	}
-	notification := files.Notification{Type: *kind, Text: *text}
+	notification := files.Notification{Type: *kind, Text: *text, Replacement: *replacement}
 	if !notification.Valid() {
-		return errors.New("provide non-empty UTF-8 --text (up to 8192 bytes) and a valid --type")
+		return errors.New("provide non-empty UTF-8 --text (up to 8192 bytes), a valid --type and a --replacement of at most 128 bytes without control characters")
 	}
 	proc, _, err := selectRuntime(*name, *state)
 	if err == nil {
@@ -97,4 +99,17 @@ func postNotifications(ctx context.Context, names []string, all bool, notificati
 		}
 	}
 	return errors.Join(failures...)
+}
+
+// updateFailureDetail bounds an installer diagnostic for a release notice.
+func updateFailureDetail(err error) string {
+	detail := strings.ToValidUTF8(strings.TrimSpace(err.Error()), "�")
+	if detail == "" {
+		return "unknown error"
+	}
+	for len(detail) > 2048 {
+		_, size := utf8.DecodeLastRuneInString(detail)
+		detail = detail[:len(detail)-size]
+	}
+	return detail
 }

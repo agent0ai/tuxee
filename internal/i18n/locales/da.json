@@ -700,6 +700,8 @@
     "notifications.all": "Alle",
     "notifications.dismissAll": "Afvis alle notifikationer",
     "notifications.releaseAvailable": "En ny version af Tuxee ({version}) er tilgængelig. {update}.",
+    "notifications.releaseInstalled": "Tuxee blev automatisk opdateret til {version}.",
+    "notifications.releaseUpdateFailed": "Automatisk opdatering af Tuxee til {version} mislykkedes. {update}.",
     "notifications.title": "Notifikationer",
     "notifications.type.default": "Standard",
     "notifications.type.error": "Fejl",
