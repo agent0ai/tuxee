@@ -115,6 +115,9 @@ func (c *Catalog) Text(m Message) string {
 			if nested, ok := v["key"].(string); ok {
 				vars, _ := v["vars"].(map[string]any)
 				values[key] = c.Text(Message{Key: nested, Vars: Vars(vars)})
+			} else if moment, ok := v["time"].(string); ok && len(v) == 1 {
+				// Browsers format a {"time": RFC 3339} variable for their locale.
+				values[key] = moment
 			} else {
 				values[key] = fmt.Sprint(v)
 			}

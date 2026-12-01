@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -25,13 +26,16 @@ import (
 
 // Release notices carry Release and an Event instead of Text: empty (newer
 // release available), "installed" or "failed" with a literal Detail reason.
+// Message replaces Text with a catalog key and variables that each browser
+// renders in its session language.
 type Notification struct {
-	ID      string `json:"id"`
-	Type    string `json:"type"`
-	Text    string `json:"text,omitempty"`
-	Release string `json:"release,omitempty"`
-	Event   string `json:"event,omitempty"`
-	Detail  string `json:"detail,omitempty"`
+	ID      string        `json:"id"`
+	Type    string        `json:"type"`
+	Text    string        `json:"text,omitempty"`
+	Message *i18n.Message `json:"message,omitempty"`
+	Release string        `json:"release,omitempty"`
+	Event   string        `json:"event,omitempty"`
+	Detail  string        `json:"detail,omitempty"`
 	// Publishing a notice with a Replacement deletes the account's other
 	// notices that carry the same value.
 	Replacement string    `json:"replacement,omitempty"`
@@ -51,6 +55,8 @@ type NotificationFeed struct {
 	Count int            `json:"count"`
 }
 
+var messageKey = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9]*(\.[A-Za-z][A-Za-z0-9]*){1,7}$`)
+
 func validNotificationID(id string) bool {
 	if len(id) != 32 || strings.ToLower(id) != id {
 		return false
@@ -67,6 +73,10 @@ func (n Notification) Valid() bool {
 	}
 	if len(n.Replacement) > 128 || !utf8.ValidString(n.Replacement) || strings.ContainsFunc(n.Replacement, unicode.IsControl) {
 		return false
+	}
+	if n.Message != nil {
+		vars, err := json.Marshal(n.Message.Vars)
+		return err == nil && len(vars) <= 4096 && messageKey.MatchString(n.Message.Key) && n.Text == "" && n.Release == "" && n.Event == "" && n.Detail == ""
 	}
 	if n.Release == "" {
 		return len(n.Text) <= 8192 && utf8.ValidString(n.Text) && strings.TrimSpace(n.Text) != "" && n.Event == "" && n.Detail == ""
@@ -216,7 +226,7 @@ func notificationOperation(ctx context.Context, request Request) (Response, erro
 		}
 		return response, nil
 	case "notification-list":
-		return listNotifications(ctx, dir, fd, request.Version)
+		return listNotifications(ctx, dir, fd, request.Version, request.Replacement)
 	}
 	return response, i18n.New("backend.server.invalidRequestBody")
 }
@@ -270,7 +280,8 @@ func (n Notification) supersededBy(version string) bool {
 	return n.Event != ReleaseInstalled && update.ValidTag(n.Release) && update.ValidTag("v"+strings.TrimPrefix(version, "v")) && !update.Newer(n.Release, version)
 }
 
-func listNotifications(ctx context.Context, dir *os.File, fd int, version string) (Response, error) {
+// A non-empty replacement returns only the notices published under that value.
+func listNotifications(ctx context.Context, dir *os.File, fd int, version, replacement string) (Response, error) {
 	var feed NotificationFeed
 	for {
 		if err := ctx.Err(); err != nil {
@@ -282,7 +293,7 @@ func listNotifications(ctx context.Context, dir *os.File, fd int, version string
 			if !ok || !validNotificationID(id) || !entry.Type().IsRegular() {
 				continue
 			}
-			if n, ok := readNotification(fd, id); ok && !n.supersededBy(version) {
+			if n, ok := readNotification(fd, id); ok && !n.supersededBy(version) && (replacement == "" || n.Replacement == replacement) {
 				feed.Items = append(feed.Items, n)
 				feed.Count++
 			}

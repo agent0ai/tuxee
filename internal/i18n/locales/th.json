@@ -709,6 +709,8 @@
     "notifications.type.success": "สำเร็จ",
     "notifications.type.warning": "คำเตือน",
     "notifications.unavailable": "โหลดการแจ้งเตือนไม่สำเร็จ",
+    "notifications.failedLogins": "ความพยายามเข้าสู่ระบบที่ล้มเหลว: {count} ครั้ง ล่าสุด {last}",
+    "notifications.failedSecondFactor": "ความพยายาม 2FA ที่ล้มเหลว: {count} ครั้ง ล่าสุด {last}",
     "processes.allowKillingCore": "อนุญาตให้ยุติกระบวนการหลัก",
     "processes.collapse": "ยุบ {name}",
     "processes.count": "กระบวนการ: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "รหัสยืนยันไม่ถูกต้องหรือใช้แล้ว",
     "security.challengeExpired": "การเข้าสู่ระบบหมดอายุ โปรดเข้าสู่ระบบอีกครั้ง",
     "security.adminDenied": "จัดการความปลอดภัยไม่ได้: {detail}",
+    "security.openLogs": "เปิดบันทึกความปลอดภัย",
+    "security.logins": "การเข้าสู่ระบบ",
+    "security.activeLogins": "การเข้าสู่ระบบที่ใช้งานอยู่: {count}",
+    "security.recentLogins": "การเข้าสู่ระบบใน {days} วันที่ผ่านมา",
+    "security.failedAttempts": "ความพยายามที่ล้มเหลวใน {days} วันที่ผ่านมา",
+    "security.thisBrowser": "เบราว์เซอร์นี้",
+    "security.noEntries": "ไม่มี",
+    "security.wrongPassword": "รหัสผ่านไม่ถูกต้อง",
+    "security.wrongCode": "รหัส 2FA ไม่ถูกต้อง",
+    "security.passwordKnownWarning": "รหัส 2FA ที่ไม่ถูกต้องหมายความว่ารหัสผ่านถูกต้อง หากไม่ใช่คุณ ให้เปลี่ยนรหัสผ่าน Linux ของคุณ",
     "login.verificationCode": "รหัสยืนยัน / รหัสกู้คืน"
   }
 }

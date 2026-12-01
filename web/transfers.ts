@@ -99,7 +99,8 @@ export async function uploadBatch(destination: string, sources: UploadSource[], 
     }
     async function send(parent: string, item: UploadItem): Promise<DraggedFile> {
         signal.throwIfAborted();
-        let path = join(parent, item.name);
+        // Stored names stay free of control characters; the worker applies the same rule.
+        let path = join(parent, item.name.replace(/[\x00-\x1f\x7f-\x9f]/g, '_'));
         if (item.children) {
             ({ path } = await api<{ path: string }>('/files', 'POST', { operation: 'mkdir', path, unique: true }, signal));
             directories.add(path.slice(0, path.lastIndexOf('/')) || '/');

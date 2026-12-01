@@ -709,6 +709,8 @@
     "notifications.type.success": "Επιτυχία",
     "notifications.type.warning": "Προειδοποίηση",
     "notifications.unavailable": "Αποτυχία φόρτωσης ειδοποιήσεων",
+    "notifications.failedLogins": "Αποτυχημένες προσπάθειες σύνδεσης: {count}, τελευταία: {last}.",
+    "notifications.failedSecondFactor": "Αποτυχημένες προσπάθειες 2FA: {count}, τελευταία: {last}.",
     "processes.allowKillingCore": "Επιτρέψτε τον τερματισμό βασικών διεργασιών",
     "processes.collapse": "Σύμπτυξη {name}",
     "processes.count": "Διαδικασίες: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Μη έγκυρος ή ήδη χρησιμοποιημένος κωδικός.",
     "security.challengeExpired": "Η σύνδεση έληξε. Συνδεθείτε ξανά.",
     "security.adminDenied": "Αδυναμία διαχείρισης ασφάλειας: {detail}",
+    "security.openLogs": "Άνοιγμα αρχείων καταγραφής ασφαλείας",
+    "security.logins": "Συνδέσεις",
+    "security.activeLogins": "Ενεργές συνδέσεις: {count}",
+    "security.recentLogins": "Συνδέσεις των τελευταίων {days} ημερών",
+    "security.failedAttempts": "Αποτυχημένες προσπάθειες των τελευταίων {days} ημερών",
+    "security.thisBrowser": "Αυτό το πρόγραμμα περιήγησης",
+    "security.noEntries": "Καμία",
+    "security.wrongPassword": "Λάθος κωδικός πρόσβασης",
+    "security.wrongCode": "Λάθος κωδικός 2FA",
+    "security.passwordKnownWarning": "Ένας λάθος κωδικός 2FA σημαίνει ότι ο κωδικός πρόσβασης ήταν σωστός. Αν δεν ήσασταν εσείς, αλλάξτε τον κωδικό πρόσβασης του Linux.",
     "login.verificationCode": "Κωδικός επαλήθευσης / ανάκτησης"
   }
 }

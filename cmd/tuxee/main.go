@@ -592,6 +592,7 @@ func serve(value *config) error {
 	}
 	app := server.New(instanceID, gate, terminals, tls, value.Origin, web.Assets())
 	app.Network = &security.NetworkStore{Directory: value.State}
+	app.SecurityLogs = filepath.Join(value.State, security.LogDirectory)
 	if _, err := app.Network.Load(); err != nil {
 		return fmt.Errorf("load security policy: %w", err)
 	}

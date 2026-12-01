@@ -709,6 +709,8 @@
     "notifications.type.success": "Tókst",
     "notifications.type.warning": "Viðvörun",
     "notifications.unavailable": "Ekki tókst að hlaða tilkynningum",
+    "notifications.failedLogins": "Misheppnaðar innskráningartilraunir: {count}, síðast {last}.",
+    "notifications.failedSecondFactor": "Misheppnaðar 2FA-tilraunir: {count}, síðast {last}.",
     "processes.allowKillingCore": "Leyfa loka kjarnaferlum",
     "processes.collapse": "Draga saman {name}",
     "processes.count": "Ferlar: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Ógildur eða þegar notaður kóði.",
     "security.challengeExpired": "Innskráning rann út. Skráðu þig aftur inn.",
     "security.adminDenied": "Ekki er hægt að stjórna öryggi: {detail}",
+    "security.openLogs": "Opna öryggisskrár",
+    "security.logins": "Innskráningar",
+    "security.activeLogins": "Virkar innskráningar: {count}",
+    "security.recentLogins": "Innskráningar síðustu {days} daga",
+    "security.failedAttempts": "Misheppnaðar tilraunir síðustu {days} daga",
+    "security.thisBrowser": "Þessi vafri",
+    "security.noEntries": "Engar",
+    "security.wrongPassword": "Rangt lykilorð",
+    "security.wrongCode": "Rangur 2FA-kóði",
+    "security.passwordKnownWarning": "Rangur 2FA-kóði þýðir að lykilorðið var rétt. Ef þetta varst ekki þú skaltu breyta Linux-lykilorðinu þínu.",
     "login.verificationCode": "Staðfestingar- / endurheimtarkóði"
   }
 }

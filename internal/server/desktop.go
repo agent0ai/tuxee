@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"io"
-	"net"
 	"net/http"
 	"strconv"
 	"time"
@@ -147,7 +146,7 @@ func (s *Server) terminalDisplay(w http.ResponseWriter, r *http.Request, value *
 		failure(w, 404, i18n.New("backend.server.terminalEndpointNotFound"))
 		return
 	}
-	upstream, err := (&net.Dialer{Timeout: 3 * time.Second}).DialContext(r.Context(), "unix", gui.Address)
+	upstream, err := gui.DialVNC(r.Context(), 3*time.Second)
 	if err != nil {
 		failure(w, 503, i18n.New("backend.server.guiSessionIsUnavailable"))
 		return

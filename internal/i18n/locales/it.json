@@ -709,6 +709,8 @@
     "notifications.type.success": "Successo",
     "notifications.type.warning": "Avviso",
     "notifications.unavailable": "Impossibile caricare le notifiche",
+    "notifications.failedLogins": "Tentativi di accesso non riusciti: {count}, ultimo: {last}.",
+    "notifications.failedSecondFactor": "Tentativi 2FA non riusciti: {count}, ultimo: {last}.",
     "processes.allowKillingCore": "Consenti arresto processi essenziali",
     "processes.collapse": "Comprimi {name}",
     "processes.count": "{count} processi",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Codice di verifica non valido o già usato.",
     "security.challengeExpired": "Accesso scaduto. Accedi di nuovo.",
     "security.adminDenied": "Impossibile gestire la sicurezza: {detail}",
+    "security.openLogs": "Apri i log di sicurezza",
+    "security.logins": "Accessi",
+    "security.activeLogins": "Accessi attivi: {count}",
+    "security.recentLogins": "Accessi degli ultimi {days} giorni",
+    "security.failedAttempts": "Tentativi non riusciti degli ultimi {days} giorni",
+    "security.thisBrowser": "Questo browser",
+    "security.noEntries": "Nessuno",
+    "security.wrongPassword": "Password errata",
+    "security.wrongCode": "Codice 2FA errato",
+    "security.passwordKnownWarning": "Un codice 2FA errato significa che la password era corretta. Se non eri tu, cambia la password di Linux.",
     "login.verificationCode": "Codice di verifica / recupero"
   }
 }

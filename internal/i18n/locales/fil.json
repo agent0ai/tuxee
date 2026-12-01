@@ -709,6 +709,8 @@
     "notifications.type.success": "Tagumpay",
     "notifications.type.warning": "Babala",
     "notifications.unavailable": "Hindi ma-load ang mga abiso",
+    "notifications.failedLogins": "Mga bigong pagtatangkang mag-login: {count}, huli noong {last}.",
+    "notifications.failedSecondFactor": "Mga bigong pagtatangka sa 2FA: {count}, huli noong {last}.",
     "processes.allowKillingCore": "Payagan ang pagwawakas ng mga pangunahing proseso",
     "processes.collapse": "I-collapse ang {name}",
     "processes.count": "Mga Proseso: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Di-wasto o nagamit na ang verification code.",
     "security.challengeExpired": "Nag-expire ang pag-login. Mag-sign in muli.",
     "security.adminDenied": "Hindi mapamahalaan ang seguridad: {detail}",
+    "security.openLogs": "Buksan ang mga security log",
+    "security.logins": "Mga pag-login",
+    "security.activeLogins": "Mga aktibong login: {count}",
+    "security.recentLogins": "Mga pag-login sa huling {days} araw",
+    "security.failedAttempts": "Mga bigong pagtatangka sa huling {days} araw",
+    "security.thisBrowser": "Ang browser na ito",
+    "security.noEntries": "Wala",
+    "security.wrongPassword": "Maling password",
+    "security.wrongCode": "Maling 2FA code",
+    "security.passwordKnownWarning": "Ang maling 2FA code ay nangangahulugang tama ang password. Kung hindi ikaw iyon, palitan ang iyong password sa Linux.",
     "login.verificationCode": "Verification / recovery code"
   }
 }

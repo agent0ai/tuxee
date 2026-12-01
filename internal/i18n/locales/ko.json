@@ -709,6 +709,8 @@
     "notifications.type.success": "성공",
     "notifications.type.warning": "경고",
     "notifications.unavailable": "알림을 불러오지 못했습니다",
+    "notifications.failedLogins": "로그인 실패 시도: {count}회, 마지막 {last}.",
+    "notifications.failedSecondFactor": "2FA 실패 시도: {count}회, 마지막 {last}.",
     "processes.allowKillingCore": "핵심 프로세스 종료 허용",
     "processes.collapse": "{name} 접기",
     "processes.count": "프로세스 {count}개",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "유효하지 않거나 이미 사용한 인증 코드입니다.",
     "security.challengeExpired": "로그인 시간이 만료되었습니다. 다시 로그인하세요.",
     "security.adminDenied": "보안을 관리할 수 없습니다: {detail}",
+    "security.openLogs": "보안 로그 열기",
+    "security.logins": "로그인",
+    "security.activeLogins": "활성 로그인: {count}개",
+    "security.recentLogins": "최근 {days}일간 로그인",
+    "security.failedAttempts": "최근 {days}일간 실패한 시도",
+    "security.thisBrowser": "이 브라우저",
+    "security.noEntries": "없음",
+    "security.wrongPassword": "잘못된 비밀번호",
+    "security.wrongCode": "잘못된 2FA 코드",
+    "security.passwordKnownWarning": "잘못된 2FA 코드는 비밀번호가 맞았다는 뜻입니다. 본인이 아니라면 Linux 비밀번호를 변경하세요.",
     "login.verificationCode": "인증 / 복구 코드"
   }
 }

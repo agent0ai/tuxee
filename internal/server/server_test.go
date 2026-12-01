@@ -14,6 +14,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"tuxee/internal/files"
 	"tuxee/internal/identity"
 	"tuxee/internal/processes"
 	"tuxee/internal/terminal"
@@ -22,6 +23,12 @@ import (
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "__update" {
 		updateTestWorker()
+	}
+	if len(os.Args) > 1 && os.Args[1] == "__files" {
+		if files.Worker() != nil {
+			os.Exit(1)
+		}
+		os.Exit(0)
 	}
 	if len(os.Args) > 1 && os.Args[1] == "__processes" {
 		if processes.Worker() != nil {

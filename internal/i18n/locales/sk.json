@@ -709,6 +709,8 @@
     "notifications.type.success": "Úspech",
     "notifications.type.warning": "Upozornenie",
     "notifications.unavailable": "Oznámenia sa nepodarilo načítať",
+    "notifications.failedLogins": "Neúspešné pokusy o prihlásenie: {count}, posledný {last}.",
+    "notifications.failedSecondFactor": "Neúspešné pokusy o 2FA: {count}, posledný {last}.",
     "processes.allowKillingCore": "Povoliť ukončenie základných procesov",
     "processes.collapse": "Zbaliť {name}",
     "processes.count": "Procesy: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Neplatný alebo už použitý overovací kód.",
     "security.challengeExpired": "Prihlásenie vypršalo. Prihláste sa znova.",
     "security.adminDenied": "Nemožno spravovať zabezpečenie: {detail}",
+    "security.openLogs": "Otvoriť bezpečnostné protokoly",
+    "security.logins": "Prihlásenia",
+    "security.activeLogins": "Aktívne prihlásenia: {count}",
+    "security.recentLogins": "Prihlásenia za posledné dni: {days}",
+    "security.failedAttempts": "Neúspešné pokusy za posledné dni: {days}",
+    "security.thisBrowser": "Tento prehliadač",
+    "security.noEntries": "Žiadne",
+    "security.wrongPassword": "Nesprávne heslo",
+    "security.wrongCode": "Nesprávny kód 2FA",
+    "security.passwordKnownWarning": "Nesprávny kód 2FA znamená, že heslo bolo správne. Ak ste to neboli vy, zmeňte si heslo do Linuxu.",
     "login.verificationCode": "Overovací / záložný kód"
   }
 }

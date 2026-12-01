@@ -1,3 +1,4 @@
+import { shellQuote } from './shell-quote';
 import { t } from './i18n';
 import { el, icon } from './ui';
 import type { UploadSource } from './transfers';
@@ -144,7 +145,7 @@ export function startFileDrag(event: PointerEvent, source: string, selection: ()
     document.addEventListener('keyup', key, { capture: true, signal: events.signal });
 }
 export function shellPaths(files: DraggedFile[]): string {
-    return files.map(file => `'${file.path.replace(/'/g, `'\\''`)}'`).join(' ') + ' ';
+    return files.map(file => shellQuote(file.path)).join(' ') + ' ';
 }
 export function animateFileDrop(files: DraggedFile[], event: { clientX: number; clientY: number }, target: HTMLElement) {
     if (!files.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;

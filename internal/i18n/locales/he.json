@@ -709,6 +709,8 @@
     "notifications.type.success": "הצלחה",
     "notifications.type.warning": "אזהרה",
     "notifications.unavailable": "טעינת ההתראות נכשלה",
+    "notifications.failedLogins": "ניסיונות כניסה שנכשלו: {count}, האחרון: {last}.",
+    "notifications.failedSecondFactor": "ניסיונות 2FA שנכשלו: {count}, האחרון: {last}.",
     "processes.allowKillingCore": "אפשר סיום תהליכי ליבה",
     "processes.collapse": "כווץ {name}",
     "processes.count": "תהליכים: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "קוד אימות שגוי או שכבר נוצל.",
     "security.challengeExpired": "זמן הכניסה פג. היכנסו שוב.",
     "security.adminDenied": "לא ניתן לנהל אבטחה: {detail}",
+    "security.openLogs": "פתיחת יומני האבטחה",
+    "security.logins": "כניסות",
+    "security.activeLogins": "כניסות פעילות: {count}",
+    "security.recentLogins": "כניסות ב־{days} הימים האחרונים",
+    "security.failedAttempts": "ניסיונות שנכשלו ב־{days} הימים האחרונים",
+    "security.thisBrowser": "הדפדפן הזה",
+    "security.noEntries": "אין",
+    "security.wrongPassword": "סיסמה שגויה",
+    "security.wrongCode": "קוד 2FA שגוי",
+    "security.passwordKnownWarning": "קוד 2FA שגוי פירושו שהסיסמה הייתה נכונה. אם זה לא היית אתה, החלף את סיסמת ה־Linux שלך.",
     "login.verificationCode": "קוד אימות / שחזור"
   }
 }

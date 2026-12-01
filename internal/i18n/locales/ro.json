@@ -709,6 +709,8 @@
     "notifications.type.success": "Succes",
     "notifications.type.warning": "Avertisment",
     "notifications.unavailable": "Notificările nu s-au putut încărca",
+    "notifications.failedLogins": "Încercări de autentificare eșuate: {count}, ultima: {last}.",
+    "notifications.failedSecondFactor": "Încercări 2FA eșuate: {count}, ultima: {last}.",
     "processes.allowKillingCore": "Permite terminarea proceselor de bază",
     "processes.collapse": "Restrângeți {name}",
     "processes.count": "Procese: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Cod de verificare invalid sau deja folosit.",
     "security.challengeExpired": "Autentificarea a expirat. Conectați-vă din nou.",
     "security.adminDenied": "Securitatea nu poate fi administrată: {detail}",
+    "security.openLogs": "Deschide jurnalele de securitate",
+    "security.logins": "Autentificări",
+    "security.activeLogins": "Autentificări active: {count}",
+    "security.recentLogins": "Autentificări din ultimele {days} zile",
+    "security.failedAttempts": "Încercări eșuate din ultimele {days} zile",
+    "security.thisBrowser": "Acest browser",
+    "security.noEntries": "Niciuna",
+    "security.wrongPassword": "Parolă greșită",
+    "security.wrongCode": "Cod 2FA greșit",
+    "security.passwordKnownWarning": "Un cod 2FA greșit înseamnă că parola a fost corectă. Dacă nu ați fost dvs., schimbați parola de Linux.",
     "login.verificationCode": "Cod de verificare / recuperare"
   }
 }

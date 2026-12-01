@@ -709,6 +709,8 @@
     "notifications.type.success": "Succes",
     "notifications.type.warning": "Advarsel",
     "notifications.unavailable": "Kunne ikke indlæse notifikationer",
+    "notifications.failedLogins": "Mislykkede loginforsøg: {count}, senest {last}.",
+    "notifications.failedSecondFactor": "Mislykkede 2FA-forsøg: {count}, senest {last}.",
     "processes.allowKillingCore": "Tillad at afslutte kerneprocesser",
     "processes.collapse": "Skjul {name}",
     "processes.count": "Processer: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Ugyldig eller allerede brugt kode.",
     "security.challengeExpired": "Login udløbet. Log ind igen.",
     "security.adminDenied": "Kan ikke administrere sikkerhed: {detail}",
+    "security.openLogs": "Åbn sikkerhedslogge",
+    "security.logins": "Logins",
+    "security.activeLogins": "Aktive logins: {count}",
+    "security.recentLogins": "Logins de seneste {days} dage",
+    "security.failedAttempts": "Mislykkede forsøg de seneste {days} dage",
+    "security.thisBrowser": "Denne browser",
+    "security.noEntries": "Ingen",
+    "security.wrongPassword": "Forkert adgangskode",
+    "security.wrongCode": "Forkert 2FA-kode",
+    "security.passwordKnownWarning": "En forkert 2FA-kode betyder, at adgangskoden var korrekt. Hvis det ikke var dig, så skift din Linux-adgangskode.",
     "login.verificationCode": "Bekræftelses- / gendannelseskode"
   }
 }

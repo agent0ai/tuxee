@@ -38,6 +38,8 @@ import (
 )
 
 type login struct {
+	created                  time.Time
+	agent                    string
 	clientIP                 string
 	enrollment               string
 	enrollmentExpires        time.Time
@@ -88,12 +90,17 @@ type Server struct {
 	monitor        *monitor.Collector
 	processReads   chan struct{}
 	processKills   chan struct{}
+	// SecurityLogs is the instance's daily security-log folder; empty disables it.
+	SecurityLogs string
+	auditMu      sync.Mutex
+	audits       chan auditEntry
 }
 
 func New(instanceID string, gate *identity.Gate, terminals *terminal.Manager, tls *tlsmanager.Manager, origin string, assets fs.FS) *Server {
 	s := &Server{Gate: gate, Terminals: terminals, TLS: tls, Origin: strings.TrimSuffix(origin, "/"), Assets: assets, logins: map[[32]byte]*login{}, archives: map[string]*archiveDownload{}, fileSlots: make(chan struct{}, 64), clipSlots: make(chan struct{}, 2)}
 	s.inboxWatches = make(map[uint32]*inboxWatch)
 	s.pendingLogins = make(map[[32]byte]*pendingLogin)
+	s.audits = make(chan auditEntry, 256)
 	s.cookieName = "tuxee_session_" + instanceID
 	s.instanceID = instanceID
 	s.languageCookie = "tuxee_language_" + instanceID
@@ -192,6 +199,7 @@ func (s *Server) Close() {
 func (s *Server) Prune(ctx context.Context) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
+	go s.deliverAudits(ctx)
 	for {
 		select {
 		case <-ctx.Done():
@@ -217,7 +225,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	session := s.requestSession(r)
 	policy := "default-src 'none'; script-src" + s.loginHash + "; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 	if session != nil && !s.closed.Load() {
-		policy = "default-src 'self'; script-src 'self'" + s.scriptHash + "; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; font-src 'self'; frame-ancestors 'none'; frame-src 'self'; object-src 'self'; media-src 'self'; base-uri 'self'"
+		policy = "default-src 'self'; script-src 'self'" + s.scriptHash + "; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; font-src 'self'; frame-ancestors 'none'; frame-src 'self'; object-src 'self'; media-src 'self'; base-uri 'self'; form-action 'self'"
 	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "same-origin")
@@ -422,7 +430,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/api/notifications" && r.Method == "GET":
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
-		result, err := files.Run(ctx, session.user, files.Request{Operation: "notification-list", Version: s.Version})
+		result, err := files.Run(ctx, session.user, files.Request{Operation: "notification-list", Version: s.Version, Replacement: r.URL.Query().Get("replacement")})
 		if err != nil {
 			failure(w, 422, err)
 			return
@@ -474,6 +482,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		jsonResponse(w, 200, response)
 	case r.URL.Path == "/api/logout" && r.Method == "POST":
 		cookie, _ := r.Cookie(s.cookieName)
+		s.audit(r, "logout", &session.user, "", "", "")
 		s.mu.Lock()
 		delete(s.logins, sha256.Sum256([]byte(cookie.Value)))
 		session.cancel()
@@ -605,11 +614,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// loginBodyTimeout bounds how long an anonymous client may take to send its credentials.
+var loginBodyTimeout = 10 * time.Second
+
 func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
-	if !s.fileSlot(w) {
-		return
-	}
-	defer func() { <-s.fileSlots }()
 	if r.Header.Get("X-Tuxee-Client") != "web" {
 		failure(w, 403, i18n.New("backend.server.missingApplicationRequestHeader"))
 		return
@@ -621,10 +629,20 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 		Challenge string `json:"challenge"`
 		Code      string `json:"code"`
 	}
+	// Read the anonymous body under a deadline before taking a shared slot, so
+	// stalled connections cannot hold file operations and logins.
+	body := http.NewResponseController(w)
+	_ = body.SetReadDeadline(time.Now().Add(loginBodyTimeout))
 	if err := decode(w, r, &input, 8192); err != nil {
+		// Keep the deadline: the server drains an unread body before replying.
 		failure(w, 400, err)
 		return
 	}
+	_ = body.SetReadDeadline(time.Time{})
+	if !s.fileSlot(w) {
+		return
+	}
+	defer func() { <-s.fileSlots }()
 	if input.Challenge != "" {
 		s.completeSecondFactor(w, r, input.Challenge, input.Code)
 		return
@@ -638,7 +656,12 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 			failure(w, http.StatusServiceUnavailable, i18n.New("backend.server.serverRestarting"))
 		} else {
 			message := i18n.Describe(err)
-			if message.Key != "backend.identity.loginAttemptLimit" && message.Key != "backend.identity.authenticationIsBusyTryAgainShortly" {
+			switch message.Key {
+			case "backend.identity.loginAttemptLimit":
+				s.audit(r, "login.limited", nil, input.Username, "", "")
+			case "backend.identity.authenticationIsBusyTryAgainShortly":
+			default:
+				s.audit(r, "login.failed", nil, input.Username, "password", countFailedLogins)
 				err = i18n.New("backend.identity.invalidUsernamePasswordOrAccountPolicy")
 			}
 			failure(w, 401, err)
@@ -655,6 +678,7 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if result.Security.Enabled {
+		s.audit(r, "login.password", &user, "", "second factor required", "")
 		s.beginSecondFactor(w, r, user, input.Language)
 		return
 	}
@@ -669,7 +693,10 @@ func (s *Server) issueLogin(w http.ResponseWriter, r *http.Request, user identit
 	s.Terminals.RecoverHistory(user)
 	token := randomToken()
 	ctx, cancel := context.WithCancel(context.Background())
-	session := &login{user: user, csrf: randomToken(), expires: time.Now().Add(24 * time.Hour), ctx: ctx, cancel: cancel, clientIP: s.clientIP(r)}
+	session := &login{user: user, csrf: randomToken(), created: time.Now(), expires: time.Now().Add(24 * time.Hour), ctx: ctx, cancel: cancel, clientIP: s.clientIP(r), agent: strings.ToValidUTF8(r.UserAgent(), "\uFFFD")}
+	if len(session.agent) > 256 {
+		session.agent = strings.ToValidUTF8(session.agent[:256], "")
+	}
 	s.Translations.Refresh()
 	session.translations = s.Translations.Bundle(language, s.languageCookie)
 	s.mu.Lock()
@@ -694,6 +721,7 @@ func (s *Server) issueLogin(w http.ResponseWriter, r *http.Request, user identit
 	}
 	s.logins[sha256.Sum256([]byte(token))] = session
 	s.mu.Unlock()
+	s.audit(r, "login.succeeded", &user, "", "", "")
 	http.SetCookie(w, &http.Cookie{Name: s.cookieName, Value: token, Path: "/", HttpOnly: true, Secure: strings.HasPrefix(s.origin(r), "https:"), SameSite: http.SameSiteStrictMode, MaxAge: 86400})
 	jsonResponse(w, 200, map[string]any{"user": user, "csrf": session.csrf})
 }

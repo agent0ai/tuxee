@@ -709,6 +709,8 @@
     "notifications.type.success": "Õnnestumine",
     "notifications.type.warning": "Hoiatus",
     "notifications.unavailable": "Teavitusi ei saanud laadida",
+    "notifications.failedLogins": "Ebaõnnestunud sisselogimiskatseid: {count}, viimane {last}.",
+    "notifications.failedSecondFactor": "Ebaõnnestunud 2FA katseid: {count}, viimane {last}.",
     "processes.allowKillingCore": "Luba põhiprotsesside lõpetamine",
     "processes.collapse": "Ahenda {name}",
     "processes.count": "Protsessid: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Vigane või juba kasutatud kood.",
     "security.challengeExpired": "Sisselogimine aegus. Logi uuesti sisse.",
     "security.adminDenied": "Turvalisust ei saa hallata: {detail}",
+    "security.openLogs": "Ava turvalogid",
+    "security.logins": "Sisselogimised",
+    "security.activeLogins": "Aktiivsed sisselogimised: {count}",
+    "security.recentLogins": "Sisselogimised viimase {days} päeva jooksul",
+    "security.failedAttempts": "Ebaõnnestunud katsed viimase {days} päeva jooksul",
+    "security.thisBrowser": "See brauser",
+    "security.noEntries": "Puuduvad",
+    "security.wrongPassword": "Vale parool",
+    "security.wrongCode": "Vale 2FA-kood",
+    "security.passwordKnownWarning": "Vale 2FA-kood tähendab, et parool oli õige. Kui see polnud teie, muutke oma Linuxi parooli.",
     "login.verificationCode": "Kinnitus- / taastekood"
   }
 }

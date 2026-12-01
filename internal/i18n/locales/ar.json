@@ -709,6 +709,8 @@
     "notifications.type.success": "نجاح",
     "notifications.type.warning": "تحذير",
     "notifications.unavailable": "تعذّر تحميل الإشعارات",
+    "notifications.failedLogins": "محاولات تسجيل الدخول الفاشلة: {count}، آخرها {last}.",
+    "notifications.failedSecondFactor": "محاولات المصادقة الثنائية الفاشلة: {count}، آخرها {last}.",
     "processes.allowKillingCore": "السماح بإنهاء العمليات الأساسية",
     "processes.collapse": "طي {name}",
     "processes.count": "العمليات: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "رمز تحقق غير صالح أو مستخدم سابقًا.",
     "security.challengeExpired": "انتهت مهلة الدخول. سجل الدخول مجددًا.",
     "security.adminDenied": "تعذر إدارة الأمان: {detail}",
+    "security.openLogs": "فتح سجلات الأمان",
+    "security.logins": "عمليات تسجيل الدخول",
+    "security.activeLogins": "الجلسات النشطة: {count}",
+    "security.recentLogins": "عمليات تسجيل الدخول خلال آخر {days} أيام",
+    "security.failedAttempts": "المحاولات الفاشلة خلال آخر {days} أيام",
+    "security.thisBrowser": "هذا المتصفح",
+    "security.noEntries": "لا يوجد",
+    "security.wrongPassword": "كلمة مرور خاطئة",
+    "security.wrongCode": "رمز 2FA خاطئ",
+    "security.passwordKnownWarning": "رمز 2FA خاطئ يعني أن كلمة المرور كانت صحيحة. إن لم تكن أنت، غيّر كلمة مرور Linux.",
     "login.verificationCode": "رمز التحقق / الاسترداد"
   }
 }

@@ -709,6 +709,8 @@
     "notifications.type.success": "Успіх",
     "notifications.type.warning": "Попередження",
     "notifications.unavailable": "Не вдалося завантажити сповіщення",
+    "notifications.failedLogins": "Невдалі спроби входу: {count}, остання: {last}.",
+    "notifications.failedSecondFactor": "Невдалі спроби 2FA: {count}, остання: {last}.",
     "processes.allowKillingCore": "Дозволити завершення основних процесів",
     "processes.collapse": "Згорнути {name}",
     "processes.count": "Процеси: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Невірний або вже використаний код.",
     "security.challengeExpired": "Час входу минув. Увійдіть знову.",
     "security.adminDenied": "Не вдалося керувати безпекою: {detail}",
+    "security.openLogs": "Відкрити журнали безпеки",
+    "security.logins": "Входи",
+    "security.activeLogins": "Активні входи: {count}",
+    "security.recentLogins": "Входи за останні дні: {days}",
+    "security.failedAttempts": "Невдалі спроби за останні дні: {days}",
+    "security.thisBrowser": "Цей браузер",
+    "security.noEntries": "Немає",
+    "security.wrongPassword": "Неправильний пароль",
+    "security.wrongCode": "Неправильний код 2FA",
+    "security.passwordKnownWarning": "Неправильний код 2FA означає, що пароль був правильним. Якщо це були не ви, змініть пароль Linux.",
     "login.verificationCode": "Код перевірки / відновлення"
   }
 }

@@ -709,6 +709,8 @@
     "notifications.type.success": "成功",
     "notifications.type.warning": "警告",
     "notifications.unavailable": "无法加载通知",
+    "notifications.failedLogins": "登录失败次数：{count}，最近一次：{last}。",
+    "notifications.failedSecondFactor": "2FA 失败次数：{count}，最近一次：{last}。",
     "processes.allowKillingCore": "允许终止核心进程",
     "processes.collapse": "折叠{name}",
     "processes.count": "{count} 个进程",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "验证码无效或已使用。",
     "security.challengeExpired": "登录已过期，请重新登录。",
     "security.adminDenied": "无法管理安全设置：{detail}",
+    "security.openLogs": "打开安全日志",
+    "security.logins": "登录记录",
+    "security.activeLogins": "活动登录：{count}",
+    "security.recentLogins": "最近 {days} 天的登录",
+    "security.failedAttempts": "最近 {days} 天的失败尝试",
+    "security.thisBrowser": "此浏览器",
+    "security.noEntries": "无",
+    "security.wrongPassword": "密码错误",
+    "security.wrongCode": "2FA 验证码错误",
+    "security.passwordKnownWarning": "2FA 验证码错误说明密码是正确的。如果不是你本人，请更改 Linux 密码。",
     "login.verificationCode": "验证码 / 恢复码"
   }
 }

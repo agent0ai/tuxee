@@ -709,6 +709,8 @@
     "notifications.type.success": "成功",
     "notifications.type.warning": "警告",
     "notifications.unavailable": "無法載入通知",
+    "notifications.failedLogins": "登入失敗次數：{count}，最近一次：{last}。",
+    "notifications.failedSecondFactor": "2FA 失敗次數：{count}，最近一次：{last}。",
     "processes.allowKillingCore": "允許終止關鍵行程",
     "processes.collapse": "收合 {name}",
     "processes.count": "{count} 個行程",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "驗證碼無效或已使用。",
     "security.challengeExpired": "登入已過期，請重新登入。",
     "security.adminDenied": "無法管理安全性設定：{detail}",
+    "security.openLogs": "開啟安全性記錄",
+    "security.logins": "登入記錄",
+    "security.activeLogins": "使用中的登入：{count}",
+    "security.recentLogins": "最近 {days} 天的登入",
+    "security.failedAttempts": "最近 {days} 天的失敗嘗試",
+    "security.thisBrowser": "此瀏覽器",
+    "security.noEntries": "無",
+    "security.wrongPassword": "密碼錯誤",
+    "security.wrongCode": "2FA 驗證碼錯誤",
+    "security.passwordKnownWarning": "2FA 驗證碼錯誤表示密碼是正確的。如果不是你本人，請變更 Linux 密碼。",
     "login.verificationCode": "驗證碼 / 復原碼"
   }
 }

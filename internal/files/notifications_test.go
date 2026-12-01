@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"tuxee/internal/i18n"
 )
 
 func TestNotificationDeliveryAndDismissal(t *testing.T) {
@@ -154,5 +156,90 @@ func TestReleaseNoticesReplaceOlderOnes(t *testing.T) {
 	version = "1.2.0"
 	if got := events(); !slices.Equal(got, []string{"@keep", "@stacks", "@stacks", "@status", "installed@v1.2.0"}) {
 		t.Fatal(got)
+	}
+}
+
+func TestNotificationMessagesAndReplacementLookup(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	post := func(n Notification) {
+		t.Helper()
+		if _, err := notificationOperation(t.Context(), Request{Operation: "notification-post", Notice: &n}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	message := &i18n.Message{Key: "notifications.failedLogins", Vars: i18n.Vars{"count": 3, "last": map[string]any{"time": "2026-12-01T10:00:00Z"}}}
+	for _, invalid := range []Notification{
+		{Type: "info", Text: "both", Message: message},
+		{Type: "info", Message: &i18n.Message{Key: "<img>"}},
+		{Type: "info", Message: &i18n.Message{Key: "a.b", Vars: i18n.Vars{"big": strings.Repeat("x", 5000)}}},
+		{Type: "info", Release: "v1.2.3", Message: message},
+	} {
+		if invalid.Valid() {
+			t.Fatal("accepted", invalid)
+		}
+	}
+	post(Notification{Type: "info", Text: "plain"})
+	post(Notification{Type: "warning", Message: message, Replacement: "tuxee.security.failedLogins"})
+	post(Notification{Type: "warning", Message: message, Replacement: "tuxee.security.failedLogins"})
+	list := func(replacement string) *NotificationFeed {
+		t.Helper()
+		result, err := notificationOperation(t.Context(), Request{Operation: "notification-list", Replacement: replacement})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return result.Inbox
+	}
+	if all := list(""); all.Count != 2 {
+		t.Fatal(all)
+	}
+	found := list("tuxee.security.failedLogins")
+	if found.Count != 1 || found.Items[0].Message == nil || found.Items[0].Message.Key != message.Key || found.Items[0].Message.Vars["count"] != float64(3) {
+		t.Fatal(found)
+	}
+	if none := list("other"); none.Count != 0 {
+		t.Fatal(none)
+	}
+}
+
+func TestSecurityLogNeedsAnExistingTuxeeAccount(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_STATE_HOME", "")
+	logs := filepath.Join(home, ".local", "state", "tuxee", "security-logs")
+	result, err := securityOperation(t.Context(), Request{Operation: "security-log", Content: "event\n"})
+	if err != nil || result.Path != "" {
+		t.Fatal(result, err)
+	}
+	if entries, _ := os.ReadDir(home); len(entries) != 0 {
+		t.Fatal("an anonymous event created files in an unused account")
+	}
+	if _, err = securityOperation(t.Context(), Request{Operation: "security-log", Content: "a\nb\n", Mode: "ensure"}); err == nil {
+		t.Fatal("accepted several lines")
+	}
+	result, err = securityOperation(t.Context(), Request{Operation: "security-log", Mode: "ensure"})
+	if err != nil || result.Path != logs {
+		t.Fatal(result, err)
+	}
+	if err = os.MkdirAll(filepath.Join(home, ".config", "tuxee"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if result, err = securityOperation(t.Context(), Request{Operation: "security-log", Content: "event\n"}); err != nil || result.Path != logs {
+		t.Fatal(result, err)
+	}
+	names, _ := filepath.Glob(filepath.Join(logs, "*.log"))
+	if data, _ := os.ReadFile(names[0]); len(names) != 1 || string(data) != "event\n" {
+		t.Fatal(names, string(data))
+	}
+}
+
+func TestUploadNamesDropControlCharacters(t *testing.T) {
+	dir := t.TempDir()
+	result, _, err := execute(t.Context(), Request{Operation: "upload", Path: filepath.Join(dir, "a\x1b[201~\x15id\n.txt"), Size: 1}, strings.NewReader("x"))
+	if err != nil || result.Path != filepath.Join(dir, "a_[201~_id_.txt") {
+		t.Fatal(result.Path, err)
+	}
+	if _, err = os.Stat(result.Path); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -1,9 +1,9 @@
 import { Marked } from 'marked';
-import { formatDateTime, locale, t } from './i18n';
+import { formatDateTime, locale, t, type Message } from './i18n';
 import { api, button, el, icon, popover } from './ui';
 
 const noticeIcons = { default: 'Bell', info: 'Info', success: 'CircleCheck', warning: 'TriangleAlert', error: 'CircleAlert' } as const;
-type Notice = { id: string; type: keyof typeof noticeIcons; text?: string; release?: string; event?: 'installed' | 'failed'; detail?: string; created: string };
+type Notice = { id: string; type: keyof typeof noticeIcons; text?: string; message?: Message; release?: string; event?: 'installed' | 'failed'; detail?: string; created: string };
 type Feed = { items: Notice[]; count: number };
 
 const escaped = (text: string) => el('span', '', text).innerHTML;
@@ -23,6 +23,45 @@ const markdown = new Marked({ renderer: {
         return link.outerHTML;
     },
 } });
+
+// Marked output is rebuilt from an allowlist: Markdown formatting stays, while
+// scripts, styles, forms, frames, event handlers and unknown attributes cannot
+// reach the page whatever the parser lets through.
+const allowedTags = new Set(['A', 'B', 'BLOCKQUOTE', 'BR', 'CODE', 'DEL', 'EM', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HR', 'I', 'INPUT', 'LI', 'OL', 'P', 'PRE', 'S', 'STRONG', 'TABLE', 'TBODY', 'TD', 'TH', 'THEAD', 'TR', 'UL']);
+const droppedTags = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'FRAME', 'OBJECT', 'EMBED', 'TEMPLATE', 'NOSCRIPT', 'TITLE', 'TEXTAREA', 'SELECT', 'MATH', 'SVG', 'AUDIO', 'VIDEO', 'LINK', 'META', 'BASE', 'HEAD']);
+function safeCopy(source: Node, target: Node) {
+    for (const node of source.childNodes) {
+        if (node.nodeType === Node.TEXT_NODE) { target.appendChild(document.createTextNode(node.textContent || '')); continue; }
+        if (!(node instanceof Element)) continue;
+        const tag = node.tagName.toUpperCase();
+        if (droppedTags.has(tag)) continue;
+        if (!allowedTags.has(tag)) { safeCopy(node, target); continue; }
+        const copy = document.createElement(tag.toLowerCase());
+        if (copy instanceof HTMLAnchorElement) {
+            let url: URL | undefined;
+            try { url = new URL(node.getAttribute('href') || ''); } catch { /* Rendered as plain text. */ }
+            if (url && ['https:', 'http:', 'mailto:'].includes(url.protocol)) { copy.href = url.href; copy.target = '_blank'; copy.rel = 'noopener noreferrer'; }
+        } else if (copy instanceof HTMLInputElement) {
+            if (node.getAttribute('type') !== 'checkbox') continue;
+            copy.type = 'checkbox'; copy.disabled = true; copy.checked = node.hasAttribute('checked');
+        } else if (copy instanceof HTMLTableCellElement) {
+            const align = node.getAttribute('align');
+            if (align === 'left' || align === 'right' || align === 'center') copy.style.textAlign = align;
+        } else if (copy instanceof HTMLOListElement) {
+            const start = Number(node.getAttribute('start'));
+            if (Number.isSafeInteger(start)) copy.start = start;
+        }
+        safeCopy(node, copy);
+        target.appendChild(copy);
+    }
+}
+export function renderMarkdown(text: string): DocumentFragment {
+    const parsed = el('template');
+    parsed.innerHTML = markdown.parse(text, { async: false });
+    const result = document.createDocumentFragment();
+    safeCopy(parsed.content, result);
+    return result;
+}
 
 export class Inbox {
     private feed: Feed = { items: [], count: 0 };
@@ -153,8 +192,11 @@ export class Inbox {
                     message.append(line);
                     // Installer diagnostics are literal data, not translated text.
                     if (item.detail) message.append(el('p', 'inbox-detail', item.detail));
+                } else if (item.message) {
+                    // Catalog notices are plain text in the session language.
+                    message.append(el('p', '', t(item.message.key, item.message.vars)));
                 } else {
-                    try { message.innerHTML = markdown.parse(item.text || '', { async: false }); }
+                    try { message.replaceChildren(renderMarkdown(item.text || '')); }
                     catch { message.textContent = item.text || ''; }
                     message.addEventListener('click', event => {
                         if ((event.target as Element).closest('a')) close();

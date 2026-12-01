@@ -709,6 +709,8 @@
     "notifications.type.success": "Geslaagd",
     "notifications.type.warning": "Waarschuwing",
     "notifications.unavailable": "Meldingen konden niet worden geladen",
+    "notifications.failedLogins": "Mislukte aanmeldpogingen: {count}, laatste {last}.",
+    "notifications.failedSecondFactor": "Mislukte 2FA-pogingen: {count}, laatste {last}.",
     "processes.allowKillingCore": "Sta het beëindigen van kernprocessen toe",
     "processes.collapse": "{name} samenvouwen",
     "processes.count": "Processen: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Ongeldige of al gebruikte verificatiecode.",
     "security.challengeExpired": "Aanmelding verlopen. Meld u opnieuw aan.",
     "security.adminDenied": "Kan beveiliging niet beheren: {detail}",
+    "security.openLogs": "Beveiligingslogboeken openen",
+    "security.logins": "Aanmeldingen",
+    "security.activeLogins": "Actieve aanmeldingen: {count}",
+    "security.recentLogins": "Aanmeldingen van de laatste {days} dagen",
+    "security.failedAttempts": "Mislukte pogingen van de laatste {days} dagen",
+    "security.thisBrowser": "Deze browser",
+    "security.noEntries": "Geen",
+    "security.wrongPassword": "Onjuist wachtwoord",
+    "security.wrongCode": "Onjuiste 2FA-code",
+    "security.passwordKnownWarning": "Een onjuiste 2FA-code betekent dat het wachtwoord klopte. Was u dit niet, wijzig dan uw Linux-wachtwoord.",
     "login.verificationCode": "Verificatie- / herstelcode"
   }
 }

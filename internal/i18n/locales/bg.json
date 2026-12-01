@@ -709,6 +709,8 @@
     "notifications.type.success": "Успех",
     "notifications.type.warning": "Предупреждение",
     "notifications.unavailable": "Известията не се заредиха",
+    "notifications.failedLogins": "Неуспешни опити за вход: {count}, последен: {last}.",
+    "notifications.failedSecondFactor": "Неуспешни опити за 2FA: {count}, последен: {last}.",
     "processes.allowKillingCore": "Разрешете прекратяване на основните процеси",
     "processes.collapse": "Свиване на {name}",
     "processes.count": "Процеси: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Невалиден или вече използван код.",
     "security.challengeExpired": "Времето за вход изтече. Влезте отново.",
     "security.adminDenied": "Не може да се управлява сигурността: {detail}",
+    "security.openLogs": "Отваряне на журналите за сигурност",
+    "security.logins": "Влизания",
+    "security.activeLogins": "Активни влизания: {count}",
+    "security.recentLogins": "Влизания през последните дни: {days}",
+    "security.failedAttempts": "Неуспешни опити през последните дни: {days}",
+    "security.thisBrowser": "Този браузър",
+    "security.noEntries": "Няма",
+    "security.wrongPassword": "Грешна парола",
+    "security.wrongCode": "Грешен 2FA код",
+    "security.passwordKnownWarning": "Грешен 2FA код означава, че паролата е била вярна. Ако не сте били вие, сменете паролата си за Linux.",
     "login.verificationCode": "Код за проверка / възстановяване"
   }
 }

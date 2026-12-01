@@ -709,6 +709,8 @@
     "notifications.type.success": "Thành công",
     "notifications.type.warning": "Cảnh báo",
     "notifications.unavailable": "Không thể tải thông báo",
+    "notifications.failedLogins": "Số lần đăng nhập thất bại: {count}, lần cuối {last}.",
+    "notifications.failedSecondFactor": "Số lần 2FA thất bại: {count}, lần cuối {last}.",
     "processes.allowKillingCore": "Cho phép chấm dứt các tiến trình cốt lõi",
     "processes.collapse": "Thu gọn {name}",
     "processes.count": "Quy trình: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Mã xác minh không hợp lệ hoặc đã dùng.",
     "security.challengeExpired": "Đăng nhập hết hạn. Hãy đăng nhập lại.",
     "security.adminDenied": "Không thể quản lý bảo mật: {detail}",
+    "security.openLogs": "Mở nhật ký bảo mật",
+    "security.logins": "Đăng nhập",
+    "security.activeLogins": "Phiên đăng nhập đang hoạt động: {count}",
+    "security.recentLogins": "Đăng nhập trong {days} ngày qua",
+    "security.failedAttempts": "Lần thử thất bại trong {days} ngày qua",
+    "security.thisBrowser": "Trình duyệt này",
+    "security.noEntries": "Không có",
+    "security.wrongPassword": "Sai mật khẩu",
+    "security.wrongCode": "Sai mã 2FA",
+    "security.passwordKnownWarning": "Mã 2FA sai nghĩa là mật khẩu đã đúng. Nếu đó không phải bạn, hãy đổi mật khẩu Linux của bạn.",
     "login.verificationCode": "Mã xác minh / khôi phục"
   }
 }

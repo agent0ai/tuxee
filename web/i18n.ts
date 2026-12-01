@@ -23,9 +23,14 @@ export function t(key: string, vars: Record<string, unknown> = {}): string {
     const text = template.replace(/\{([A-Za-z][A-Za-z0-9_]*)\}/g, (_, name: string) => {
         if (!Object.hasOwn(vars, name)) { valid = false; return ''; }
         const value = vars[name];
+        if (isMoment(value)) return formatDateTime(value.time);
         return isMessage(value) ? t(value.key, value.vars) : String(value);
     });
     return valid ? text : missing();
+}
+// A {time: RFC 3339} variable renders as a date and time in the session language.
+function isMoment(value: unknown): value is { time: string } {
+    return !!value && typeof value === 'object' && 'time' in value && typeof value.time === 'string' && Object.keys(value).length === 1 && !Number.isNaN(Date.parse(value.time));
 }
 function isMessage(value: unknown): value is Message {
     return !!value && typeof value === 'object' && 'key' in value && typeof value.key === 'string';

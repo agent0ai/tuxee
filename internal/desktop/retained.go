@@ -220,7 +220,19 @@ func (d *Display) remove(paths ...string) {
 }
 
 func (d *Display) dial(address string) (net.Conn, error) {
-	c, err := (&net.Dialer{}).DialContext(d.ctx, "unix", address)
+	return d.dialOwned(d.ctx, &net.Dialer{}, address)
+}
+
+// DialVNC connects the browser bridge to this display's VNC socket. The socket
+// lives in a directory owned by the terminal user, so accept only a peer
+// running as that user: the server must never lend its own credentials to
+// whatever the path points at.
+func (d *Display) DialVNC(ctx context.Context, timeout time.Duration) (net.Conn, error) {
+	return d.dialOwned(ctx, &net.Dialer{Timeout: timeout}, d.Address)
+}
+
+func (d *Display) dialOwned(ctx context.Context, dialer *net.Dialer, address string) (net.Conn, error) {
+	c, err := dialer.DialContext(ctx, "unix", address)
 	if err != nil {
 		return nil, err
 	}

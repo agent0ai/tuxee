@@ -709,6 +709,8 @@
     "notifications.type.success": "موفقیت",
     "notifications.type.warning": "هشدار",
     "notifications.unavailable": "بارگیری اعلان‌ها ممکن نشد",
+    "notifications.failedLogins": "تلاش‌های ناموفق ورود: {count}، آخرین: {last}.",
+    "notifications.failedSecondFactor": "تلاش‌های ناموفق 2FA: {count}، آخرین: {last}.",
     "processes.allowKillingCore": "اجازه پایان دادن به فرآیندهای اصلی",
     "processes.collapse": "کوچک کردن {name}",
     "processes.count": "فرآیندها: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "کد تأیید نامعتبر است یا قبلاً استفاده شده.",
     "security.challengeExpired": "زمان ورود تمام شد. دوباره وارد شوید.",
     "security.adminDenied": "مدیریت امنیت ممکن نیست: {detail}",
+    "security.openLogs": "باز کردن گزارش‌های امنیتی",
+    "security.logins": "ورودها",
+    "security.activeLogins": "ورودهای فعال: {count}",
+    "security.recentLogins": "ورودها در {days} روز گذشته",
+    "security.failedAttempts": "تلاش‌های ناموفق در {days} روز گذشته",
+    "security.thisBrowser": "این مرورگر",
+    "security.noEntries": "هیچ",
+    "security.wrongPassword": "گذرواژه نادرست",
+    "security.wrongCode": "کد 2FA نادرست",
+    "security.passwordKnownWarning": "کد 2FA نادرست یعنی گذرواژه درست بوده است. اگر شما نبودید، گذرواژه Linux خود را تغییر دهید.",
     "login.verificationCode": "کد تأیید / بازیابی"
   }
 }

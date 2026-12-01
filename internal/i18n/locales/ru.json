@@ -709,6 +709,8 @@
     "notifications.type.success": "Успех",
     "notifications.type.warning": "Предупреждение",
     "notifications.unavailable": "Не удалось загрузить уведомления",
+    "notifications.failedLogins": "Неудачные попытки входа: {count}, последняя: {last}.",
+    "notifications.failedSecondFactor": "Неудачные попытки 2FA: {count}, последняя: {last}.",
     "processes.allowKillingCore": "Разрешить завершение системных процессов",
     "processes.collapse": "Свернуть {name}",
     "processes.count": "Процессы: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Неверный или уже использованный код.",
     "security.challengeExpired": "Время входа истекло. Войдите заново.",
     "security.adminDenied": "Невозможно управлять безопасностью: {detail}",
+    "security.openLogs": "Открыть журналы безопасности",
+    "security.logins": "Входы",
+    "security.activeLogins": "Активные входы: {count}",
+    "security.recentLogins": "Входы за последние дни: {days}",
+    "security.failedAttempts": "Неудачные попытки за последние дни: {days}",
+    "security.thisBrowser": "Этот браузер",
+    "security.noEntries": "Нет",
+    "security.wrongPassword": "Неверный пароль",
+    "security.wrongCode": "Неверный код 2FA",
+    "security.passwordKnownWarning": "Неверный код 2FA означает, что пароль был верным. Если это были не вы, смените пароль Linux.",
     "login.verificationCode": "Проверочный / резервный код"
   }
 }

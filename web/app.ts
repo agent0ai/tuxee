@@ -1499,6 +1499,7 @@ function securityDialog() {
             updateMenuWarnings();
         },
         factorChanged: enabled => { twoFactor = enabled; updateMenuWarnings(); },
+        openFolder: path => mounted && openFileBrowser(mounted, path).catch(error => notify(error)),
     });
 }
 type MenuCount = { count: number; label: string };

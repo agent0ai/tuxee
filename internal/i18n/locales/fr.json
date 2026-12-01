@@ -709,6 +709,8 @@
     "notifications.type.success": "Succès",
     "notifications.type.warning": "Avertissement",
     "notifications.unavailable": "Impossible de charger les notifications",
+    "notifications.failedLogins": "Tentatives de connexion échouées : {count}, dernière : {last}.",
+    "notifications.failedSecondFactor": "Tentatives 2FA échouées : {count}, dernière : {last}.",
     "processes.allowKillingCore": "Autoriser l’arrêt des processus essentiels",
     "processes.collapse": "Réduire {name}",
     "processes.count": "{count} processus",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Code de vérification invalide ou déjà utilisé.",
     "security.challengeExpired": "Connexion expirée. Reconnectez-vous.",
     "security.adminDenied": "Impossible de gérer la sécurité : {detail}",
+    "security.openLogs": "Ouvrir les journaux de sécurité",
+    "security.logins": "Connexions",
+    "security.activeLogins": "Connexions actives : {count}",
+    "security.recentLogins": "Connexions des {days} derniers jours",
+    "security.failedAttempts": "Tentatives échouées des {days} derniers jours",
+    "security.thisBrowser": "Ce navigateur",
+    "security.noEntries": "Aucune",
+    "security.wrongPassword": "Mot de passe incorrect",
+    "security.wrongCode": "Code 2FA incorrect",
+    "security.passwordKnownWarning": "Un code 2FA incorrect signifie que le mot de passe était correct. Si ce n'était pas vous, changez votre mot de passe Linux.",
     "login.verificationCode": "Code de vérification / secours"
   }
 }

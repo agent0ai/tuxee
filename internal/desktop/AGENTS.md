@@ -29,6 +29,8 @@ Persistent displays use guardian job 2; slots 1–4 hold the opaque manifest, fi
 
 Use existing terminal lifetime, HTTP authentication and XGB dependency. Keep the image small: clipboard/drop support must not add runtime libraries, packages or helper processes. Keep ordinary terminals free of GUI processes and polling.
 
+- The display directory belongs to the terminal user, so every root-side connection into it must verify the peer. `Display.DialVNC` is the only way the server reaches the VNC socket: it accepts a peer running as the terminal's UID and refuses anything else the path may have been replaced with.
+
 # Verification
 
 `go test ./internal/desktop -run 'TestXDirectoryTrust|TestDisplayPreparationResistsSymlinks'` as root checks unsafe X directory rejection and 100 preparations against a UID-65534 Xauthority/xdg symlink racer using disposable sentinels. The racer requires Python but no running GUI applications; non-root runs skip explicitly.

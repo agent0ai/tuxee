@@ -709,6 +709,8 @@
     "notifications.type.success": "Uspjeh",
     "notifications.type.warning": "Upozorenje",
     "notifications.unavailable": "Obavijesti se nisu učitale",
+    "notifications.failedLogins": "Neuspjeli pokušaji prijave: {count}, zadnji {last}.",
+    "notifications.failedSecondFactor": "Neuspjeli pokušaji 2FA: {count}, zadnji {last}.",
     "processes.allowKillingCore": "Dopusti prekid temeljnih procesa",
     "processes.collapse": "Sažmi {name}",
     "processes.count": "Procesi: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Nevaljan ili već iskorišten kod.",
     "security.challengeExpired": "Prijava je istekla. Prijavite se ponovno.",
     "security.adminDenied": "Nije moguće upravljati sigurnošću: {detail}",
+    "security.openLogs": "Otvori sigurnosne zapisnike",
+    "security.logins": "Prijave",
+    "security.activeLogins": "Aktivne prijave: {count}",
+    "security.recentLogins": "Prijave u zadnjih {days} dana",
+    "security.failedAttempts": "Neuspjeli pokušaji u zadnjih {days} dana",
+    "security.thisBrowser": "Ovaj preglednik",
+    "security.noEntries": "Nema",
+    "security.wrongPassword": "Pogrešna lozinka",
+    "security.wrongCode": "Pogrešan 2FA kôd",
+    "security.passwordKnownWarning": "Pogrešan 2FA kôd znači da je lozinka bila točna. Ako to niste bili vi, promijenite svoju lozinku za Linux.",
     "login.verificationCode": "Kod za provjeru / oporavak"
   }
 }

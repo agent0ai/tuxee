@@ -709,6 +709,8 @@
     "notifications.type.success": "Berjaya",
     "notifications.type.warning": "Amaran",
     "notifications.unavailable": "Pemberitahuan gagal dimuatkan",
+    "notifications.failedLogins": "Percubaan log masuk gagal: {count}, terakhir {last}.",
+    "notifications.failedSecondFactor": "Percubaan 2FA gagal: {count}, terakhir {last}.",
     "processes.allowKillingCore": "Benarkan penamatan proses teras",
     "processes.collapse": "Runtuhkan {name}",
     "processes.count": "{count} proses",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Kod pengesahan tidak sah atau telah digunakan.",
     "security.challengeExpired": "Log masuk tamat tempoh. Log masuk semula.",
     "security.adminDenied": "Tidak dapat mengurus keselamatan: {detail}",
+    "security.openLogs": "Buka log keselamatan",
+    "security.logins": "Log masuk",
+    "security.activeLogins": "Log masuk aktif: {count}",
+    "security.recentLogins": "Log masuk dalam {days} hari lepas",
+    "security.failedAttempts": "Percubaan gagal dalam {days} hari lepas",
+    "security.thisBrowser": "Pelayar ini",
+    "security.noEntries": "Tiada",
+    "security.wrongPassword": "Kata laluan salah",
+    "security.wrongCode": "Kod 2FA salah",
+    "security.passwordKnownWarning": "Kod 2FA yang salah bermaksud kata laluan itu betul. Jika itu bukan anda, tukar kata laluan Linux anda.",
     "login.verificationCode": "Kod pengesahan / pemulihan"
   }
 }

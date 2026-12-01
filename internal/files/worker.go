@@ -16,12 +16,15 @@ import (
 	"syscall"
 	"time"
 	"tuxee/internal/i18n"
+	"tuxee/internal/security"
+	"unicode"
 
 	"golang.org/x/sys/unix"
 )
 
 type Request struct {
 	Notice      *Notification   `json:"notification,omitempty"`
+	Replacement string          `json:"replacement,omitempty"`
 	EditorID    string          `json:"editorId,omitempty"`
 	Editor      *EditorState    `json:"editor,omitempty"`
 	Draft       *TerminalDraft  `json:"draft,omitempty"`
@@ -69,25 +72,27 @@ type Entry struct {
 }
 
 type Response struct {
-	Security  *SecurityStatus  `json:"security,omitempty"`
-	Results   []Response       `json:"results,omitempty"`
-	Editor    *EditorState     `json:"editor,omitempty"`
-	Original  *string          `json:"original,omitempty"`
-	Draft     *TerminalDraft   `json:"draft,omitempty"`
-	Terminals []TerminalRecord `json:"terminals,omitempty"`
-	Archive   json.RawMessage  `json:"archive,omitempty"`
-	History   []string         `json:"history,omitempty"`
-	Text      *i18n.Message    `json:"text,omitempty"`
-	Content   string           `json:"content"`
-	Version   string           `json:"version,omitempty"`
-	Page      *TextPage        `json:"page,omitempty"`
-	Formats   []ArchiveFormat  `json:"formats,omitempty"`
-	Error     string           `json:"error,omitempty"`
-	Path      string           `json:"path,omitempty"`
-	Entries   []Entry          `json:"entries,omitempty"`
-	Entry     *Entry           `json:"entry,omitempty"`
-	Truncated bool             `json:"truncated,omitempty"`
-	Settings  json.RawMessage  `json:"settings,omitempty"`
+	Security *SecurityStatus `json:"security,omitempty"`
+	// SecurityEvents is the account's recent history from its security log.
+	SecurityEvents []security.Event `json:"securityEvents,omitempty"`
+	Results        []Response       `json:"results,omitempty"`
+	Editor         *EditorState     `json:"editor,omitempty"`
+	Original       *string          `json:"original,omitempty"`
+	Draft          *TerminalDraft   `json:"draft,omitempty"`
+	Terminals      []TerminalRecord `json:"terminals,omitempty"`
+	Archive        json.RawMessage  `json:"archive,omitempty"`
+	History        []string         `json:"history,omitempty"`
+	Text           *i18n.Message    `json:"text,omitempty"`
+	Content        string           `json:"content"`
+	Version        string           `json:"version,omitempty"`
+	Page           *TextPage        `json:"page,omitempty"`
+	Formats        []ArchiveFormat  `json:"formats,omitempty"`
+	Error          string           `json:"error,omitempty"`
+	Path           string           `json:"path,omitempty"`
+	Entries        []Entry          `json:"entries,omitempty"`
+	Entry          *Entry           `json:"entry,omitempty"`
+	Truncated      bool             `json:"truncated,omitempty"`
+	Settings       json.RawMessage  `json:"settings,omitempty"`
 
 	Inbox *NotificationFeed `json:"inbox,omitempty"`
 }
@@ -437,6 +442,13 @@ func upload(ctx context.Context, path string, body io.Reader, size int64, unique
 	if size < 0 {
 		return "", i18n.New("backend.files.uploadRequiresItsExpectedByteSize")
 	}
+	// A stored name must stay harmless when it is later pasted into a shell.
+	path = filepath.Join(filepath.Dir(path), strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return '_'
+		}
+		return r
+	}, filepath.Base(path)))
 	file, err := os.CreateTemp(filepath.Dir(path), ".tuxee-upload-*")
 	if err != nil {
 		return "", err

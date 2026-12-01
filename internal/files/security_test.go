@@ -102,3 +102,20 @@ func TestFactorThrottlingAndDisable(t *testing.T) {
 		t.Fatal("disable failed", err)
 	}
 }
+
+func TestFactorStatusCreatesNoConfiguration(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for _, request := range []Request{{Operation: "security-status"}, {Operation: "security-clear"}, {Operation: "security-verify"}} {
+		result, err := securityOperation(t.Context(), request)
+		if err != nil || result.Security == nil || result.Security.Enabled {
+			t.Fatal(request.Operation, result, err)
+		}
+	}
+	if _, err := securityOperation(t.Context(), Request{Operation: "security-verify", Mode: "required", Content: "000000"}); err == nil {
+		t.Fatal("a required code passed without an enrolled factor")
+	}
+	if entries, _ := os.ReadDir(home); len(entries) != 0 {
+		t.Fatal("reading the factor created account configuration")
+	}
+}

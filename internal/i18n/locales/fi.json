@@ -709,6 +709,8 @@
     "notifications.type.success": "Onnistui",
     "notifications.type.warning": "Varoitus",
     "notifications.unavailable": "Ilmoituksia ei voitu ladata",
+    "notifications.failedLogins": "Epäonnistuneita kirjautumisyrityksiä: {count}, viimeisin {last}.",
+    "notifications.failedSecondFactor": "Epäonnistuneita 2FA-yrityksiä: {count}, viimeisin {last}.",
     "processes.allowKillingCore": "Salli ydinprosessien päättäminen",
     "processes.collapse": "Tiivistä {name}",
     "processes.count": "Prosessit: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Virheellinen tai jo käytetty vahvistuskoodi.",
     "security.challengeExpired": "Kirjautuminen vanheni. Kirjaudu uudelleen.",
     "security.adminDenied": "Turvallisuutta ei voi hallita: {detail}",
+    "security.openLogs": "Avaa suojauslokit",
+    "security.logins": "Kirjautumiset",
+    "security.activeLogins": "Aktiiviset kirjautumiset: {count}",
+    "security.recentLogins": "Kirjautumiset viimeisten {days} päivän ajalta",
+    "security.failedAttempts": "Epäonnistuneet yritykset viimeisten {days} päivän ajalta",
+    "security.thisBrowser": "Tämä selain",
+    "security.noEntries": "Ei yhtään",
+    "security.wrongPassword": "Väärä salasana",
+    "security.wrongCode": "Väärä 2FA-koodi",
+    "security.passwordKnownWarning": "Väärä 2FA-koodi tarkoittaa, että salasana oli oikea. Jos se et ollut sinä, vaihda Linux-salasanasi.",
     "login.verificationCode": "Vahvistus- / palautuskoodi"
   }
 }

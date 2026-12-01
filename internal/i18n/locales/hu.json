@@ -709,6 +709,8 @@
     "notifications.type.success": "Siker",
     "notifications.type.warning": "Figyelmeztetés",
     "notifications.unavailable": "Az értesítések betöltése sikertelen",
+    "notifications.failedLogins": "Sikertelen bejelentkezési kísérletek: {count}, legutóbb: {last}.",
+    "notifications.failedSecondFactor": "Sikertelen 2FA-kísérletek: {count}, legutóbb: {last}.",
     "processes.allowKillingCore": "Az alapfolyamatok lezárásának engedélyezése",
     "processes.collapse": "{name} összecsukása",
     "processes.count": "Eljárások: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Érvénytelen vagy már használt kód.",
     "security.challengeExpired": "A bejelentkezés lejárt. Jelentkezzen be újra.",
     "security.adminDenied": "A biztonság nem kezelhető: {detail}",
+    "security.openLogs": "Biztonsági naplók megnyitása",
+    "security.logins": "Bejelentkezések",
+    "security.activeLogins": "Aktív bejelentkezések: {count}",
+    "security.recentLogins": "Bejelentkezések az elmúlt {days} napban",
+    "security.failedAttempts": "Sikertelen kísérletek az elmúlt {days} napban",
+    "security.thisBrowser": "Ez a böngésző",
+    "security.noEntries": "Nincs",
+    "security.wrongPassword": "Hibás jelszó",
+    "security.wrongCode": "Hibás 2FA-kód",
+    "security.passwordKnownWarning": "A hibás 2FA-kód azt jelenti, hogy a jelszó helyes volt. Ha nem Ön volt, változtassa meg a Linux-jelszavát.",
     "login.verificationCode": "Ellenőrző / helyreállítási kód"
   }
 }

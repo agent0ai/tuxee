@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -137,6 +138,7 @@ func (s *Server) completeSecondFactor(w http.ResponseWriter, r *http.Request, ch
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	if _, err := files.Run(ctx, pending.user, files.Request{Operation: "security-verify", Content: strings.TrimSpace(code), Mode: "required"}); err != nil {
+		s.audit(r, "login.failed", &pending.user, "", "second factor", countFailedSecondFactor)
 		failure(w, 401, err)
 		return
 	}
@@ -187,6 +189,36 @@ func (s *Server) securityOperation(w http.ResponseWriter, r *http.Request, sessi
 		}
 		admin := s.securityAdmin(ctx, session.user) == nil
 		response := map[string]any{"user": result.Security, "canAdmin": admin, "clientIP": s.clientIP(r)}
+		// Active logins come from memory; the account's log supplies the last week.
+		type activeLogin struct {
+			Created time.Time `json:"created"`
+			Expires time.Time `json:"expires"`
+			IP      string    `json:"ip"`
+			Agent   string    `json:"agent"`
+			Current bool      `json:"current"`
+		}
+		active := []activeLogin{}
+		s.mu.Lock()
+		for _, other := range s.logins {
+			if other.user.UID == session.user.UID {
+				active = append(active, activeLogin{other.created, other.expires, other.clientIP, other.agent, other == session})
+			}
+		}
+		s.mu.Unlock()
+		slices.SortFunc(active, func(a, b activeLogin) int { return b.Created.Compare(a.Created) })
+		response["logins"] = active
+		if logs, err := files.Run(ctx, session.user, files.Request{Operation: "security-history"}); err == nil {
+			response["logs"] = logs.Path
+			history := logs.SecurityEvents
+			if history == nil {
+				history = []security.Event{}
+			}
+			response["history"] = history
+			response["historyDays"] = security.HistoryDays
+		}
+		if admin && s.SecurityLogs != "" && security.AppendLog(s.SecurityLogs, time.Now(), "") == nil {
+			response["globalLogs"] = s.SecurityLogs
+		}
 		if admin {
 			policy, err := s.Network.Load()
 			if err != nil {
@@ -245,6 +277,7 @@ func (s *Server) securityOperation(w http.ResponseWriter, r *http.Request, sessi
 			failure(w, 422, err)
 			return
 		}
+		s.audit(r, "security.networkChanged", &session.user, "", "", "")
 		jsonResponse(w, 200, map[string]bool{"saved": true})
 		s.pruneSecurity()
 		return
@@ -292,6 +325,7 @@ func (s *Server) securityOperation(w http.ResponseWriter, r *http.Request, sessi
 		}
 		session.enrollment = ""
 		s.revokeOtherLogins(session)
+		s.audit(r, "security.twoFactorEnabled", &session.user, "", "", "")
 		jsonResponse(w, 200, result.Security)
 	case "/api/security/disable":
 		result, err := files.Run(ctx, session.user, files.Request{Operation: "security-clear"})
@@ -301,6 +335,7 @@ func (s *Server) securityOperation(w http.ResponseWriter, r *http.Request, sessi
 		}
 		session.enrollment = ""
 		s.revokeOtherLogins(session)
+		s.audit(r, "security.twoFactorDisabled", &session.user, "", "", "")
 		jsonResponse(w, 200, result.Security)
 	default:
 		failure(w, 404, i18n.New("backend.server.endpointNotFound"))
@@ -319,6 +354,7 @@ func (s *Server) unlockSecurity(w http.ResponseWriter, r *http.Request, ctx cont
 	}
 	if input.Challenge == "" {
 		if _, err := s.Gate.Authenticate(ctx, s.clientIP(r), session.user.Name, []byte(input.Password)); err != nil {
+			s.audit(r, "security.unlockFailed", &session.user, "", "password", "")
 			failure(w, 401, err)
 			return
 		}
@@ -341,6 +377,7 @@ func (s *Server) unlockSecurity(w http.ResponseWriter, r *http.Request, ctx cont
 			return
 		}
 		if _, err := files.Run(ctx, session.user, files.Request{Operation: "security-verify", Content: strings.TrimSpace(input.Code), Mode: "authenticator"}); err != nil {
+			s.audit(r, "security.unlockFailed", &session.user, "", "second factor", countFailedSecondFactor)
 			failure(w, 401, err)
 			return
 		}

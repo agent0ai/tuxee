@@ -709,6 +709,8 @@
     "notifications.type.success": "Sucesso",
     "notifications.type.warning": "Aviso",
     "notifications.unavailable": "Não foi possível carregar as notificações",
+    "notifications.failedLogins": "Tentativas de login com falha: {count}, última: {last}.",
+    "notifications.failedSecondFactor": "Tentativas de 2FA com falha: {count}, última: {last}.",
     "processes.allowKillingCore": "Permitir encerrar processos essenciais",
     "processes.collapse": "Recolher {name}",
     "processes.count": "{count} processos",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Código de verificação inválido ou já usado.",
     "security.challengeExpired": "Login expirado. Entre novamente.",
     "security.adminDenied": "Não é possível administrar a segurança: {detail}",
+    "security.openLogs": "Abrir logs de segurança",
+    "security.logins": "Logins",
+    "security.activeLogins": "Logins ativos: {count}",
+    "security.recentLogins": "Logins dos últimos {days} dias",
+    "security.failedAttempts": "Tentativas com falha dos últimos {days} dias",
+    "security.thisBrowser": "Este navegador",
+    "security.noEntries": "Nenhum",
+    "security.wrongPassword": "Senha incorreta",
+    "security.wrongCode": "Código 2FA incorreto",
+    "security.passwordKnownWarning": "Um código 2FA incorreto significa que a senha estava correta. Se não foi você, altere sua senha do Linux.",
     "login.verificationCode": "Código de verificação / recuperação"
   }
 }

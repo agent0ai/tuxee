@@ -29,3 +29,14 @@
 .security-banner > svg { width: 16px; height: 16px; flex: none; margin-top: 4px; color: var(--warning); }
 .security-banner p { flex: 1; min-width: 0; }
 .security-banner-dismiss { flex: none; min-height: 26px; padding: 3px; }
+.security-action { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
+.security-logins-button.warning > svg, .security-logins h3 > svg { color: var(--warning); }
+.security-logins { display: flex; flex-direction: column; gap: 10px; }
+.security-logins h3 { display: flex; align-items: center; gap: 6px; }
+.security-logins h3 > svg { width: 16px; height: 16px; flex: none; }
+.security-login-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 30vh; overflow-y: auto; overscroll-behavior: contain; }
+.security-login-list li { display: flex; flex-wrap: wrap; column-gap: 10px; align-items: baseline; }
+.security-login-list time { font-weight: 600; }
+.security-login-agent { flex-basis: 100%; overflow-wrap: anywhere; }
+.security-login-note { color: var(--accent); }
+.security-login-warning { padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); border-radius: 6px; }

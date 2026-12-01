@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -23,16 +24,69 @@ type SecurityStatus struct {
 	RecoveryCodes     []string `json:"recoveryCodes,omitempty"`
 }
 
+// securityLog appends one event line to the account's daily security log and
+// returns the log folder. Unauthenticated events (no "ensure" mode) reach only
+// accounts that already use Tuxee, so a guessed username never creates files.
+func securityLog(request Request) (Response, error) {
+	if request.Mode != "ensure" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return Response{}, err
+		}
+		if info, err := os.Stat(filepath.Join(home, ".config", "tuxee")); err != nil || !info.IsDir() {
+			return Response{}, nil
+		}
+	}
+	path, err := stateDirectory(security.LogDirectory)
+	if err != nil {
+		return Response{}, err
+	}
+	if len(request.Content) > 4096 || strings.Count(request.Content, "\n") > 1 {
+		return Response{}, i18n.New("backend.files.invalidWorkerRequest")
+	}
+	return Response{Path: path}, security.AppendLog(path, time.Now(), request.Content)
+}
+
+// securityHistory ensures the account's log folder and returns it with the
+// recent sign-ins and failed attempts recorded there.
+func securityHistory() (Response, error) {
+	path, err := stateDirectory(security.LogDirectory)
+	if err != nil {
+		return Response{}, err
+	}
+	now := time.Now()
+	if err = security.AppendLog(path, now, ""); err != nil {
+		return Response{}, err
+	}
+	events, err := security.ReadLog(path, now, "login.succeeded", "login.failed", "security.unlockFailed")
+	return Response{Path: path, SecurityEvents: events}, err
+}
+
 func securityOperation(ctx context.Context, request Request) (Response, error) {
+	if request.Operation == "security-log" {
+		return securityLog(request)
+	}
+	if request.Operation == "security-history" {
+		return securityHistory()
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return Response{}, err
 	}
 	path := filepath.Join(home, ".config", "tuxee", "security")
-	if err = os.MkdirAll(path, 0700); err != nil {
-		return Response{}, err
+	if request.Operation == "security-enable" {
+		if err = os.MkdirAll(path, 0700); err != nil {
+			return Response{}, err
+		}
 	}
 	directory, err := os.OpenFile(path, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+	if errors.Is(err, os.ErrNotExist) {
+		// Reading the factor never creates configuration: no folder means no 2FA.
+		if request.Operation == "security-verify" && (request.Mode == "required" || request.Mode == "authenticator") {
+			return Response{Security: &SecurityStatus{}}, i18n.New("security.invalidCode")
+		}
+		return Response{Security: &SecurityStatus{}}, nil
+	}
 	if err != nil {
 		return Response{}, err
 	}

@@ -709,6 +709,8 @@
     "notifications.type.success": "Sėkmė",
     "notifications.type.warning": "Įspėjimas",
     "notifications.unavailable": "Nepavyko įkelti pranešimų",
+    "notifications.failedLogins": "Nepavykę bandymai prisijungti: {count}, paskutinis {last}.",
+    "notifications.failedSecondFactor": "Nepavykę 2FA bandymai: {count}, paskutinis {last}.",
     "processes.allowKillingCore": "Leisti nutraukti pagrindinius procesus",
     "processes.collapse": "Sutraukti {name}",
     "processes.count": "Procesai: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Neteisingas arba jau panaudotas kodas.",
     "security.challengeExpired": "Prisijungimo laikas baigėsi. Prisijunkite iš naujo.",
     "security.adminDenied": "Nepavyko tvarkyti saugos: {detail}",
+    "security.openLogs": "Atverti saugos žurnalus",
+    "security.logins": "Prisijungimai",
+    "security.activeLogins": "Aktyvūs prisijungimai: {count}",
+    "security.recentLogins": "Prisijungimai per paskutines dienas: {days}",
+    "security.failedAttempts": "Nepavykę bandymai per paskutines dienas: {days}",
+    "security.thisBrowser": "Ši naršyklė",
+    "security.noEntries": "Nėra",
+    "security.wrongPassword": "Neteisingas slaptažodis",
+    "security.wrongCode": "Neteisingas 2FA kodas",
+    "security.passwordKnownWarning": "Neteisingas 2FA kodas reiškia, kad slaptažodis buvo teisingas. Jei tai buvote ne jūs, pakeiskite savo „Linux“ slaptažodį.",
     "login.verificationCode": "Patvirtinimo / atkūrimo kodas"
   }
 }

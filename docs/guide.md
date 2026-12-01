@@ -37,6 +37,14 @@ To enable 2FA, click **Enable 2FA**, scan the QR code with an authenticator app 
 
 2FA records live in private `~/.config/tuxee/security/two-factor.json`, separately from ordinary settings, and survive Factory reset. They contain the TOTP secret and hashes of recovery codes. Protect this folder and its backups: someone controlling the Linux account can change its files. This changes Tuxee web authentication only; it does not alter the host's PAM, SSH or account passwords.
 
+### Security logs
+
+Tuxee records sign-ins, failed passwords and codes, logouts, 2FA changes and network-filter changes in plain text, one file per day (`YYYY-MM-DD.log`), kept for 30 days. Your own events are in `~/.local/state/tuxee/security-logs/`; **Open security logs** on the User tab opens that folder in a file browser. The instance log with every account's events, including attempts on unknown usernames, is in the state directory (default `/var/lib/tuxee/security-logs/`, root only) and opens from the Global tab. Each line has the time, event, username and client IP; passwords and codes are never written. A day stops recording at 8 MiB.
+
+**Active logins** on the User tab lists where your account is currently signed in on this Tuxee instance, your sign-ins of the last seven days and failed attempts, each with time, client IP and browser. It shows a warning icon when there were failed attempts. Tuxee makes no external lookups, so it shows no location. Behind a reverse proxy, add the proxy under Global → Trusted proxies so real client addresses are recorded.
+
+Failed sign-in attempts on your account also appear as one notification each for passwords and 2FA codes, showing the running count and the time of the last attempt. Dismiss it to start counting again. Repeated failed 2FA codes mean someone knows your password: change it.
+
 An administrator can clear a user's Tuxee 2FA from a terminal, even if that user cannot sign in:
 
 ```sh

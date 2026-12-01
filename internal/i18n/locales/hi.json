@@ -709,6 +709,8 @@
     "notifications.type.success": "सफलता",
     "notifications.type.warning": "चेतावनी",
     "notifications.unavailable": "सूचनाएँ लोड नहीं हो सकीं",
+    "notifications.failedLogins": "विफल लॉगिन प्रयास: {count}, अंतिम {last}.",
+    "notifications.failedSecondFactor": "विफल 2FA प्रयास: {count}, अंतिम {last}.",
     "processes.allowKillingCore": "मुख्य प्रक्रियाओं को समाप्त करने की अनुमति दें",
     "processes.collapse": "{name} को संक्षिप्त करें",
     "processes.count": "प्रक्रियाएं: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "सत्यापन कोड अमान्य है या पहले इस्तेमाल हो चुका है।",
     "security.challengeExpired": "लॉगिन की अवधि खत्म हुई। फिर साइन इन करें।",
     "security.adminDenied": "सुरक्षा प्रबंधन नहीं हो सका: {detail}",
+    "security.openLogs": "सुरक्षा लॉग खोलें",
+    "security.logins": "लॉगिन",
+    "security.activeLogins": "सक्रिय लॉगिन: {count}",
+    "security.recentLogins": "पिछले {days} दिनों के लॉगिन",
+    "security.failedAttempts": "पिछले {days} दिनों के विफल प्रयास",
+    "security.thisBrowser": "यह ब्राउज़र",
+    "security.noEntries": "कोई नहीं",
+    "security.wrongPassword": "गलत पासवर्ड",
+    "security.wrongCode": "गलत 2FA कोड",
+    "security.passwordKnownWarning": "गलत 2FA कोड का मतलब है कि पासवर्ड सही था। अगर यह आप नहीं थे, तो अपना Linux पासवर्ड बदलें।",
     "login.verificationCode": "सत्यापन / रिकवरी कोड"
   }
 }

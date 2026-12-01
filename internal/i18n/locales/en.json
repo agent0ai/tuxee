@@ -709,6 +709,8 @@
     "notifications.type.success": "Success",
     "notifications.type.warning": "Warning",
     "notifications.unavailable": "Could not load notifications",
+    "notifications.failedLogins": "Failed login attempts: {count}, last {last}.",
+    "notifications.failedSecondFactor": "Failed 2FA attempts: {count}, last {last}.",
     "processes.allowKillingCore": "Allow killing core",
     "processes.collapse": "Collapse {name}",
     "processes.count": "{count} processes",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Invalid or already used verification code.",
     "security.challengeExpired": "Login expired. Sign in again.",
     "security.adminDenied": "Cannot administer security: {detail}",
+    "security.openLogs": "Open security logs",
+    "security.logins": "Logins",
+    "security.activeLogins": "Active logins: {count}",
+    "security.recentLogins": "Logins in the last {days} days",
+    "security.failedAttempts": "Failed attempts in the last {days} days",
+    "security.thisBrowser": "This browser",
+    "security.noEntries": "None",
+    "security.wrongPassword": "Wrong password",
+    "security.wrongCode": "Wrong 2FA code",
+    "security.passwordKnownWarning": "A wrong 2FA code means the password was correct. If this was not you, change your Linux password.",
     "login.verificationCode": "Verification / recovery code"
   }
 }

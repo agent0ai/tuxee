@@ -709,6 +709,8 @@
     "notifications.type.success": "Vellykket",
     "notifications.type.warning": "Advarsel",
     "notifications.unavailable": "Kunne ikke laste varsler",
+    "notifications.failedLogins": "Mislykkede påloggingsforsøk: {count}, sist {last}.",
+    "notifications.failedSecondFactor": "Mislykkede 2FA-forsøk: {count}, sist {last}.",
     "processes.allowKillingCore": "Tillat avslutning av kjerneprosesser",
     "processes.collapse": "Skjul {name}",
     "processes.count": "Prosesser: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Ugyldig eller allerede brukt kode.",
     "security.challengeExpired": "Innlogging utløpt. Logg inn igjen.",
     "security.adminDenied": "Kan ikke administrere sikkerhet: {detail}",
+    "security.openLogs": "Åpne sikkerhetslogger",
+    "security.logins": "Pålogginger",
+    "security.activeLogins": "Aktive pålogginger: {count}",
+    "security.recentLogins": "Pålogginger de siste {days} dagene",
+    "security.failedAttempts": "Mislykkede forsøk de siste {days} dagene",
+    "security.thisBrowser": "Denne nettleseren",
+    "security.noEntries": "Ingen",
+    "security.wrongPassword": "Feil passord",
+    "security.wrongCode": "Feil 2FA-kode",
+    "security.passwordKnownWarning": "En feil 2FA-kode betyr at passordet var riktig. Hvis det ikke var deg, bør du endre Linux-passordet ditt.",
     "login.verificationCode": "Bekreftelses- / gjenopprettingskode"
   }
 }

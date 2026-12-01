@@ -709,6 +709,8 @@
     "notifications.type.success": "Erfolg",
     "notifications.type.warning": "Warnung",
     "notifications.unavailable": "Benachrichtigungen konnten nicht geladen werden",
+    "notifications.failedLogins": "Fehlgeschlagene Anmeldeversuche: {count}, zuletzt {last}.",
+    "notifications.failedSecondFactor": "Fehlgeschlagene 2FA-Versuche: {count}, zuletzt {last}.",
     "processes.allowKillingCore": "Beenden von Kernprozessen erlauben",
     "processes.collapse": "{name} einklappen",
     "processes.count": "{count} Prozesse",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Ungültiger oder bereits verwendeter Prüfcode.",
     "security.challengeExpired": "Anmeldung abgelaufen. Erneut anmelden.",
     "security.adminDenied": "Sicherheit kann nicht verwaltet werden: {detail}",
+    "security.openLogs": "Sicherheitsprotokolle öffnen",
+    "security.logins": "Anmeldungen",
+    "security.activeLogins": "Aktive Anmeldungen: {count}",
+    "security.recentLogins": "Anmeldungen der letzten {days} Tage",
+    "security.failedAttempts": "Fehlversuche der letzten {days} Tage",
+    "security.thisBrowser": "Dieser Browser",
+    "security.noEntries": "Keine",
+    "security.wrongPassword": "Falsches Passwort",
+    "security.wrongCode": "Falscher 2FA-Code",
+    "security.passwordKnownWarning": "Ein falscher 2FA-Code bedeutet, dass das Passwort richtig war. Wenn Sie das nicht waren, ändern Sie Ihr Linux-Passwort.",
     "login.verificationCode": "Prüf- / Wiederherstellungscode"
   }
 }

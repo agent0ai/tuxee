@@ -1,11 +1,22 @@
 import { api, button, confirmAction, el, icon, modal } from './ui';
-import { t, errorText } from './i18n';
+import { t, errorText, formatDateTime } from './i18n';
 import './security.css';
 
 type Factor = { enabled: boolean; recoveryRemaining: number; recoveryCodes?: string[] };
 type Network = { allowedNetworks: string[]; trustedProxies: string[] };
-type Warning = { shown: () => boolean; dismiss: () => Promise<void>; factorChanged: (enabled: boolean) => void };
-type Status = { user: Factor; canAdmin: boolean; clientIP: string; network?: Network; networkRecoveryCommand?: string };
+type Warning = { shown: () => boolean; dismiss: () => Promise<void>; factorChanged: (enabled: boolean) => void; openFolder: (path: string) => unknown };
+type ActiveLogin = { created: string; expires: string; ip: string; agent: string; current: boolean };
+type LoginEvent = { time: string; name: string; ip?: string; agent?: string; detail?: string };
+type Status = { user: Factor; canAdmin: boolean; clientIP: string; network?: Network; networkRecoveryCommand?: string; logs?: string; globalLogs?: string; logins?: ActiveLogin[]; history?: LoginEvent[]; historyDays?: number };
+
+// A short product and system name; the full user agent stays in the tooltip.
+function browserName(agent: string) {
+    const product = /(Edg|OPR|SamsungBrowser|Firefox|FxiOS|CriOS|Chrome)\/(\d+)/.exec(agent) || (/Safari\//.test(agent) ? /(Version)\/(\d+)/.exec(agent) : null);
+    const names: Record<string, string> = { Edg: 'Edge', OPR: 'Opera', SamsungBrowser: 'Samsung Internet', FxiOS: 'Firefox', CriOS: 'Chrome', Version: 'Safari' };
+    const system = /Android/.test(agent) ? 'Android' : /iPhone|iPad|iPod/.test(agent) ? 'iOS' : /Windows/.test(agent) ? 'Windows' : /CrOS/.test(agent) ? 'ChromeOS' : /Mac OS X|Macintosh/.test(agent) ? 'macOS' : /Linux/.test(agent) ? 'Linux' : '';
+    if (!product) return agent;
+    return `${names[product[1]] || product[1]} ${product[2]}${system ? ' · ' + system : ''}`;
+}
 
 const field = (key: string, input: HTMLInputElement | HTMLTextAreaElement) => {
     const label = el('label', 'field'); label.append(el('span', '', t(key)), input); return label;
@@ -109,6 +120,45 @@ export async function openSecurity(warning: Warning) {
         form.append(notice); target.replaceChildren(form);
         return form;
     }
+    // Active logins plus the last days' sign-ins and failed attempts from the account's log.
+    function showLogins() {
+        const days = status.historyDays || 7, history = status.history || [];
+        const failed = history.filter(event => event.name !== 'login.succeeded');
+        const body = el('div', 'security-settings security-logins');
+        const list = (title: string, rows: { time: string; ip?: string; agent?: string; note?: string }[], warn = false) => {
+            const heading = el('h3');
+            if (warn) heading.append(icon('TriangleAlert'));
+            heading.append(title);
+            const items = el('ul', 'security-login-list');
+            for (const row of rows) {
+                const item = el('li'), time = el('time', '', formatDateTime(row.time)), address = el('span', 'security-login-address', row.ip || '');
+                time.dateTime = row.time; address.dir = 'ltr';
+                item.append(time, address);
+                if (row.note) item.append(el('span', 'security-login-note', row.note));
+                if (row.agent) { const agent = el('span', 'muted security-login-agent', browserName(row.agent)); agent.title = row.agent; agent.dir = 'ltr'; item.append(agent); }
+                items.append(item);
+            }
+            body.append(heading, rows.length ? items : el('p', 'muted', t('security.noEntries')));
+        };
+        list(t('security.activeLogins', { count: (status.logins || []).length }), (status.logins || []).map(login => ({ time: login.created, ip: login.ip, agent: login.agent, note: login.current ? t('security.thisBrowser') : '' })));
+        list(t('security.recentLogins', { days }), history.filter(event => event.name === 'login.succeeded'));
+        list(t('security.failedAttempts', { days }), failed.map(event => ({ ...event, note: t(event.detail === 'second factor' ? 'security.wrongCode' : 'security.wrongPassword') })), failed.length > 0);
+        if (failed.some(event => event.detail === 'second factor')) {
+            const warning = el('p', 'security-login-warning', t('security.passwordKnownWarning'));
+            warning.setAttribute('role', 'status');
+            body.append(warning);
+        }
+        const view = modal(t('security.logins'), body);
+        view.setFooter(button(t('common.close'), undefined, view.close));
+        dialog.dialog.addEventListener('close', view.close, { once: true });
+    }
+    // Opens the daily security-log folder in a file browser.
+    function logsButton(path: string) {
+        const label = t('security.openLogs');
+        const open = button(label, 'FolderOpen', () => { dialog.close(); return warning.openFolder(path); }, 'security-action security-logs');
+        open.append(label);
+        return open;
+    }
     function userSettings() {
         const enabled = status.user.enabled;
         const section = el('section', 'security-form');
@@ -119,6 +169,15 @@ export async function openSecurity(warning: Warning) {
         const action = button(t(enabled ? 'security.disable' : 'security.enable'), undefined, () => changeFactor(enabled), 'primary');
         row.append(state, action);
         if (enabled) section.append(el('p', 'muted', t('security.recoveryRemaining', { count: status.user.recoveryRemaining })));
+        if (status.logins) {
+            const label = t('security.activeLogins', { count: status.logins.length });
+            const warn = (status.history || []).some(event => event.name !== 'login.succeeded');
+            const logins = button(label, warn ? 'TriangleAlert' : 'Monitor', showLogins, 'security-action security-logins-button');
+            logins.append(label);
+            logins.classList.toggle('warning', warn);
+            section.append(logins);
+        }
+        if (status.logs) section.append(logsButton(status.logs));
         panel.replaceChildren(section);
         if (!enabled && warning.shown()) {
             const banner = el('div', 'security-banner'), text = el('p', '', t('security.publicAddressBanner'));
@@ -265,6 +324,7 @@ export async function openSecurity(warning: Warning) {
             field('security.allowedNetworks', allowed), el('p', 'muted', t('security.networkHelp')),
             field('security.trustedProxies', proxies), el('p', 'muted', t('security.proxyHelp')),
             tester, recovery);
+        if (status.globalLogs) body.append(logsButton(status.globalLogs));
     }
     dialog.dialog.addEventListener('close', () => { controller.abort(); content.replaceChildren(); }, { once: true });
     select('user');

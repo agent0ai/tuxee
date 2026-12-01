@@ -709,6 +709,8 @@
     "notifications.type.success": "Lyckades",
     "notifications.type.warning": "Varning",
     "notifications.unavailable": "Det gick inte att läsa in aviseringarna",
+    "notifications.failedLogins": "Misslyckade inloggningsförsök: {count}, senast {last}.",
+    "notifications.failedSecondFactor": "Misslyckade 2FA-försök: {count}, senast {last}.",
     "processes.allowKillingCore": "Tillåt avslutande kärnprocesser",
     "processes.collapse": "Komprimera {name}",
     "processes.count": "Processer: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Ogiltig eller redan använd verifieringskod.",
     "security.challengeExpired": "Inloggningen löpte ut. Logga in igen.",
     "security.adminDenied": "Kan inte hantera säkerhet: {detail}",
+    "security.openLogs": "Öppna säkerhetsloggar",
+    "security.logins": "Inloggningar",
+    "security.activeLogins": "Aktiva inloggningar: {count}",
+    "security.recentLogins": "Inloggningar de senaste {days} dagarna",
+    "security.failedAttempts": "Misslyckade försök de senaste {days} dagarna",
+    "security.thisBrowser": "Den här webbläsaren",
+    "security.noEntries": "Inga",
+    "security.wrongPassword": "Fel lösenord",
+    "security.wrongCode": "Fel 2FA-kod",
+    "security.passwordKnownWarning": "En felaktig 2FA-kod betyder att lösenordet var rätt. Om det inte var du bör du byta ditt Linux-lösenord.",
     "login.verificationCode": "Verifierings- / återställningskod"
   }
 }

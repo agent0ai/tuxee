@@ -709,6 +709,8 @@
     "notifications.type.success": "Úspěch",
     "notifications.type.warning": "Varování",
     "notifications.unavailable": "Oznámení se nepodařilo načíst",
+    "notifications.failedLogins": "Neúspěšné pokusy o přihlášení: {count}, poslední {last}.",
+    "notifications.failedSecondFactor": "Neúspěšné pokusy o 2FA: {count}, poslední {last}.",
     "processes.allowKillingCore": "Povolit ukončení základních procesů",
     "processes.collapse": "Sbalit {name}",
     "processes.count": "Procesy: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Neplatný nebo již použitý ověřovací kód.",
     "security.challengeExpired": "Přihlášení vypršelo. Přihlaste se znovu.",
     "security.adminDenied": "Nelze spravovat zabezpečení: {detail}",
+    "security.openLogs": "Otevřít bezpečnostní protokoly",
+    "security.logins": "Přihlášení",
+    "security.activeLogins": "Aktivní přihlášení: {count}",
+    "security.recentLogins": "Přihlášení za poslední dny: {days}",
+    "security.failedAttempts": "Neúspěšné pokusy za poslední dny: {days}",
+    "security.thisBrowser": "Tento prohlížeč",
+    "security.noEntries": "Žádné",
+    "security.wrongPassword": "Chybné heslo",
+    "security.wrongCode": "Chybný kód 2FA",
+    "security.passwordKnownWarning": "Chybný kód 2FA znamená, že heslo bylo správné. Pokud jste to nebyli vy, změňte si heslo k Linuxu.",
     "login.verificationCode": "Ověřovací / záložní kód"
   }
 }

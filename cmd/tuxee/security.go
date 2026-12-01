@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -55,6 +56,11 @@ func runSecurity(args []string, output io.Writer) error {
 		if _, err = files.Run(ctx, user, files.Request{Operation: "security-clear"}); err != nil {
 			return fmt.Errorf("clear 2FA for %s: %w", user.Name, err)
 		}
+		event := security.Event{Time: time.Now(), Name: "cli.twoFactorCleared", User: user.Name}
+		_, _ = files.Run(ctx, user, files.Request{Operation: "security-log", Content: event.String(), Mode: "ensure"})
+		if *state != "" {
+			_ = security.AppendLog(filepath.Join(*state, security.LogDirectory), event.Time, event.String())
+		}
 		fmt.Fprintf(output, "Cleared Tuxee 2FA for %s. The Linux password is unchanged.\n", user.Name)
 		return nil
 	}
@@ -86,6 +92,8 @@ func runSecurity(args []string, output io.Writer) error {
 		if err = store.Save(value); err != nil {
 			return err
 		}
+		event := security.Event{Time: time.Now(), Name: "cli.networkChanged"}
+		_ = security.AppendLog(filepath.Join(*state, security.LogDirectory), event.Time, event.String())
 		fmt.Fprintln(output, "Saved. Network policy applies without restarting Tuxee.")
 	}
 	encoder := json.NewEncoder(output)

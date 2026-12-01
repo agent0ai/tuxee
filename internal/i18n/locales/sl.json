@@ -709,6 +709,8 @@
     "notifications.type.success": "Uspeh",
     "notifications.type.warning": "Opozorilo",
     "notifications.unavailable": "Obvestil ni bilo mogoče naložiti",
+    "notifications.failedLogins": "Neuspeli poskusi prijave: {count}, zadnji {last}.",
+    "notifications.failedSecondFactor": "Neuspeli poskusi 2FA: {count}, zadnji {last}.",
     "processes.allowKillingCore": "Dovoli prekinitev jedrnih procesov",
     "processes.collapse": "Strni {name}",
     "processes.count": "Procesi: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Neveljavna ali že uporabljena koda.",
     "security.challengeExpired": "Čas prijave je potekel. Prijavite se znova.",
     "security.adminDenied": "Varnosti ni mogoče upravljati: {detail}",
+    "security.openLogs": "Odpri varnostne dnevnike",
+    "security.logins": "Prijave",
+    "security.activeLogins": "Dejavne prijave: {count}",
+    "security.recentLogins": "Prijave v zadnjih dneh: {days}",
+    "security.failedAttempts": "Neuspeli poskusi v zadnjih dneh: {days}",
+    "security.thisBrowser": "Ta brskalnik",
+    "security.noEntries": "Brez",
+    "security.wrongPassword": "Napačno geslo",
+    "security.wrongCode": "Napačna koda 2FA",
+    "security.passwordKnownWarning": "Napačna koda 2FA pomeni, da je bilo geslo pravilno. Če to niste bili vi, spremenite svoje geslo za Linux.",
     "login.verificationCode": "Potrditvena / obnovitvena koda"
   }
 }

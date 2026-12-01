@@ -709,6 +709,8 @@
     "notifications.type.success": "Başarılı",
     "notifications.type.warning": "Uyarı",
     "notifications.unavailable": "Bildirimler yüklenemedi",
+    "notifications.failedLogins": "Başarısız oturum açma denemeleri: {count}, son: {last}.",
+    "notifications.failedSecondFactor": "Başarısız 2FA denemeleri: {count}, son: {last}.",
     "processes.allowKillingCore": "Çekirdek süreçlerin sonlandırılmasına izin ver",
     "processes.collapse": "{name}'yu daralt",
     "processes.count": "Süreçler: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Geçersiz veya kullanılmış doğrulama kodu.",
     "security.challengeExpired": "Giriş süresi doldu. Yeniden giriş yapın.",
     "security.adminDenied": "Güvenlik yönetilemiyor: {detail}",
+    "security.openLogs": "Güvenlik günlüklerini aç",
+    "security.logins": "Oturum açmalar",
+    "security.activeLogins": "Etkin oturumlar: {count}",
+    "security.recentLogins": "Son {days} gündeki oturum açmalar",
+    "security.failedAttempts": "Son {days} gündeki başarısız denemeler",
+    "security.thisBrowser": "Bu tarayıcı",
+    "security.noEntries": "Yok",
+    "security.wrongPassword": "Yanlış parola",
+    "security.wrongCode": "Yanlış 2FA kodu",
+    "security.passwordKnownWarning": "Yanlış 2FA kodu, parolanın doğru olduğu anlamına gelir. Bu siz değilseniz Linux parolanızı değiştirin.",
     "login.verificationCode": "Doğrulama / kurtarma kodu"
   }
 }

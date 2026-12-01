@@ -709,6 +709,8 @@
     "notifications.type.success": "Berhasil",
     "notifications.type.warning": "Peringatan",
     "notifications.unavailable": "Notifikasi gagal dimuat",
+    "notifications.failedLogins": "Upaya masuk yang gagal: {count}, terakhir {last}.",
+    "notifications.failedSecondFactor": "Upaya 2FA yang gagal: {count}, terakhir {last}.",
     "processes.allowKillingCore": "Izinkan penghentian proses inti",
     "processes.collapse": "Ciutkan {name}",
     "processes.count": "Proses: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Kode verifikasi tidak valid atau sudah dipakai.",
     "security.challengeExpired": "Login kedaluwarsa. Masuk lagi.",
     "security.adminDenied": "Tidak dapat mengelola keamanan: {detail}",
+    "security.openLogs": "Buka log keamanan",
+    "security.logins": "Login",
+    "security.activeLogins": "Login aktif: {count}",
+    "security.recentLogins": "Login dalam {days} hari terakhir",
+    "security.failedAttempts": "Upaya gagal dalam {days} hari terakhir",
+    "security.thisBrowser": "Browser ini",
+    "security.noEntries": "Tidak ada",
+    "security.wrongPassword": "Kata sandi salah",
+    "security.wrongCode": "Kode 2FA salah",
+    "security.passwordKnownWarning": "Kode 2FA yang salah berarti kata sandinya benar. Jika itu bukan Anda, ganti kata sandi Linux Anda.",
     "login.verificationCode": "Kode verifikasi / pemulihan"
   }
 }

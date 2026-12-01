@@ -709,6 +709,8 @@
     "notifications.type.success": "Izdevās",
     "notifications.type.warning": "Brīdinājums",
     "notifications.unavailable": "Neizdevās ielādēt paziņojumus",
+    "notifications.failedLogins": "Neizdevušies pieteikšanās mēģinājumi: {count}, pēdējais {last}.",
+    "notifications.failedSecondFactor": "Neizdevušies 2FA mēģinājumi: {count}, pēdējais {last}.",
     "processes.allowKillingCore": "Atļaut pārtraukt pamatprocesus",
     "processes.collapse": "Sakļaut {name}",
     "processes.count": "Procesi: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Nederīgs vai jau izmantots kods.",
     "security.challengeExpired": "Pieteikšanās laiks beidzies. Piesakieties vēlreiz.",
     "security.adminDenied": "Nevar pārvaldīt drošību: {detail}",
+    "security.openLogs": "Atvērt drošības žurnālus",
+    "security.logins": "Pieteikšanās",
+    "security.activeLogins": "Aktīvās pieteikšanās: {count}",
+    "security.recentLogins": "Pieteikšanās pēdējās dienās: {days}",
+    "security.failedAttempts": "Neizdevušies mēģinājumi pēdējās dienās: {days}",
+    "security.thisBrowser": "Šī pārlūkprogramma",
+    "security.noEntries": "Nav",
+    "security.wrongPassword": "Nepareiza parole",
+    "security.wrongCode": "Nepareizs 2FA kods",
+    "security.passwordKnownWarning": "Nepareizs 2FA kods nozīmē, ka parole bija pareiza. Ja tas nebijāt jūs, nomainiet savu Linux paroli.",
     "login.verificationCode": "Verifikācijas / atkopšanas kods"
   }
 }

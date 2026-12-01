@@ -709,6 +709,8 @@
     "notifications.type.success": "Èxit",
     "notifications.type.warning": "Avís",
     "notifications.unavailable": "No s’han pogut carregar les notificacions",
+    "notifications.failedLogins": "Intents d'inici de sessió fallits: {count}, últim: {last}.",
+    "notifications.failedSecondFactor": "Intents de 2FA fallits: {count}, últim: {last}.",
     "processes.allowKillingCore": "Permet finalitzar processos essencials",
     "processes.collapse": "Redueix {name}",
     "processes.count": "Processos: {count}",
@@ -1036,6 +1038,16 @@
     "security.invalidCode": "Codi de verificació no vàlid o ja utilitzat.",
     "security.challengeExpired": "L’inici de sessió ha caducat. Torneu a entrar.",
     "security.adminDenied": "No es pot gestionar la seguretat: {detail}",
+    "security.openLogs": "Obre els registres de seguretat",
+    "security.logins": "Inicis de sessió",
+    "security.activeLogins": "Sessions actives: {count}",
+    "security.recentLogins": "Inicis de sessió dels darrers {days} dies",
+    "security.failedAttempts": "Intents fallits dels darrers {days} dies",
+    "security.thisBrowser": "Aquest navegador",
+    "security.noEntries": "Cap",
+    "security.wrongPassword": "Contrasenya incorrecta",
+    "security.wrongCode": "Codi 2FA incorrecte",
+    "security.passwordKnownWarning": "Un codi 2FA incorrecte vol dir que la contrasenya era correcta. Si no heu estat vós, canvieu la contrasenya de Linux.",
     "login.verificationCode": "Codi de verificació / recuperació"
   }
 }
