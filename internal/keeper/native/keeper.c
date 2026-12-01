@@ -139,6 +139,8 @@ static int spawn(unsigned slot, uint64_t flags, unsigned char *data, unsigned le
         }
         /* CLOEXEC preserves the diagnostic pipe until exec reports success. */
         if (syscall(SYS_close_range,3u,UINT_MAX,4u)) goto child_error;
+        /* The guardian ignores SIGPIPE for itself; jobs start with the default. */
+        signal(SIGPIPE,SIG_DFL);
         sigset_t empty; sigemptyset(&empty); sigprocmask(SIG_SETMASK,&empty,NULL);
         umask(0022);
         execve(args[0],args,args+argc+1);

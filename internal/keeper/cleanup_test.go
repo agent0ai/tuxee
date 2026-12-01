@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 	"tuxee/internal/identity"
@@ -82,5 +84,19 @@ func TestElevatedDescendantCleanup(t *testing.T) {
 	}
 	if err = unix.Kill(job.PID, 0); err != unix.ESRCH {
 		t.Fatal("elevated process survived", err)
+	}
+}
+
+// Jobs start with default signal dispositions even though the guardian ignores SIGPIPE.
+func TestJobsStartWithDefaultSIGPIPE(t *testing.T) {
+	c, _, _, _ := fixture(t, "grep '^SigIgn' /proc/self/status")
+	record := next(t, c, c.Head)
+	fields := strings.Fields(string(record.Data))
+	if len(fields) != 2 {
+		t.Fatalf("unexpected status %q", record.Data)
+	}
+	mask, err := strconv.ParseUint(fields[1], 16, 64)
+	if err != nil || mask&(1<<(unix.SIGPIPE-1)) != 0 {
+		t.Fatalf("job inherited ignored SIGPIPE: %q %v", record.Data, err)
 	}
 }
