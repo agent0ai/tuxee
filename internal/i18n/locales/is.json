@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "Virkar innskráningar",
     "security.failedLoginsTitle": "Misheppnaðar innskráningar",
     "security.failedLogins": "Misheppnaðar innskráningar: {count}",
+    "security.failedLoginNotifications": "Fá tilkynningar um misheppnaðar innskráningar",
     "security.recentLogins": "Innskráningar síðustu {days} daga",
     "security.failedAttempts": "Misheppnaðar tilraunir síðustu {days} daga",
     "security.thisBrowser": "Þessi vafri",

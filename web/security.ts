@@ -1,10 +1,10 @@
-import { api, button, confirmAction, el, icon, modal } from './ui';
+import { api, button, confirmAction, el, icon, modal, notify } from './ui';
 import { t, errorText, formatDateTime } from './i18n';
 import './security.css';
 
 type Factor = { enabled: boolean; recoveryRemaining: number; recoveryCodes?: string[] };
 type Network = { allowedNetworks: string[]; trustedProxies: string[] };
-type Warning = { shown: () => boolean; dismiss: () => Promise<void>; factorChanged: (enabled: boolean) => void; openFolder: (path: string) => unknown; failuresSeen: () => string | undefined; markFailuresSeen: (time: string) => Promise<void> };
+type Warning = { shown: () => boolean; dismiss: () => Promise<void>; factorChanged: (enabled: boolean) => void; openFolder: (path: string) => unknown; failuresSeen: () => string | undefined; markFailuresSeen: (time: string) => Promise<void>; failureNotifications: () => boolean; setFailureNotifications: (enabled: boolean) => Promise<void> };
 type ActiveLogin = { id: string; created: string; expires: string; ip: string; agent: string; current: boolean };
 type LoginEvent = { time: string; name: string; ip?: string; agent?: string; detail?: string };
 type History = { history?: LoginEvent[]; historyDays?: number; historyTotals?: Record<string, number>; historyTruncated?: boolean; historyVersion?: string };
@@ -268,7 +268,18 @@ export async function openSecurity(warning: Warning, resume = true) {
             failedButton = button('', undefined, showFailedLogins, 'security-action security-failed-button');
             const buttons = el('div', 'security-actions');
             buttons.append(loginsButton, failedButton);
-            panel.append(section(t('security.logins'), buttons));
+            // Off keeps failed attempts in the log and the Failed logins warning, without inbox notices.
+            const toggle = el('input'); toggle.type = 'checkbox'; toggle.name = 'failedLoginNotifications';
+            toggle.setAttribute('role', 'switch'); toggle.checked = warning.failureNotifications();
+            const notifyLabel = el('label', 'settings-switch security-notify-switch');
+            notifyLabel.append(toggle, el('span', '', t('security.failedLoginNotifications')));
+            toggle.onchange = async () => {
+                toggle.disabled = true;
+                try { await warning.setFailureNotifications(toggle.checked); }
+                catch (error) { toggle.checked = !toggle.checked; notify(error, notifyLabel); }
+                finally { toggle.disabled = false; }
+            };
+            panel.append(section(t('security.logins'), buttons, notifyLabel));
             updateLoginsButtons();
         }
         if (status.logs) panel.append(logsSection(status.logs));

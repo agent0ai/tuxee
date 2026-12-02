@@ -147,6 +147,27 @@ try {
     run('sh', ['-c', 'cat >> "$1"', 'sh', logFile], `${stamp(-1)} login.failed user="${users[0].name}" ip="203.0.113.8" detail="password"\n`);
     await page.waitForFunction(() => document.querySelector('.security-failed-button')?.dataset.tone === 'warning', null, { timeout: 15000 });
     assert.equal(await failedButton.textContent(), 'Failed logins: 152');
+    // With notifications off, a real failed login only raises the Security warning.
+    const notifySwitch = dialog.locator('[name=failedLoginNotifications]');
+    assert.equal(await notifySwitch.isChecked(), true, 'failed-login notifications default to on');
+    await failedButton.click(); await page.getByRole('dialog', { name: 'Failed logins', exact: true }).getByRole('button', { name: 'Close', exact: true }).click();
+    await page.waitForFunction(() => document.querySelector('.security-failed-button')?.dataset.tone === '');
+    const notices = async () => (await (await api(0, '/notifications?replacement=tuxee.security.failedLogins')).json()).items || [];
+    const before = JSON.stringify(await notices());
+    await notifySwitch.click();
+    await page.waitForFunction(() => !document.querySelector('[name=failedLoginNotifications]').disabled);
+    assert.equal((await (await api(0, '/me')).json()).settings.failedLoginNotifications, false, 'switch saves to the account settings');
+    assert.equal((await (await browser.newContext()).request.post(base + '/api/login', { data: { username: users[0].name, password: 'wrong-' + users[0].password }, headers: { 'X-Tuxee-Client': 'web' } })).status(), 401);
+    await page.waitForFunction(() => document.querySelector('.security-failed-button')?.dataset.tone === 'warning', null, { timeout: 15000 });
+    assert.equal(await failedButton.textContent(), 'Failed logins: 153');
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    assert.equal(JSON.stringify(await notices()), before, 'no inbox notice while turned off');
+    await dialog.screenshot({ path: 'test-results/security/logins-notifications-off.png' });
+    await notifySwitch.click();
+    await page.waitForFunction(() => !document.querySelector('[name=failedLoginNotifications]').disabled);
+    assert.equal((await (await api(0, '/me')).json()).settings.failedLoginNotifications, undefined, 'on is the default and is not stored');
+    assert.equal((await (await browser.newContext()).request.post(base + '/api/login', { data: { username: users[0].name, password: 'wrong-' + users[0].password }, headers: { 'X-Tuxee-Client': 'web' } })).status(), 401);
+    for (let attempt = 0; JSON.stringify(await notices()) === before; attempt++) { assert.ok(attempt < 50, 'turned back on, a failed login posts a notice'); await new Promise(resolve => setTimeout(resolve, 200)); }
     // An open modal returns to the password prompt after 15 minutes.
     const timed = await appPage(contexts[0]); await timed.clock.install();
     await timed.goto(base); await timed.locator('.topbar').waitFor();
@@ -163,7 +184,7 @@ try {
     assert.equal(await dialog.getByRole('tab', { name: 'Global', exact: true }).count(), 0);
     await mkdir('test-results/security', { recursive: true });
     await dialog.screenshot({ path: 'test-results/security/user-disabled.png' });
-    assert.equal(await dialog.locator('input').count(), 0);
+    assert.equal(await dialog.locator('input:not([role=switch])').count(), 0, 'no secrets or text fields before enrollment');
     assert.equal(await dialog.locator('.security-status-row svg').count(), 1);
     await dialog.getByRole('button', { name: 'Enable 2FA', exact: true }).click();
     const enrollment = page.getByRole('dialog', { name: 'Enable 2FA', exact: true });

@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "Активни влизания",
     "security.failedLoginsTitle": "Неуспешни влизания",
     "security.failedLogins": "Неуспешни влизания: {count}",
+    "security.failedLoginNotifications": "Получаване на известия за неуспешни влизания",
     "security.recentLogins": "Влизания през последните дни: {days}",
     "security.failedAttempts": "Неуспешни опити през последните дни: {days}",
     "security.thisBrowser": "Този браузър",

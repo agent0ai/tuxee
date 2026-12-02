@@ -5,7 +5,7 @@
 .security-settings p { line-height: 1.5; overflow-wrap: anywhere; }
 .security-settings .error:empty { display: none; }
 .security-settings textarea { resize: vertical; min-height: 90px; font-family: monospace; }
-.security-settings input { width: 100%; }
+.security-settings input:not([role=switch]) { width: 100%; }
 .security-qr { max-width: 100%; height: auto; align-self: center; background: white; }
 .security-recovery { user-select: text; direction: ltr; text-align: left; overflow-x: auto; }
 
@@ -37,6 +37,7 @@
 .security-action:hover { background: var(--accent-bg); }
 .security-action > svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
 .security-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.security-notify-switch { align-self: flex-start; }
 .security-action[data-tone=on] > svg { color: var(--accent); }
 .security-action[data-tone=warning] > svg, .security-logins h3 > svg { color: var(--warning); }
 .security-logins { display: flex; flex-direction: column; }

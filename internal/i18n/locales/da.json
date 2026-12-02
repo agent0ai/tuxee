@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "Aktive logins",
     "security.failedLoginsTitle": "Mislykkede logins",
     "security.failedLogins": "Mislykkede logins: {count}",
+    "security.failedLoginNotifications": "Modtag notifikationer om mislykkede logins",
     "security.recentLogins": "Logins de seneste {days} dage",
     "security.failedAttempts": "Mislykkede forsøg de seneste {days} dage",
     "security.thisBrowser": "Denne browser",

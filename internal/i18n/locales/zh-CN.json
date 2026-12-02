@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "活动登录",
     "security.failedLoginsTitle": "失败的登录",
     "security.failedLogins": "失败的登录：{count}",
+    "security.failedLoginNotifications": "接收登录失败通知",
     "security.recentLogins": "最近 {days} 天的登录",
     "security.failedAttempts": "最近 {days} 天的失败尝试",
     "security.thisBrowser": "此浏览器",

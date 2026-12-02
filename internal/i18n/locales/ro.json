@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "Autentificări active",
     "security.failedLoginsTitle": "Autentificări eșuate",
     "security.failedLogins": "Autentificări eșuate: {count}",
+    "security.failedLoginNotifications": "Primește notificări despre autentificările eșuate",
     "security.recentLogins": "Autentificări din ultimele {days} zile",
     "security.failedAttempts": "Încercări eșuate din ultimele {days} zile",
     "security.thisBrowser": "Acest browser",

@@ -122,4 +122,22 @@ func TestSecurityEventsReachLogsAndCounters(t *testing.T) {
 	if logins = inbox(countFailedLogins); len(logins) != 1 || logins[0].Message.Vars["count"] != float64(1) {
 		t.Fatalf("counter after dismissal: %+v", logins)
 	}
+	// Turning failed-login notices off keeps logging but posts nothing.
+	if err := os.MkdirAll(filepath.Join(home, ".config", "tuxee"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".config", "tuxee", "settings.json"), []byte(`{"failedLoginNotifications":false}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	failed(countFailedLogins)
+	failed(countFailedSecondFactor)
+	if logins = inbox(countFailedLogins); len(logins) != 1 || logins[0].Message.Vars["count"] != float64(1) {
+		t.Fatalf("notices while turned off: %+v", logins)
+	}
+	if codes := inbox(countFailedSecondFactor); len(codes) != 1 || codes[0].Message.Vars["count"] != float64(1) {
+		t.Fatalf("2FA notices while turned off: %+v", codes)
+	}
+	if log := read(logs); strings.Count(log, "\n") != 6 {
+		t.Fatalf("events are still logged while notices are off: %q", log)
+	}
 }

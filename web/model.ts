@@ -31,6 +31,8 @@ export type Settings = {
     twoFactorWarningDismissed?: boolean;
     // Time of the newest failed login the user has seen in Security's Failed logins.
     failedLoginsSeen?: string;
+    // False stops inbox notices about failed logins; absent means on.
+    failedLoginNotifications?: boolean;
     shortcuts?: ShortcutBindings;
     commandShortcuts?: CommandShortcut[];
     closedTerminalHistoryHours?: number;

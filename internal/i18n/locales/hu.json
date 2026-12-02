@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "Aktív bejelentkezések",
     "security.failedLoginsTitle": "Sikertelen bejelentkezések",
     "security.failedLogins": "Sikertelen bejelentkezések: {count}",
+    "security.failedLoginNotifications": "Értesítések a sikertelen bejelentkezésekről",
     "security.recentLogins": "Bejelentkezések az elmúlt {days} napban",
     "security.failedAttempts": "Sikertelen kísérletek az elmúlt {days} napban",
     "security.thisBrowser": "Ez a böngésző",

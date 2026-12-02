@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "Aktívne prihlásenia",
     "security.failedLoginsTitle": "Neúspešné prihlásenia",
     "security.failedLogins": "Neúspešné prihlásenia: {count}",
+    "security.failedLoginNotifications": "Dostávať upozornenia na neúspešné prihlásenia",
     "security.recentLogins": "Prihlásenia za posledné dni: {days}",
     "security.failedAttempts": "Neúspešné pokusy za posledné dni: {days}",
     "security.thisBrowser": "Tento prehliadač",

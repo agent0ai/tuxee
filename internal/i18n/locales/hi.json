@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "सक्रिय लॉगिन",
     "security.failedLoginsTitle": "विफल लॉगिन",
     "security.failedLogins": "विफल लॉगिन: {count}",
+    "security.failedLoginNotifications": "विफल लॉगिन की सूचनाएँ प्राप्त करें",
     "security.recentLogins": "पिछले {days} दिनों के लॉगिन",
     "security.failedAttempts": "पिछले {days} दिनों के विफल प्रयास",
     "security.thisBrowser": "यह ब्राउज़र",

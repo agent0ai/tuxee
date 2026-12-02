@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "有効なログイン",
     "security.failedLoginsTitle": "失敗したログイン",
     "security.failedLogins": "失敗したログイン: {count}件",
+    "security.failedLoginNotifications": "ログイン失敗の通知を受け取る",
     "security.recentLogins": "過去{days}日間のログイン",
     "security.failedAttempts": "過去{days}日間の失敗",
     "security.thisBrowser": "このブラウザー",

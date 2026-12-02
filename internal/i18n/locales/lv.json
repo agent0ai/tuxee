@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "Aktīvās pieteikšanās",
     "security.failedLoginsTitle": "Neizdevušās pieteikšanās",
     "security.failedLogins": "Neizdevušās pieteikšanās: {count}",
+    "security.failedLoginNotifications": "Saņemt paziņojumus par neizdevušām pieteikšanās reizēm",
     "security.recentLogins": "Pieteikšanās pēdējās dienās: {days}",
     "security.failedAttempts": "Neizdevušies mēģinājumi pēdējās dienās: {days}",
     "security.thisBrowser": "Šī pārlūkprogramma",

@@ -64,6 +64,8 @@ Terminal lifetime has no timeout setting. Optional `closedTerminalHistoryHours` 
 
 Optional `howToSeen` is a boolean in the existing user-owned `~/.config/tuxee/settings.json`. Absent/false means the browser should show the How to guide after login; true suppresses automatic opening across browsers, logouts and restarts. Use the ordinary authenticated, CSRF-protected atomic settings save; it grants no permissions and never changes terminal lifetime.
 
+Optional `failedLoginNotifications` set to false stops the failed-login and failed-2FA inbox notices for that account; the audit worker still appends the event to its log. Absent means on.
+
 Optional `failedLoginsSeen` is an RFC 3339 time in the same settings file: the newest failed login the user has viewed in Security, which stops its warning until a later failure. Omitted when unset.
 
 Optional `serverName` is a per-user display label in the existing user-owned `~/.config/tuxee/settings.json`. Normalize surrounding whitespace on load and save; reject NUL and more than 64 UTF-16 code units, matching the browser input's maxlength. Empty names are omitted from persisted/returned JSON and use the hostname in the UI. Keep aliases and the real hostname authenticated; only the authenticated index and `/api/system` expose the hostname. This setting never changes the Linux hostname.

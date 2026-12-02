@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "Ενεργές συνδέσεις",
     "security.failedLoginsTitle": "Αποτυχημένες συνδέσεις",
     "security.failedLogins": "Αποτυχημένες συνδέσεις: {count}",
+    "security.failedLoginNotifications": "Λήψη ειδοποιήσεων για αποτυχημένες συνδέσεις",
     "security.recentLogins": "Συνδέσεις των τελευταίων {days} ημερών",
     "security.failedAttempts": "Αποτυχημένες προσπάθειες των τελευταίων {days} ημερών",
     "security.thisBrowser": "Αυτό το πρόγραμμα περιήγησης",

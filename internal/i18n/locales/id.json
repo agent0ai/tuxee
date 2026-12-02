@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "Login aktif",
     "security.failedLoginsTitle": "Login gagal",
     "security.failedLogins": "Login gagal: {count}",
+    "security.failedLoginNotifications": "Terima notifikasi login gagal",
     "security.recentLogins": "Login dalam {days} hari terakhir",
     "security.failedAttempts": "Upaya gagal dalam {days} hari terakhir",
     "security.thisBrowser": "Browser ini",

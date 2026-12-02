@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "Активні входи",
     "security.failedLoginsTitle": "Невдалі входи",
     "security.failedLogins": "Невдалі входи: {count}",
+    "security.failedLoginNotifications": "Отримувати сповіщення про невдалі входи",
     "security.recentLogins": "Входи за останні дні: {days}",
     "security.failedAttempts": "Невдалі спроби за останні дні: {days}",
     "security.thisBrowser": "Цей браузер",

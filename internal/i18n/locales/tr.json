@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "Etkin oturumlar",
     "security.failedLoginsTitle": "Başarısız girişler",
     "security.failedLogins": "Başarısız girişler: {count}",
+    "security.failedLoginNotifications": "Başarısız giriş bildirimlerini al",
     "security.recentLogins": "Son {days} gündeki oturum açmalar",
     "security.failedAttempts": "Son {days} gündeki başarısız denemeler",
     "security.thisBrowser": "Bu tarayıcı",

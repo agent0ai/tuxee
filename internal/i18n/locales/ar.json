@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "الجلسات النشطة",
     "security.failedLoginsTitle": "محاولات الدخول الفاشلة",
     "security.failedLogins": "محاولات الدخول الفاشلة: {count}",
+    "security.failedLoginNotifications": "تلقي إشعارات محاولات الدخول الفاشلة",
     "security.recentLogins": "عمليات تسجيل الدخول خلال آخر {days} أيام",
     "security.failedAttempts": "المحاولات الفاشلة خلال آخر {days} أيام",
     "security.thisBrowser": "هذا المتصفح",

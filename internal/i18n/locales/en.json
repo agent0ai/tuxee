@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "Active logins",
     "security.failedLoginsTitle": "Failed logins",
     "security.failedLogins": "Failed logins: {count}",
+    "security.failedLoginNotifications": "Receive failed login notifications",
     "security.recentLogins": "Logins in the last {days} days",
     "security.failedAttempts": "Failed attempts in the last {days} days",
     "security.thisBrowser": "This browser",

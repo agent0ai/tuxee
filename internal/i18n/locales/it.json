@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "Accessi attivi",
     "security.failedLoginsTitle": "Accessi non riusciti",
     "security.failedLogins": "Accessi non riusciti: {count}",
+    "security.failedLoginNotifications": "Ricevi notifiche degli accessi non riusciti",
     "security.recentLogins": "Accessi degli ultimi {days} giorni",
     "security.failedAttempts": "Tentativi non riusciti degli ultimi {days} giorni",
     "security.thisBrowser": "Questo browser",

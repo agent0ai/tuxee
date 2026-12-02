@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "Phiên đăng nhập đang hoạt động",
     "security.failedLoginsTitle": "Đăng nhập thất bại",
     "security.failedLogins": "Đăng nhập thất bại: {count}",
+    "security.failedLoginNotifications": "Nhận thông báo đăng nhập thất bại",
     "security.recentLogins": "Đăng nhập trong {days} ngày qua",
     "security.failedAttempts": "Lần thử thất bại trong {days} ngày qua",
     "security.thisBrowser": "Trình duyệt này",

@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "Sessões ativas",
     "security.failedLoginsTitle": "Inícios de sessão falhados",
     "security.failedLogins": "Inícios de sessão falhados: {count}",
+    "security.failedLoginNotifications": "Receber notificações de inícios de sessão falhados",
     "security.recentLogins": "Inícios de sessão dos últimos {days} dias",
     "security.failedAttempts": "Tentativas falhadas dos últimos {days} dias",
     "security.thisBrowser": "Este navegador",

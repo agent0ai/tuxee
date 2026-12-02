@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "ورودهای فعال",
     "security.failedLoginsTitle": "ورودهای ناموفق",
     "security.failedLogins": "ورودهای ناموفق: {count}",
+    "security.failedLoginNotifications": "دریافت اعلان ورودهای ناموفق",
     "security.recentLogins": "ورودها در {days} روز گذشته",
     "security.failedAttempts": "تلاش‌های ناموفق در {days} روز گذشته",
     "security.thisBrowser": "این مرورگر",

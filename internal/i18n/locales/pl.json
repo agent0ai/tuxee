@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "Aktywne logowania",
     "security.failedLoginsTitle": "Nieudane logowania",
     "security.failedLogins": "Nieudane logowania: {count}",
+    "security.failedLoginNotifications": "Otrzymuj powiadomienia o nieudanych logowaniach",
     "security.recentLogins": "Logowania z ostatnich dni: {days}",
     "security.failedAttempts": "Nieudane próby z ostatnich dni: {days}",
     "security.thisBrowser": "Ta przeglądarka",

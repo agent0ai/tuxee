@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "Aktiva inloggningar",
     "security.failedLoginsTitle": "Misslyckade inloggningar",
     "security.failedLogins": "Misslyckade inloggningar: {count}",
+    "security.failedLoginNotifications": "Ta emot aviseringar om misslyckade inloggningar",
     "security.recentLogins": "Inloggningar de senaste {days} dagarna",
     "security.failedAttempts": "Misslyckade försök de senaste {days} dagarna",
     "security.thisBrowser": "Den här webbläsaren",

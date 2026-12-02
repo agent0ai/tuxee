@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "활성 로그인",
     "security.failedLoginsTitle": "실패한 로그인",
     "security.failedLogins": "실패한 로그인: {count}개",
+    "security.failedLoginNotifications": "로그인 실패 알림 받기",
     "security.recentLogins": "최근 {days}일간 로그인",
     "security.failedAttempts": "최근 {days}일간 실패한 시도",
     "security.thisBrowser": "이 브라우저",

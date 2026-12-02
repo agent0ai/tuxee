@@ -1509,6 +1509,12 @@ function securityDialog() {
             value.failedLoginsSeen = time;
             try { await save(); } catch (error) { value.failedLoginsSeen = previous; throw error; }
         },
+        failureNotifications: () => settings.failedLoginNotifications !== false,
+        setFailureNotifications: async enabled => {
+            const value = settings, previous = value.failedLoginNotifications;
+            if (enabled) delete value.failedLoginNotifications; else value.failedLoginNotifications = false;
+            try { await save(); } catch (error) { if (previous === undefined) delete value.failedLoginNotifications; else value.failedLoginNotifications = previous; throw error; }
+        },
     });
 }
 type MenuCount = { count: number; label: string };

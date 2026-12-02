@@ -90,6 +90,10 @@ func (s *Server) deliverAuditAs(ctx context.Context, entry auditEntry, user *ide
 	if result.Path == "" || entry.counter == "" {
 		return
 	}
+	// The account may turn failed-login notices off; its log and Security warning still record them.
+	if settings, err := LoadSettings(ctx, *user); err == nil && settings.FailedLoginNotifications != nil && !*settings.FailedLoginNotifications {
+		return
+	}
 	count := 1
 	if current, err := files.Run(ctx, *user, files.Request{Operation: "notification-list", Version: s.Version, Replacement: entry.counter}); err == nil && current.Inbox != nil {
 		for _, notice := range current.Inbox.Items {

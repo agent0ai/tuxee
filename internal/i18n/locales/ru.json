@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "Активные входы",
     "security.failedLoginsTitle": "Неудачные входы",
     "security.failedLogins": "Неудачные входы: {count}",
+    "security.failedLoginNotifications": "Получать уведомления о неудачных входах",
     "security.recentLogins": "Входы за последние дни: {days}",
     "security.failedAttempts": "Неудачные попытки за последние дни: {days}",
     "security.thisBrowser": "Этот браузер",

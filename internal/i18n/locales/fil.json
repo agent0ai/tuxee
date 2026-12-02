@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "Mga aktibong login",
     "security.failedLoginsTitle": "Mga nabigong login",
     "security.failedLogins": "Mga nabigong login: {count}",
+    "security.failedLoginNotifications": "Tumanggap ng mga abiso sa nabigong login",
     "security.recentLogins": "Mga pag-login sa huling {days} araw",
     "security.failedAttempts": "Mga bigong pagtatangka sa huling {days} araw",
     "security.thisBrowser": "Ang browser na ito",

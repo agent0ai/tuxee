@@ -1047,6 +1047,7 @@
     "security.activeLoginsTitle": "Dejavne prijave",
     "security.failedLoginsTitle": "Neuspele prijave",
     "security.failedLogins": "Neuspele prijave: {count}",
+    "security.failedLoginNotifications": "Prejemaj obvestila o neuspelih prijavah",
     "security.recentLogins": "Prijave v zadnjih dneh: {days}",
     "security.failedAttempts": "Neuspeli poskusi v zadnjih dneh: {days}",
     "security.thisBrowser": "Ta brskalnik",
