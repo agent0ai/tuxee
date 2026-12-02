@@ -49,6 +49,9 @@ func TestStalledLoginBodyHoldsNoSlot(t *testing.T) {
 }
 
 func TestSecurityEventsReachLogsAndCounters(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("account logs and notices use the credential-dropped worker, which requires root")
+	}
 	home := t.TempDir()
 	if err := os.Chmod(home, 0755); err != nil {
 		t.Fatal(err)
