@@ -1258,6 +1258,8 @@ h3 {
 .volume-channel { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; flex: 1; }
 .volume-popover input { writing-mode: vertical-lr; direction: rtl; width: 24px; min-height: 0; flex: 1; padding: 0; margin: 0; border: 0; accent-color: var(--accent); cursor: pointer; }
 .volume-popover button { flex-shrink: 0; width: 30px; padding: 4px; }
+.visuals-popover { min-width: 0; padding: 4px; display: grid; }
+.visuals-row { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 6px 8px; white-space: nowrap; cursor: pointer; }
 .file-drop-animation { position: fixed; z-index: 1500; pointer-events: none; display: flex; align-items: center; gap: 8px; padding: 9px 12px; max-width: 240px; overflow: hidden; white-space: nowrap; background: var(--accent-bg); color: var(--text); border: 1px solid var(--accent); border-radius: 7px; box-shadow: 0 8px 24px #0003; }
 .file-arrived { animation: file-arrived .35s ease-out; }
 @keyframes file-arrived { from { background: var(--accent-bg); transform: scale(.97); } to { transform: none; } }
@@ -1763,3 +1765,37 @@ pre, code, .process-label small {
   .start-favorites { flex: 0 1 auto; min-height: 0; margin: auto 0 0; }
   .start-favorites-heading { flex-shrink: 0; }
 }
+
+/* Fast mode: no motion, blur, soft shadows or see-through drag surfaces, for slow hardware and streamed screens. */
+:root[data-fast], :root[data-fast] .terminal-host { --panel-shadow: none; --popover-shadow: none; --panel-border: #232a38; --panel-divider: #1e2534; --scrollbar-thumb: #444e5f; --scrollbar-hover: #5b6578; --scrollbar-active: #697487; }
+:root[data-fast][data-theme=light], :root[data-fast][data-theme=light] .terminal-host { --panel-border: #f1f2f4; --panel-divider: #f6f7f8; --scrollbar-thumb: #c2c8d0; --scrollbar-hover: #a3acb9; --scrollbar-active: #8f9aaa; }
+:root[data-fast] *,
+:root[data-fast] *::before,
+:root[data-fast] *::after,
+:root[data-fast] ::backdrop {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}
+:root[data-fast] .modal, :root[data-fast] .panel-dragging .panel, :root[data-fast] .tab-dragging { box-shadow: none; }
+:root[data-fast] .modal::backdrop, :root[data-fast] .connection-overlay::backdrop { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+:root[data-fast] .modal { border-color: var(--muted); }
+:root[data-fast] .file-selection-box { background: none; }
+:root[data-fast] .file-drag-group.invalid { opacity: 1; border-color: var(--danger); color: var(--danger); }
+:root[data-fast] .workspace-divider:hover::after, :root[data-fast] .workspace-divider:focus-visible::after, :root[data-fast] .workspace-divider.divider-active::after { opacity: 1; }
+:root[data-fast] .process-table tbody tr:hover { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+:root[data-fast] .about-details .about-update.update-available { background: color-mix(in srgb, #e9a933 9%, var(--surface)); }
+:root[data-fast] .tab-count { color: color-mix(in srgb, currentColor 55%, var(--surface)); }
+:root[data-fast] .settings-reset button { border-color: color-mix(in srgb, var(--danger) 45%, var(--surface)); }
+:root[data-fast] .security-banner, :root[data-fast] .security-login-warning { border-color: color-mix(in srgb, var(--warning) 45%, var(--surface)); }
+:root[data-fast] .panel-dragging, :root[data-fast] .tab-dragging { opacity: 1; }
+:root[data-fast] .panel-dragging { will-change: auto; }
+:root[data-fast] .panel-dragging.panel-tab-preview { opacity: 0; }
+/* The drop target is a solid area under the dragged window; a resize target stays an outline above its own window. */
+:root[data-fast] .dock-preview { z-index: 99; background: var(--accent-bg); }
+:root[data-fast] .dock-preview.invalid { background: color-mix(in srgb, var(--danger) 25%, var(--surface)); }
+:root[data-fast] .dock-preview[data-edge=resize] { z-index: 120; background: none; }
+:root[data-fast] .grid-vacancy { display: none; }
+:root[data-fast] .file-view::after, :root[data-fast] .terminal-view::after { background: #263d70; }
+:root[data-fast] .brand { mix-blend-mode: normal; }
+:root[data-fast] .howto-brand { background: none; }

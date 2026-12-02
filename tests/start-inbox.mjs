@@ -385,7 +385,7 @@ try {
     await save({ workspaces: [{ ...preferences.workspaces[0], panels: [...preferences.workspaces[0].panels, hidden] }] });
     await page.goto(base);
     const snapshot = async () => (await (await api(a, '/me')).json()).settings;
-    for (const [edge, target] of [['Bottom', '.component-tabs'], ['Right', '[data-component-name=parked]'], ['Left', '.workspace-tab'], ['Top', '.theme-toggle']]) {
+    for (const [edge, target] of [['Bottom', '.component-tabs'], ['Right', '[data-component-name=parked]'], ['Left', '.workspace-tab'], ['Top', '.visuals-toggle']]) {
         await openBar(target);
         await menuItem('Bar position').click();
         assert.deepEqual(await barMenu.locator('.menu-submenu:not([hidden]) button').allTextContents(), ['Top', 'Bottom', 'Left', 'Right']);
@@ -395,7 +395,7 @@ try {
         assert.equal((await snapshot()).panelPosition, edge.toLowerCase());
         if (edge === 'Bottom') {
             await page.reload();
-            await openBar('.theme-toggle');
+            await openBar('.visuals-toggle');
             assert.ok(await barMenu.evaluate(menu => document.activeElement === menu), 'first right-click after reload leaves all actions neutral');
             await page.keyboard.press('ArrowUp');
             assert.ok(await menuItem('Hide resource monitor').evaluate(node => document.activeElement === node));
@@ -406,7 +406,7 @@ try {
             assert.ok(await barMenu.evaluate(menu => menu.scrollHeight <= menu.clientHeight + 1));
             await screenshot('bottom-context-expanded');
             await page.keyboard.press('Escape');
-            await page.locator('.theme-toggle').focus();
+            await page.locator('.visuals-toggle').focus();
             await page.keyboard.press('Shift+F10');
             assert.ok(await menuItem('Add desktop').evaluate(node => node === document.activeElement && node.matches(':focus-visible')));
             await page.keyboard.press('Escape');

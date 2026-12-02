@@ -18,6 +18,7 @@ import { terminalTheme } from './terminal/state';
 import { cancelTransfers, prepareDownloads, setUploadConcurrency } from './transfers';
 import { Monitoring } from './monitor';
 import { audio, audioControl, toggleMute, adjustVolume } from './audio';
+import { reducedMotion, visualsControl } from './visuals';
 import { installShortcuts, openShortcuts } from './shortcuts';
 import type { CommandShortcut } from './model';
 import { BackendConnection } from './connection';
@@ -64,7 +65,7 @@ let workspaceTabs: HTMLElement[] = [];
 const preview = el('div', 'dock-preview');
 let previewRemoval: ReturnType<typeof setTimeout> | undefined;
 type DropTarget = { layout: Panel[]; rect: Rect };
-const duration = (ms: number) => matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms;
+const duration = (ms: number) => reducedMotion() ? 0 : ms;
 function showPreview(parent: HTMLElement, rect: Rect, edge: string, invalid: boolean) {
     clearTimeout(previewRemoval);
     const entering = !preview.isConnected || preview.parentElement !== parent || (!preview.classList.contains('visible') && getComputedStyle(preview).opacity === '0');
@@ -296,7 +297,8 @@ function renderChrome() {
     root.classList.toggle('side-panel', vertical);
     const top = el('header', 'topbar');
     const brand = el('img', 'brand');
-    brand.src = vertical ? settings.theme === 'light' ? horizontalLogoLight : horizontalLogo : settings.theme === 'light' ? emblemLogoLight : emblemLogo;
+    const brandLogo = () => vertical ? settings.theme === 'light' ? horizontalLogoLight : horizontalLogo : settings.theme === 'light' ? emblemLogoLight : emblemLogo;
+    brand.src = brandLogo();
     brand.alt = t("app.tuxee");
     brand.width = 128;
     brand.height = 117;
@@ -366,10 +368,11 @@ function renderChrome() {
         const monitor = el('div', 'monitor-controls');
         monitor.append(monitoring.summary(vertical)); right.append(monitor);
     }
-    right.append(button(t("app.toggleLightOrDarkTheme"), settings.theme === 'dark' ? 'Sun' : 'Moon', () => {
-        settings.theme = settings.theme === 'dark' ? 'light' : 'dark';
-        document.documentElement.dataset.theme = settings.theme; changed(); renderChrome();
-    }, 'theme-toggle'));
+    const visuals = visualsControl(() => settings.theme === 'light', light => {
+        settings.theme = light ? 'light' : 'dark';
+        document.documentElement.dataset.theme = settings.theme; brand.src = brandLogo(); changed();
+    });
+    right.append(visuals.control); chromeDisposers.push(visuals.dispose);
     const sound = audioControl();
     right.append(sound.control); chromeDisposers.push(sound.dispose);
     const notifications = inbox!.control(compact);

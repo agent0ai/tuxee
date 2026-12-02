@@ -1,5 +1,6 @@
 import { button, el, icon, modal } from './ui';
 import { t } from './i18n';
+import { reducedMotion } from './visuals';
 import { dimensions } from './model';
 import { bindings, shortcutActions, shortcutLabel, type ShortcutBindings } from './shortcuts';
 import logoDark from './tuxee-logo-vertical.webp';
@@ -288,7 +289,7 @@ export function openHowTo(savedShortcuts?: ShortcutBindings) {
         dots.forEach((dot, n) => { if (n === index) dot.setAttribute('aria-current', 'step'); else dot.removeAttribute('aria-current'); });
         if (outgoing?.contains(focus) || focus instanceof HTMLButtonElement && focus.disabled) dots[index].focus({ preventScroll: true });
         status.textContent = pages[index].title;
-        if (outgoing && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        if (outgoing && !reducedMotion()) {
             outgoing.inert = true; active.style.left = `${direction * 100}%`;
             animation = track.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-direction * 100}%)` }], { duration: 220, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'forwards' });
             const current = animation; current.finished.then(() => { if (animation === current) settle(); }).catch(() => {});

@@ -121,7 +121,7 @@ try {
         await page.evaluate(() => { document.documentElement.dir = 'ltr'; });
         await page.keyboard.press('Escape');
         assert.equal(await page.locator('.volume-toggle').evaluate(node => node === document.activeElement), true);
-        await page.locator('.theme-toggle').click(); await micMenu();
+        { await page.locator('.visuals-toggle').click(); await page.locator('[data-visual=sunlight]').click(); await page.keyboard.press('Escape'); } await micMenu();
         assert.equal(await page.getByRole('slider', { name: 'Microphone', exact: true }).inputValue(), '50', 'header rebuild preserves microphone');
         assert.equal(await page.getByRole('slider', { name: 'Audio volume', exact: true }).inputValue(), '0', 'header rebuild preserves speaker mute');
         const micSlider = page.getByRole('slider', { name: 'Microphone', exact: true });

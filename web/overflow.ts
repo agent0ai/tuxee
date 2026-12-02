@@ -1,5 +1,6 @@
 import { t } from './i18n';
 import { button, el, popover } from './ui';
+import { reducedMotion } from './visuals';
 // Width fitting reused from the8020/uui responsive_header.ts.
 export function fittingHeaderItemCount(
   itemWidths: readonly number[],
@@ -244,7 +245,7 @@ function reorderTabs(items: HTMLElement[], more: HTMLElement, visible: HTMLEleme
     return { cancel: () => cancel(), dispose: () => { cancel(); events.abort(); } };
 }
 
-const dragDuration = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 180;
+const dragDuration = () => reducedMotion() ? 0 : 180;
 function animateTab(tab: HTMLElement, from: DOMRect) {
     tab.getAnimations().forEach(animation => animation.cancel());
     const to = tab.getBoundingClientRect();

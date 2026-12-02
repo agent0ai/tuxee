@@ -107,7 +107,7 @@ try {
             const network = await page.locator('.monitor-network-value > span').evaluateAll(nodes => nodes.map(n => n.getBoundingClientRect().y));
             assert.ok(network.length === 2 && network[0] === network[1], 'network readings stay on one line');
             assert.equal(await page.locator('.panel-additions > button > svg').first().evaluate(n => n.getBoundingClientRect().width), 18);
-            const theme = await page.locator('.theme-toggle').boundingBox(), volume = await page.locator('.volume-toggle').boundingBox(), bell = await page.locator('.notifications-button').boundingBox();
+            const theme = await page.locator('.visuals-toggle').boundingBox(), volume = await page.locator('.volume-toggle').boundingBox(), bell = await page.locator('.notifications-button').boundingBox();
             assert.equal(theme.y, volume.y); assert.equal(bell.y, theme.y);
         }
         for (const [opener, popup] of [['.brand-button', '.start-menu'], ['.notifications-button', '.inbox'], ['.volume-toggle', '.volume-popover'], ['.workspace-menu', '.menu-actions'], ['[data-component-menu=minimized]', '.menu-actions']]) {
@@ -290,7 +290,7 @@ try {
         await page.mouse.move(720, 600);
         await page.locator('.terminal-view').click();
         for (const theme of ['dark', 'light']) {
-            if (theme === 'light') { await page.locator('.theme-toggle').click(); await settled(); }
+            if (theme === 'light') { { await page.locator('.visuals-toggle').click(); await page.locator('[data-visual=sunlight]').click(); await page.keyboard.press('Escape'); } await settled(); }
             if (vertical) {
                 const logo = await page.locator('.brand').boundingBox(), button = await page.locator('.brand-button').boundingBox();
                 // Both horizontal assets' foreground lies inside these source-pixel bounds.
@@ -306,10 +306,10 @@ try {
             if (position === 'top') hoverStyles[theme] = appearances;
             else assert.deepEqual(appearances, hoverStyles[theme], 'hover appearance matches horizontal mode in both themes');
             await page.mouse.move(720, 600);
-            for (const selector of ['.theme-toggle', '.volume-toggle', '.notifications-button']) assert.equal(await page.locator(selector).evaluate(n => getComputedStyle(n).backgroundColor), 'rgba(0, 0, 0, 0)', 'utility controls have no permanent backgrounds');
+            for (const selector of ['.visuals-toggle', '.volume-toggle', '.notifications-button']) assert.equal(await page.locator(selector).evaluate(n => getComputedStyle(n).backgroundColor), 'rgba(0, 0, 0, 0)', 'utility controls have no permanent backgrounds');
             await page.screenshot({ path: `test-results/panel-position/${position}${theme === 'light' ? '-light' : ''}.png` });
         }
-        await page.locator('.theme-toggle').click(); await settled();
+        { await page.locator('.visuals-toggle').click(); await page.locator('[data-visual=sunlight]').click(); await page.keyboard.press('Escape'); } await settled();
         assert.equal(await page.evaluate(() => originalTerminal === document.querySelector('.terminal-view')), true);
         assert.equal(sockets.length, connections, 'all gestures preserve the terminal connection');
         if (position === 'bottom') {

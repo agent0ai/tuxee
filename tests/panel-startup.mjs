@@ -86,7 +86,7 @@ try {
         results.push({ name, ...geometry });
     }
     for (const theme of ['dark', 'light']) {
-        if ((await snapshot()).theme !== theme) await page.locator('.theme-toggle').click();
+        if ((await snapshot()).theme !== theme) { await page.locator('.visuals-toggle').click(); await page.locator('[data-visual=sunlight]').click(); await page.keyboard.press('Escape'); }
         for (const position of ['left', 'right', 'bottom', 'top']) {
             await choose(position); await capture(`fresh-${theme}-${position}`, 1);
             await page.reload(); await page.locator('.terminal-view[data-state=connected]').first().waitFor();
@@ -97,7 +97,7 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('.workspace-tab-item').length === 2);
     await page.locator('.board:not([inert]) .terminal-view[data-state=connected]').first().waitFor();
     for (const theme of ['dark', 'light']) {
-        if ((await snapshot()).theme !== theme) await page.locator('.theme-toggle').click();
+        if ((await snapshot()).theme !== theme) { await page.locator('.visuals-toggle').click(); await page.locator('[data-visual=sunlight]').click(); await page.keyboard.press('Escape'); }
         for (const position of ['left', 'right']) {
             await choose(position);
             for (const index of [0, 1]) {
@@ -121,7 +121,7 @@ try {
         await page.goto('about:blank'); assert.equal((await api('/settings', 'PUT', empty)).status(), 200);
         await page.goto(base); await page.locator('.workspace-tabs .workspace-tab-item.active').waitFor();
         for (const theme of ['dark', 'light']) {
-            if ((await snapshot()).theme !== theme) await page.locator('.theme-toggle').click();
+            if ((await snapshot()).theme !== theme) { await page.locator('.visuals-toggle').click(); await page.locator('[data-visual=sunlight]').click(); await page.keyboard.press('Escape'); }
             for (const position of ['left', 'right']) {
                 await choose(position); await capture(`empty-${count}-${theme}-${position}`, count);
             }

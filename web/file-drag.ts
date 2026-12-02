@@ -1,6 +1,7 @@
 import { shellQuote } from './shell-quote';
 import { t } from './i18n';
 import { el, icon } from './ui';
+import { reducedMotion } from './visuals';
 import type { UploadSource } from './transfers';
 export type DraggedFile = { path: string; name: string; directory?: boolean };
 export type FileDrop = { source: string; files: DraggedFile[]; copy: boolean; target: Element; clientX: number; clientY: number };
@@ -148,7 +149,7 @@ export function shellPaths(files: DraggedFile[]): string {
     return files.map(file => shellQuote(file.path)).join(' ') + ' ';
 }
 export function animateFileDrop(files: DraggedFile[], event: { clientX: number; clientY: number }, target: HTMLElement) {
-    if (!files.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (!files.length || reducedMotion()) return;
     const chip = el('div', 'file-drop-animation');
     chip.append(icon('File'), el('span', '', fileGroupLabel(files)));
     Object.assign(chip.style, { left: `${event.clientX}px`, top: `${event.clientY}px` });

@@ -160,7 +160,7 @@ try {
    await page.setViewportSize({ width, height: 740 });
    if (await page.locator('html').getAttribute('data-theme') !== theme) {
     const savedTheme = page.waitForResponse(r => r.url().endsWith('/api/settings') && r.request().method() === 'PUT' && r.request().postDataJSON()?.theme === theme);
-    await page.locator('.theme-toggle').click(); assert.equal((await savedTheme).status(), 200);
+    { await page.locator('.visuals-toggle').click(); await page.locator('[data-visual=sunlight]').click(); await page.keyboard.press('Escape'); } assert.equal((await savedTheme).status(), 200);
    }
    await page.getByRole('button', { name: texts['editor.saveFile'], exact: true }).click();
    const dialog = page.getByRole('dialog', { name: texts['editor.fileChanged'], exact: true });

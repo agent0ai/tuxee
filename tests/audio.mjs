@@ -203,7 +203,7 @@ audio.resume(); const canvas=document.querySelector('canvas'),ctx=canvas.getCont
     await page.keyboard.press('Enter');
     await view.locator('.terminal-display[data-state=connected]').waitFor({ timeout: 20000 });
     assert.equal(await page.locator('.topbar .volume-toggle').count(), 1, 'one master speaker belongs in the header');
-    assert.equal(await page.locator('.theme-toggle + .volume-toggle').count(), 1, 'speaker belongs to the right of theme');
+    assert.equal(await page.locator('.visuals-toggle + .volume-toggle').count(), 1, 'speaker belongs to the right of theme');
     await poll(async () => { const value = await spectrum(); return value.length === 2 && Math.abs(value[0].hz - 440) < 10 && Math.abs(value[1].hz - 880) < 10 && value.every(v => v.rms > .1); }, 'remote Chromium stereo audio did not reach frontend playback');
     await poll(async () => (await spectrum()).every(v => Math.abs(v.rms - .25 / Math.sqrt(2)) < .005), 'wait for a full analyser window before measuring attenuation');
     results.stereo = await spectrum(); results.processes = await audioProcesses();

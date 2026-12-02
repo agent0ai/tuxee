@@ -59,7 +59,7 @@ try {
     const rows = page.locator('.command-shortcut-row');
     const terminal = page.locator('[data-panel]').filter({ has: page.locator('.terminal-view') });
     for (const theme of ['dark', 'light']) {
-        if (await page.locator('html').getAttribute('data-theme') !== theme) await page.locator('.theme-toggle').click();
+        if (await page.locator('html').getAttribute('data-theme') !== theme) { await page.locator('.visuals-toggle').click(); await page.locator('[data-visual=sunlight]').click(); await page.keyboard.press('Escape'); }
         const buttons = await page.locator('.panel-additions > button').evaluateAll(nodes => nodes.map(node => ({
             kind: node.dataset.kind || (node.classList.contains('layout-cycle') ? 'layout' : ''),
             color: getComputedStyle(node).color,
@@ -67,7 +67,7 @@ try {
         assert.deepEqual(buttons.map(button => button.kind), ['files', 'terminal', 'layout']);
         assert.equal(new Set(buttons.map(button => button.color)).size, 1, `${theme} toolbar colors match`);
     }
-    await page.locator('.theme-toggle').click();
+    { await page.locator('.visuals-toggle').click(); await page.locator('[data-visual=sunlight]').click(); await page.keyboard.press('Escape'); }
     const poll = async (check, message) => { for (let i = 0; i < 160; i++) { if (await check()) return; await page.waitForTimeout(50); } assert.fail(message); };
     const saved = async () => { await dialog.waitFor({ state: 'detached' }); await page.waitForTimeout(300); };
     async function add(name, command) {
