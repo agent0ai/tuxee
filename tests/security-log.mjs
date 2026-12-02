@@ -175,7 +175,7 @@ try {
     await loginsView.waitFor();
     assert.equal(await loginsView.locator('.security-login-note', { hasText: 'This browser' }).count(), 1);
     assert.match(await loginsView.locator('.security-login-agent').first().innerText(), /^Chrome \d+ · Linux$/);
-    await loginsView.getByRole('button', { name: 'Close', exact: true }).click();
+    await loginsView.getByRole('button', { name: 'Close dialog', exact: true }).click();
     await failedButton.click();
     const failedView = page.getByRole('dialog', { name: 'Failed logins', exact: true });
     await failedView.waitFor();

@@ -216,7 +216,6 @@ export async function openSecurity(warning: Warning, resume = true) {
         render();
         renderers.add(render);
         refreshLogins().catch(() => {});
-        view.setFooter(button(t('common.close'), undefined, view.close));
         view.dialog.addEventListener('close', () => renderers.delete(render), { once: true });
         dialog.dialog.addEventListener('close', view.close, { once: true });
     }
@@ -361,7 +360,8 @@ export async function openSecurity(warning: Warning, resume = true) {
             const recovery = el('div', 'security-form');
             recovery.append(el('h3', '', t('security.recoveryCodes')), el('p', '', t('security.recoveryHelp')), block, download);
             step.replaceChildren(recovery);
-            flow.setFooter(button(t('common.close'), undefined, flow.close));
+            // The header X and outside click close it; there is nothing left to submit.
+            flow.setFooter();
             download.focus();
         }
     }

@@ -159,7 +159,7 @@ try {
     await enrollment.locator('[name=code]').fill(totp(secret));
     await enrollment.getByRole('button', { name: 'Enable 2FA', exact: true }).click();
     await enrollment.locator('.security-recovery').waitFor();
-    await enrollment.getByRole('button', { name: 'Close', exact: true }).click();
+    await enrollment.getByRole('button', { name: 'Close dialog', exact: true }).click();
     await dialog.waitFor({ state: 'hidden' });
     item = await menu(page);
     assert.equal(await item.locator('.menu-warning').count(), 0, 'enabling 2FA clears the warning');

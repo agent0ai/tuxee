@@ -116,7 +116,8 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('.security-login-revoke').length === 1, null, { timeout: 15000 });
     assert.equal((await (await extra.request.get(base + '/api/connection')).json()).authenticated, false, 'Log out did not end the other login');
     await extra.close();
-    await loginsView.getByRole('button', { name: 'Close', exact: true }).click();
+    assert.equal(await loginsView.locator('.modal-footer button').count(), 0, 'no footer Close beside the header X');
+    await loginsView.getByRole('button', { name: 'Close dialog', exact: true }).click();
     // A flood of wrong passwords cannot push out a wrong 2FA code: it comes first, and the list says how many it shows.
     const stamp = seconds => new Date(Date.now() - seconds * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
     const flood = [`${stamp(60)} login.failed user="${users[0].name}" ip="203.0.113.9" detail="second factor"`,
@@ -139,7 +140,8 @@ try {
     await failedView.screenshot({ path: 'test-results/security/logins-flood.png' });
     // Opening Failed logins marks them seen: the warning stays away until a newer failure.
     await page.waitForFunction(() => document.querySelector('.security-failed-button')?.dataset.tone === '');
-    await failedView.getByRole('button', { name: 'Close', exact: true }).click();
+    assert.equal(await failedView.locator('.modal-footer button').count(), 0, 'no footer Close beside the header X');
+    await failedView.getByRole('button', { name: 'Close dialog', exact: true }).click();
     assert.equal(await loginsButton.textContent(), 'Active logins: 2');
     assert.equal(await failedButton.textContent(), 'Failed logins: 151');
     assert.ok((await (await api(0, '/me')).json()).settings.failedLoginsSeen, 'seen time is saved per account');
@@ -150,7 +152,7 @@ try {
     // With notifications off, a real failed login only raises the Security warning.
     const notifySwitch = dialog.locator('[name=failedLoginNotifications]');
     assert.equal(await notifySwitch.isChecked(), true, 'failed-login notifications default to on');
-    await failedButton.click(); await page.getByRole('dialog', { name: 'Failed logins', exact: true }).getByRole('button', { name: 'Close', exact: true }).click();
+    await failedButton.click(); await page.getByRole('dialog', { name: 'Failed logins', exact: true }).getByRole('button', { name: 'Close dialog', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('.security-failed-button')?.dataset.tone === '');
     const notices = async () => (await (await api(0, '/notifications?replacement=tuxee.security.failedLogins')).json()).items || [];
     const before = JSON.stringify(await notices());
@@ -201,7 +203,8 @@ try {
     await enrollment.locator('.security-recovery').waitFor();
     const codes = (await enrollment.locator('.security-recovery').innerText()).trim().split('\n'); assert.equal(codes.length, 8);
     assert.equal((await (await old.request.get(base + '/api/connection')).json()).authenticated, false, 'enrollment revokes other sessions');
-    await enrollment.getByRole('button', { name: 'Close', exact: true }).click();
+    assert.equal(await enrollment.locator('.modal-footer button').count(), 0, 'recovery codes need only the header X');
+    await enrollment.getByRole('button', { name: 'Close dialog', exact: true }).click();
     await dialog.waitFor({ state: 'hidden' });
     assert.equal((await api(0, '/security')).status(), 403, 'changing a factor clears the grant');
     assert.equal((await api(0, '/files', 'POST', { operation: 'security-clear' })).status(), 400, 'internal recovery leaked through the files API');
