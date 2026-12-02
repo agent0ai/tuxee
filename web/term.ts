@@ -18,6 +18,20 @@ function terminalFontFamily(value: string) {
     // Serialize before xterm interpolates CSS, including quotes closed by the parser.
     return style.fontFamily || TERMINAL_FONT.family;
 }
+// archiveText is the read-only text view of terminal output used by post mortem and previews.
+export function archiveText(fontFamily: string, fontSize: number) {
+    const pre = el('pre', 'terminal-text'); pre.tabIndex = 0;
+    pre.setAttribute('role', 'textbox'); pre.setAttribute('aria-readonly', 'true'); pre.setAttribute('aria-multiline', 'true');
+    pre.setAttribute('aria-label', t("term.terminalContentsAsText"));
+    pre.style.fontFamily = terminalFontFamily(fontFamily); pre.style.fontSize = `${fontSize}px`;
+    pre.addEventListener('keydown', event => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
+            event.preventDefault(); const range = document.createRange(); range.selectNodeContents(pre);
+            const selection = window.getSelection(); selection?.removeAllRanges(); selection?.addRange(range);
+        }
+    });
+    return pre;
+}
 export async function terminateTerminal(panel: Panel) {
     await creating.get(panel.id);
     if (!panel.terminal) return;
@@ -497,16 +511,7 @@ export class TerminalView implements View {
         this.root.querySelector('.terminal-recovery')?.remove(); this.root.classList.remove('session-lost');
         this.archiveView?.remove();
         const view = this.archiveView = el('div', 'terminal-archive');
-        const pre = el('pre'); pre.tabIndex = 0;
-        pre.setAttribute('role', 'textbox'); pre.setAttribute('aria-readonly', 'true'); pre.setAttribute('aria-multiline', 'true');
-        pre.setAttribute('aria-label', t("term.terminalContentsAsText"));
-        pre.style.fontFamily = String(this.term.options.fontFamily); pre.style.fontSize = `${this.term.options.fontSize}px`;
-        pre.addEventListener('keydown', event => {
-            if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
-                event.preventDefault(); const range = document.createRange(); range.selectNodeContents(pre);
-                const selection = window.getSelection(); selection?.removeAllRanges(); selection?.addRange(range);
-            }
-        });
+        const pre = archiveText(String(this.term.options.fontFamily), Number(this.term.options.fontSize));
         const footer = el('div', 'terminal-footer'), left = el('div'), right = el('div');
         const top = button(t("term.jumpToTop"), 'ArrowUp', () => { pre.scrollTop = 0; pre.focus({preventScroll:true}); });
         const bottom = button(t("term.jumpToBottom"), 'ArrowDown', () => { pre.scrollTop = pre.scrollHeight; pre.focus({preventScroll:true}); });

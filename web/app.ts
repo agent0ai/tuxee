@@ -13,7 +13,7 @@ import { visiblePanels, canAddPanel, MAX_PANELS, restorePanel, id, directoryPath
 import { overflowTabs, overflowTabDrop } from './overflow';
 import { FileView } from './files';
 import { clearFileCut } from './file-clipboard';
-import { TerminalView, terminateTerminal, TERMINAL_FONT } from './term';
+import { TerminalView, terminateTerminal, TERMINAL_FONT, archiveText } from './term';
 import { terminalTheme } from './terminal/state';
 import { cancelTransfers, prepareDownloads, setUploadConcurrency } from './transfers';
 import { Monitoring } from './monitor';
@@ -1678,6 +1678,9 @@ async function retainedTerminals() {
     tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', t("app.retainedTerminals"));
     let closed = false, busy = false;
     let displayed: TerminalInfo[] = [];
+    // One row at a time shows the end of its terminal's text; the text stays cached while the dialog is open.
+    let expanded: string | undefined;
+    const texts = new Map<string, string>();
     const latest = (info: TerminalInfo) => Date.parse(info.closedAt || info.terminatedAt || info.foundDeadAt || info.startedAt || '') || 0;
     const activeTab = button('', undefined, () => select(false));
     const closedTab = button('', undefined, () => select(true));
@@ -1691,6 +1694,64 @@ async function retainedTerminals() {
     };
     header.append(tabs, all); content.append(header, list);
     const { close } = modal(t("app.retainedTerminals"), content);
+    const previewRows = 100;
+    const preview = (id: string) => {
+        const box = el('div', 'retained-preview'), pre = archiveText(settings.terminalFontFamily || TERMINAL_FONT.family, settings.terminalFontSize ?? TERMINAL_FONT.size);
+        pre.textContent = texts.get(id) ?? '';
+        box.append(pre);
+        return box;
+    };
+    // Keeps the anchor row where it is on screen while rows above it change height.
+    const holdScroll = (anchor: Element, done: Promise<unknown>) => {
+        const scroller = list.closest('.modal-body'), start = anchor.getBoundingClientRect().top;
+        let running = true;
+        const step = () => {
+            if (scroller && anchor.isConnected) scroller.scrollTop += anchor.getBoundingClientRect().top - start;
+            if (running) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+        done.finally(() => { running = false; step(); });
+    };
+    const collapse = async (row: Element, ms: number) => {
+        const box = row.querySelector<HTMLElement>('.retained-preview');
+        row.querySelector('.retained-expand')?.setAttribute('aria-expanded', 'false');
+        updateExpand(row);
+        if (!box) return;
+        if (ms) await box.animate([{ height: `${box.offsetHeight}px` }, { height: '0px' }], { duration: ms, easing: 'ease-in-out', fill: 'forwards' }).finished.catch(() => {});
+        box.remove();
+    };
+    const updateExpand = (row: Element) => {
+        const toggle = row.querySelector<HTMLButtonElement>('.retained-expand');
+        if (!toggle) return;
+        const label = t(toggle.getAttribute('aria-expanded') === 'true' ? 'term.hideContents' : 'term.showContents');
+        toggle.title = label; toggle.setAttribute('aria-label', label);
+    };
+    const toggle = async (id: string, row: HTMLElement) => {
+        const ms = duration(200);
+        if (expanded === id) { expanded = undefined; collapse(row, ms); return; }
+        expanded = id;
+        const scroller = list.closest('.modal-body'), start = row.getBoundingClientRect().top;
+        const collapsing = Promise.all([...list.querySelectorAll('.retained-row')].filter(other => other !== row).map(other => collapse(other, ms)));
+        // Without animation the other previews are already gone: restore the row's place at once.
+        if (!ms && scroller) scroller.scrollTop += row.getBoundingClientRect().top - start;
+        else holdScroll(row, collapsing);
+        row.querySelector('.retained-expand')!.setAttribute('aria-expanded', 'true'); updateExpand(row);
+        const loaded = api<{ text?: string } | null>(`/terminals/${id}/archive?tail=${previewRows}`).then(archive => { texts.set(id, archive?.text ?? ''); });
+        if (!texts.has(id)) await loaded;
+        if (expanded !== id || !row.isConnected) return;
+        const box = preview(id);
+        row.append(box);
+        const pre = box.querySelector('pre')!;
+        pre.scrollTop = pre.scrollHeight;
+        // Reveal a preview that opened below the visible part of the list; other rows never scroll it.
+        const reveal = () => { if (expanded === id && box.isConnected) box.scrollIntoView({ block: 'nearest', behavior: ms ? 'smooth' : 'auto' }); };
+        // After the other previews have collapsed, so holding the row's place cannot cancel the scroll.
+        if (ms) Promise.all([box.animate([{ height: '0px' }, { height: `${box.offsetHeight}px` }], { duration: ms, easing: 'ease-in-out' }).finished, collapsing]).then(reveal, () => {});
+        else reveal();
+        // Live terminals keep writing; refresh the cached text shown first.
+        await loaded;
+        if (expanded === id && box.isConnected && pre.textContent !== texts.get(id)) { pre.textContent = texts.get(id)!; pre.scrollTop = pre.scrollHeight; }
+    };
     const select = (value: boolean) => { closed = value; paint(); };
     const remove = async (entries: TerminalInfo[], bulk = false) => {
         if (busy || !entries.length) return;
@@ -1731,6 +1792,8 @@ async function retainedTerminals() {
         for (const info of entries) {
             const row = el('div', 'retained-row'), text = el('div'), name = el('strong', 'retained-name');
             row.dataset.terminalId = info.id;
+            const expand = button(t('term.showContents'), 'ChevronRight', () => toggle(info.id, row), 'retained-expand');
+            expand.setAttribute('aria-expanded', String(expanded === info.id));
             const dot = el('span', 'retained-status'); dot.dataset.exited = String(info.exited); dot.setAttribute('aria-hidden', 'true');
             const title = el('span'), directory = el('bdi', 'retained-directory', info.directory); directory.dir = 'ltr';
             title.append(el('span', 'retained-label', info.name), ' ', directory);
@@ -1749,7 +1812,7 @@ async function retainedTerminals() {
             }
             text.append(name, times);
             if (!info.exited) text.append(el('small', 'muted', t("terminal.summary", { pid: info.pid, state: t(info.attached ? 'terminal.attached' : 'terminal.detached') })));
-            const open = button(t(info.exited ? "term.openArchive" : "app.attach"), undefined, () => {
+            const open = button(t('term.placeOnDesktop'), 'SquareArrowOutUpRight', () => {
                 const panel = addPanel('terminal', info.directory, info);
                 updateMenuWarnings(); close();
                 const view = mounted?.items.get(panel.id)?.view;
@@ -1757,7 +1820,9 @@ async function retainedTerminals() {
             });
             const action = button(t(closed ? 'common.delete' : 'common.close'), closed ? 'Trash2' : 'X', () => remove([info]));
             open.disabled = action.disabled = busy;
-            row.append(text, open, action); list.append(row);
+            row.append(expand, text, open, action); list.append(row);
+            updateExpand(row);
+            if (expanded === info.id && texts.has(info.id)) { const box = preview(info.id); row.append(box); requestAnimationFrame(() => { const pre = box.querySelector('pre')!; pre.scrollTop = pre.scrollHeight; }); }
         }
     };
     paint();

@@ -50,4 +50,6 @@
 .security-login-revoke { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 6px; border-color: var(--line); }
 .security-login-revoke:hover { color: var(--danger); border-color: currentColor; }
 .security-login-revoke > svg { width: 14px; height: 14px; }
+.security-login-severe .security-login-note { color: var(--warning); }
+.security-login-count { margin: 0; font-size: 12px; }
 .security-login-warning { padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); border-radius: 6px; }

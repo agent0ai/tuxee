@@ -234,12 +234,12 @@ for (const [width,height] of [[1440,1000],[2560,1080],[900,1200]]) {
 console.log('PASS double-click expands into free space in all directions or shrinks, without moving neighbors');
 
 const closeCases = [
-    ['left only', 4, 2, [1, 0, 1, 1], [['terminal', 2, 0, 1, 1]], [[1, 0, 2, 1]]],
-    ['right only', 4, 2, [2, 0, 1, 1], [['terminal', 1, 0, 1, 1]], [[1, 0, 2, 1]]],
-    ['up only', 2, 4, [0, 1, 1, 1], [['terminal', 0, 2, 1, 1]], [[0, 1, 1, 2]]],
-    ['down only', 2, 4, [0, 2, 1, 1], [['terminal', 0, 1, 1, 1]], [[0, 1, 1, 2]]],
-    ['smallest first despite input order', 4, 2, [1, 0, 2, 2], [['terminal', 3, 0, 1, 2], ['terminal', 0, 0, 1, 1]], [[3, 0, 1, 2], [0, 0, 3, 1]]],
-    ['stacked neighbors share the hole', 4, 2, [1, 0, 2, 2], [['terminal', 0, 0, 1, 1], ['terminal', 0, 1, 1, 1]], [[0, 0, 3, 1], [0, 1, 3, 1]]],
+    ['left only, then the free desktop', 4, 2, [1, 0, 1, 1], [['terminal', 2, 0, 1, 1]], [[0, 0, 4, 2]]],
+    ['right only, then the free desktop', 4, 2, [2, 0, 1, 1], [['terminal', 1, 0, 1, 1]], [[0, 0, 4, 2]]],
+    ['up only, then the free desktop', 2, 4, [0, 1, 1, 1], [['terminal', 0, 2, 1, 1]], [[0, 0, 2, 4]]],
+    ['down only, then the free desktop', 2, 4, [0, 2, 1, 1], [['terminal', 0, 1, 1, 1]], [[0, 0, 2, 4]]],
+    ['smallest first despite input order', 4, 2, [1, 0, 2, 2], [['terminal', 3, 0, 1, 2], ['terminal', 0, 0, 1, 1]], [[3, 0, 1, 2], [0, 0, 3, 2]]],
+    ['stacked neighbors share the hole', 4, 2, [1, 0, 2, 2], [['terminal', 0, 0, 1, 1], ['terminal', 0, 1, 1, 1]], [[0, 0, 4, 1], [0, 1, 4, 1]]],
     ['skip a capped smaller neighbor', 4, 2, [2, 0, 1, 2], [['files', 0, 0, 2, 1], ['terminal', 3, 0, 1, 2]], [[0, 0, 2, 1], [2, 0, 2, 2]]],
     ['skip a blocked smaller neighbor', 4, 2, [1, 0, 2, 1], [['terminal', 0, 0, 1, 2], ['terminal', 1, 1, 3, 1]], [[0, 0, 1, 2], [1, 0, 3, 2]]],
     ['file two-cell cap', 4, 2, [1, 0, 3, 2], [['files', 0, 0, 1, 2]], [[0, 0, 2, 2]]],
@@ -248,6 +248,7 @@ const closeCases = [
     ['oversized manual widths may grow vertically', 4, 2, [0, 1, 3, 1], [['files', 0, 0, 3, 1]], [[0, 0, 3, 2]]],
     ['corners and separated windows stay put', 4, 2, [1, 0, 1, 1], [['terminal', 2, 1, 1, 1], ['terminal', 3, 0, 1, 2]], [[2, 1, 1, 1], [3, 0, 1, 2]]],
     ['standard desktop closes into its other file browser', 4, 2, [0, 1, 2, 1], [['files', 0, 0, 2, 1], ['terminal', 2, 0, 2, 2]], [[0, 0, 2, 2], [2, 0, 2, 2]]],
+    ['growth continues past the vacated window into free space', 4, 2, [2, 0, 1, 2], [['terminal', 0, 0, 2, 2]], [[0, 0, 4, 2]]],
     ['last panel', 4, 2, [0, 0, 4, 2], [], []],
 ];
 for (const [name, columns, rows, removed, shapes, expected] of closeCases) {
@@ -260,7 +261,7 @@ for (const [name, columns, rows, removed, shapes, expected] of closeCases) {
     assert.deepEqual(ws.panels.map(({ x, y, w, h }) => [x, y, w, h]), expected, name);
     assert.ok(ws.panels.every((panel, i) => panel === panels[i]), 'keep original panel identities');
 }
-console.log('PASS close expansion: four directions, smallest-first, shared holes, caps, portrait, unrelated gaps and stable identities');
+console.log('PASS close expansion: four directions, smallest-first, shared holes, continued growth into free space, caps, portrait, unrelated gaps and stable identities');
 let closeChecks = 0;
 for (const [columns, rows] of [[4, 2], [2, 4]]) {
     const layouts = [];

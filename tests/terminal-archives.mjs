@@ -211,7 +211,7 @@ try {
     assert.deepEqual(await dialog.getByRole('tab').evaluateAll(tabs => tabs.map(tab => tab.getAttribute('aria-label'))),['Lost (0)','Closed (1)']);
     assert.equal(await dialog.locator('.retained-status[data-exited=true]').count(),0);
     await dialog.getByRole('tab').nth(1).click();
-    await dialog.locator('.retained-row').filter({hasText:'Archive fixture'}).getByRole('button',{name:'View',exact:true}).waitFor();
+    await dialog.locator('.retained-row').filter({hasText:'Archive fixture'}).getByRole('button',{name:'Place on desktop',exact:true}).waitFor();
     const spacing=await dialog.locator('.retained-row').first().evaluate(row=>({top:parseFloat(getComputedStyle(row).paddingTop),bottom:parseFloat(getComputedStyle(row).paddingBottom)}));
     assert.ok(spacing.top>=14 && spacing.top===spacing.bottom,'uniform first-row padding');
     const closedInfo=await json(`/terminals/${natural.id}`);
@@ -380,8 +380,8 @@ try {
     await listPage.getByRole('button',{name:'Tuxee menu',exact:true}).click(); await listPage.locator('.start-menu [data-action=SquareTerminal]').click();
     const inventory=listPage.getByRole('dialog',{name:'Retained terminals',exact:true}); await inventory.waitFor();
     const listed=id=>inventory.locator(`[data-terminal-id="${id}"]`);
-    assert.equal(await listed(liveFixture.id).getByRole('button',{name:'Connect',exact:true}).count(),1);
-    assert.equal(await listed(mc.id).getByRole('button',{name:'View',exact:true}).count(),1);
+    assert.equal(await listed(liveFixture.id).getByRole('button',{name:'Place on desktop',exact:true}).count(),1);
+    assert.equal(await listed(mc.id).getByRole('button',{name:'Place on desktop',exact:true}).count(),1);
     assert.equal(await listed(liveFixture.id).locator('button[aria-label="Close"] svg').count(),1);
     await inventory.getByRole('tab').nth(1).click();
     assert.equal(await inventory.getByRole('tab').nth(1).getAttribute('aria-label'),'Closed (18)');

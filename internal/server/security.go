@@ -223,7 +223,7 @@ func (s *Server) securityOperation(w http.ResponseWriter, r *http.Request, sessi
 		}
 		admin := s.securityAdmin(ctx, session.user) == nil
 		response := map[string]any{"user": result.Security, "canAdmin": admin, "clientIP": s.clientIP(r)}
-		s.addSecurityLogins(ctx, session, response)
+		s.addSecurityLogins(ctx, session, response, "")
 		if admin && s.SecurityLogs != "" && security.AppendLog(s.SecurityLogs, time.Now(), "") == nil {
 			response["globalLogs"] = s.SecurityLogs
 		}
@@ -243,7 +243,7 @@ func (s *Server) securityOperation(w http.ResponseWriter, r *http.Request, sessi
 	}
 	if r.URL.Path == "/api/security/logins" && r.Method == "GET" {
 		response := map[string]any{}
-		s.addSecurityLogins(ctx, session, response)
+		s.addSecurityLogins(ctx, session, response, r.URL.Query().Get("history"))
 		jsonResponse(w, 200, response)
 		return
 	}
@@ -383,7 +383,11 @@ func (s *Server) securityOperation(w http.ResponseWriter, r *http.Request, sessi
 
 // addSecurityLogins adds the account's active logins on this instance (from
 // memory) and its recent sign-ins and failures (from its own log) to response.
-func (s *Server) addSecurityLogins(ctx context.Context, session *login, response map[string]any) {
+// A matching history version from an earlier response returns only the version.
+func (s *Server) addSecurityLogins(ctx context.Context, session *login, response map[string]any, version string) {
+	if len(version) > 64 {
+		version = ""
+	}
 	type activeLogin struct {
 		ID      string    `json:"id"`
 		Created time.Time `json:"created"`
@@ -402,13 +406,19 @@ func (s *Server) addSecurityLogins(ctx context.Context, session *login, response
 	s.mu.Unlock()
 	slices.SortFunc(active, func(a, b activeLogin) int { return b.Created.Compare(a.Created) })
 	response["logins"] = active
-	if logs, err := files.Run(ctx, session.user, files.Request{Operation: "security-history"}); err == nil {
+	if logs, err := files.Run(ctx, session.user, files.Request{Operation: "security-history", Version: version}); err == nil && logs.SecurityHistory != nil {
 		response["logs"] = logs.Path
-		history := logs.SecurityEvents
-		if history == nil {
-			history = []security.Event{}
+		history := logs.SecurityHistory
+		response["historyVersion"] = history.Version
+		if history.Unchanged {
+			return
 		}
-		response["history"] = history
+		if history.Events == nil {
+			history.Events = []security.Event{}
+		}
+		response["history"] = history.Events
+		response["historyTotals"] = history.Totals
+		response["historyTruncated"] = history.Truncated
 		response["historyDays"] = security.HistoryDays
 	}
 }

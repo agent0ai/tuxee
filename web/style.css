@@ -1014,6 +1014,16 @@ h3 {
   border-bottom: 1px solid var(--line);
   padding-block: 14px;
 }
+.retained-row { flex-wrap: wrap; row-gap: 0; }
+.retained-expand { flex: none; display: inline-flex; align-items: center; justify-content: center; padding: 4px; border: 0; background: none; color: var(--muted); }
+.retained-expand:hover { color: var(--text); }
+.retained-expand svg { width: 16px; height: 16px; transition: transform .2s ease-in-out; }
+.retained-expand[aria-expanded=true] svg { transform: rotate(90deg); }
+:root[dir=rtl] .retained-expand[aria-expanded=true] svg { transform: scaleX(-1) rotate(90deg); }
+/* Expanding rows keep the clicked row in place themselves; browser scroll anchoring would fight that. */
+.modal-body:has(.retained-list) { overflow-anchor: none; }
+.retained-row > .retained-preview { flex: 0 0 100%; display: block; overflow: hidden; }
+.retained-preview .terminal-text { max-height: calc(10lh + 8px); margin-top: 12px; padding: 4px 6px; border-radius: 6px; }
 .retained-row > div {
   flex: 1;
   min-width: 0;
@@ -1567,7 +1577,8 @@ pre, code, .process-label small {
 :root[dir=rtl] .process-fold[aria-expanded=false] svg { transform: rotate(90deg); }
 
 .terminal-archive { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; }
-.terminal-archive pre { color: var(--text); line-height: 1; flex: 1; min-height: 0; margin: 0; overflow: auto; white-space: pre; direction: ltr; user-select: text; background: color-mix(in srgb, var(--bg) 94%, var(--text)); }
+.terminal-text { color: var(--text); line-height: 1; margin: 0; overflow: auto; white-space: pre; direction: ltr; text-align: left; user-select: text; background: color-mix(in srgb, var(--bg) 94%, var(--text)); }
+.terminal-archive pre { flex: 1; min-height: 0; }
 .terminal-archive .terminal-footer > div:first-child { flex: 1; min-width: 0; }
 .terminal-archive .restart-terminal { color: var(--accent); background: var(--accent-bg); padding-inline: 5px; }
 .terminal-archive .terminal-footer button { flex-shrink: 0; }

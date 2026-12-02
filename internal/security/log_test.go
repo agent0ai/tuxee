@@ -82,22 +82,62 @@ func TestSecurityLogHistory(t *testing.T) {
 	write(now.AddDate(0, 0, -9), "login.succeeded", "old")
 	write(now.AddDate(0, 0, -6), "login.succeeded", "Mozilla/5.0 \"quoted\"\n=x ip=\"forged\"")
 	write(now.AddDate(0, 0, -1), "logout", "ignored")
-	write(now.Add(-time.Hour), "login.failed", "curl/8")
+	write(now.Add(-2*time.Hour), "login.failed", "curl/8")
 	for range 150 {
-		write(now, "login.failed", "flood")
+		if err := AppendLog(dir, now, Event{Time: now, Name: "login.failed", Detail: "password", Agent: "flood"}.String()); err != nil {
+			t.Fatal(err)
+		}
 	}
-	events, err := ReadLog(dir, now, "login.succeeded", "login.failed")
+	history, err := ReadLog(dir, now, "", "login.succeeded", "login.failed")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(events) != 101 || events[0].Agent != "flood" || events[100].Name != "login.succeeded" {
-		t.Fatalf("newest first, one hundred per event, one week: %d %+v", len(events), events[len(events)-1])
+	events := history.Events
+	if len(events) != 102 || events[0].Agent != "flood" || events[100].Agent != "curl/8" || events[101].Name != "login.succeeded" {
+		t.Fatalf("newest first, one hundred per name and detail, one week: %d %+v", len(events), events[len(events)-1])
 	}
-	last := events[100]
+	if history.Totals["login.failed"] != 151 || history.Totals["login.succeeded"] != 1 || history.Truncated || history.Unchanged {
+		t.Fatalf("totals count every event of the week: %+v", history.Totals)
+	}
+	last := events[101]
 	if last.User != "ro ot" || last.IP != "2001:db8::1" || last.Detail != "second factor" || last.Agent != "Mozilla/5.0 \"quoted\"\n=x ip=\"forged\"" || !last.Time.Equal(now.AddDate(0, 0, -6)) {
 		t.Fatalf("fields must survive quoting: %+v", last)
 	}
-	if events, err = ReadLog(filepath.Join(dir, "missing"), now, "login.failed"); err != nil || len(events) != 0 {
-		t.Fatal(events, err)
+	if same, err := ReadLog(dir, now, history.Version, "login.succeeded", "login.failed"); err != nil || !same.Unchanged || same.Events != nil {
+		t.Fatalf("an unchanged log returns only its version: %+v %v", same, err)
 	}
+	write(now, "login.succeeded", "new")
+	if changed, err := ReadLog(dir, now, history.Version, "login.succeeded", "login.failed"); err != nil || changed.Unchanged || changed.Totals["login.succeeded"] != 2 {
+		t.Fatalf("a new event changes the version: %+v %v", changed.Totals, err)
+	}
+	if history, err = ReadLog(filepath.Join(dir, "missing"), now, "", "login.failed"); err != nil || len(history.Events) != 0 {
+		t.Fatal(history, err)
+	}
+}
+
+func TestSecurityLogHistoryTruncated(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), LogDirectory)
+	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.Local)
+	line := Event{Time: now, Name: "login.failed", Detail: "password", Agent: strings.Repeat("a", 120)}.String()
+	if err := AppendLog(dir, now, ""); err != nil {
+		t.Fatal(err)
+	}
+	full := strings.Repeat(line, LogDayBytes/len(line))
+	if err := os.WriteFile(filepath.Join(dir, now.Format("2006-01-02")+".log"), []byte(full), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := AppendLog(dir, now, line); err != nil {
+		t.Fatal(err)
+	}
+	for day := 1; day <= HistoryDays; day++ {
+		if err := os.WriteFile(filepath.Join(dir, now.AddDate(0, 0, -day).Format("2006-01-02")+".log"), []byte(full), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	started := time.Now()
+	history, err := ReadLog(dir, now, "", "login.failed")
+	if err != nil || !history.Truncated || len(history.Events) != historyLimit || history.Totals["login.failed"] != (HistoryDays+1)*(LogDayBytes/len(line)) {
+		t.Fatalf("a full day is counted whole and marked truncated: %v %d %v", history.Truncated, history.Totals["login.failed"], err)
+	}
+	t.Logf("read %d full days in %v", HistoryDays+1, time.Since(started))
 }

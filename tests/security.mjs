@@ -113,6 +113,19 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('.security-login-revoke').length === 1, null, { timeout: 15000 });
     assert.equal((await (await extra.request.get(base + '/api/connection')).json()).authenticated, false, 'Log out did not end the other login');
     await extra.close();
+    // A flood of wrong passwords cannot push out a wrong 2FA code: it comes first, and the list says how many it shows.
+    const stamp = seconds => new Date(Date.now() - seconds * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
+    const flood = [`${stamp(60)} login.failed user="${users[0].name}" ip="203.0.113.9" detail="second factor"`,
+        ...Array.from({ length: 150 }, () => `${stamp(0)} login.failed user="${users[0].name}" ip="203.0.113.7" detail="password"`)].join('\n') + '\n';
+    const logFile = `${users[0].home}/.local/state/tuxee/security-logs/${run('date', ['+%F'])}.log`;
+    run('sh', ['-c', 'cat >> "$1"', 'sh', logFile], flood);
+    const failedSection = loginsView.locator('.security-section').last();
+    await failedSection.locator('.security-login-count').waitFor({ timeout: 15000 });
+    assert.equal(await failedSection.locator('.security-login-count').textContent(), 'Showing 101 of 151');
+    assert.ok(await failedSection.locator('.security-login-list li').first().evaluate(item => item.classList.contains('security-login-severe')), 'wrong 2FA codes come first');
+    assert.equal(await failedSection.locator('.security-login-list li').count(), 101);
+    assert.ok(await failedSection.locator('.security-login-warning + .security-login-count').count(), 'the password warning leads the failed attempts');
+    await loginsView.screenshot({ path: 'test-results/security/logins-flood.png' });
     await loginsView.getByRole('button', { name: 'Close', exact: true }).click();
     assert.equal(await loginsButton.textContent(), 'Active logins: 2');
     // An open modal returns to the password prompt after 15 minutes.

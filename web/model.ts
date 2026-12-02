@@ -414,7 +414,10 @@ function automaticWidthCap(ws: Workspace, panel: Panel, width: number, priority?
     return Math.min(panel.kind === 'files' ? 2 : ws.columns,
         panel.kind === priority ? ws.columns : Math.max(1, Math.floor((panel.kind === 'terminal' ? 1440 : 640) / (width / ws.columns))));
 }
+// Neighbors share the vacated rectangle first; each that grew then takes the
+// largest free rectangle containing it, so it is not stopped at the hole's edge.
 export function expandAfterClose(ws: Workspace, closed: Rect, candidates = ws.panels) {
+    const grown: Panel[] = [];
     for (const panel of candidates.filter(p => !p.minimized).sort((a, b) => a.w * a.h - b.w * b.h || Number(a.kind !== 'terminal') - Number(b.kind !== 'terminal'))) {
         let axis: 'x' | 'y';
         if (panel.y < closed.y + closed.h && panel.y + panel.h > closed.y
@@ -429,8 +432,10 @@ export function expandAfterClose(ws: Workspace, closed: Rect, candidates = ws.pa
             rect[size]++;
             if (backwards) rect[axis]--;
             if (rect.w > maxWidth || !place(ws, panel, rect)) break;
+            if (!grown.includes(panel)) grown.push(panel);
         }
     }
+    for (const panel of grown) place(ws, panel, expandedRect(ws, panel, Math.max(panel.w, panel.kind === 'files' ? 2 : ws.columns)));
 }
 export function screenSnap(ws: Workspace, x: number, y: number, width: number, height: number): Rect | undefined {
     const edge = 18, left = x < edge, right = x > width - edge, top = y < edge, bottom = y > height - edge;

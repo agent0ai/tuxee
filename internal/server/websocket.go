@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -145,6 +146,20 @@ func (s *Server) terminalRoute(w http.ResponseWriter, r *http.Request, session *
 		if err != nil {
 			terminalArchiveFailure(w, err)
 			return
+		}
+		// tail=N returns only the last N lines, for previews that need not move the whole text.
+		if value := r.URL.Query().Get("tail"); value != "" {
+			lines, err := strconv.Atoi(value)
+			if err != nil || lines < 1 || lines > 100000 {
+				failure(w, 400, i18n.New("backend.server.invalidRequestBody"))
+				return
+			}
+			var text files.TerminalArchive
+			if string(archive) != "null" && json.Unmarshal(archive, &text) == nil {
+				text.Text = tailLines(text.Text, lines)
+				jsonResponse(w, 200, text)
+				return
+			}
 		}
 		jsonResponse(w, 200, archive)
 		return
@@ -420,4 +435,17 @@ func (s *Server) terminalRoute(w http.ResponseWriter, r *http.Request, session *
 	default:
 		failure(w, 405, i18n.New("backend.server.methodNotAllowed"))
 	}
+}
+
+// tailLines returns the last count lines of text.
+func tailLines(text string, count int) string {
+	end := len(text)
+	for ; count > 0; count-- {
+		index := strings.LastIndexByte(text[:end], '\n')
+		if index < 0 {
+			return text
+		}
+		end = index
+	}
+	return text[end+1:]
 }

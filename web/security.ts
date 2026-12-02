@@ -7,8 +7,9 @@ type Network = { allowedNetworks: string[]; trustedProxies: string[] };
 type Warning = { shown: () => boolean; dismiss: () => Promise<void>; factorChanged: (enabled: boolean) => void; openFolder: (path: string) => unknown };
 type ActiveLogin = { id: string; created: string; expires: string; ip: string; agent: string; current: boolean };
 type LoginEvent = { time: string; name: string; ip?: string; agent?: string; detail?: string };
-type Logins = { logins?: ActiveLogin[]; history?: LoginEvent[]; historyDays?: number; logs?: string };
-type Status = { user: Factor; canAdmin: boolean; clientIP: string; network?: Network; networkRecoveryCommand?: string; logs?: string; globalLogs?: string; logins?: ActiveLogin[]; history?: LoginEvent[]; historyDays?: number };
+type History = { history?: LoginEvent[]; historyDays?: number; historyTotals?: Record<string, number>; historyTruncated?: boolean; historyVersion?: string };
+type Logins = History & { logins?: ActiveLogin[]; logs?: string };
+type Status = { user: Factor; canAdmin: boolean; clientIP: string; network?: Network; networkRecoveryCommand?: string; logs?: string; globalLogs?: string; logins?: ActiveLogin[] } & History;
 
 // A short product and system name; the full user agent stays in the tooltip.
 function browserName(agent: string) {
@@ -153,7 +154,8 @@ export async function openSecurity(warning: Warning, resume = true) {
     }
     // Active logins come from memory and change without notice; poll while they are visible.
     async function refreshLogins() {
-        const value = await api<Logins>('/security/logins', 'GET', undefined, controller.signal);
+        // An unchanged log answers with its version only and keeps the current history.
+        const value = await api<Logins>(`/security/logins?history=${encodeURIComponent(status.historyVersion || '')}`, 'GET', undefined, controller.signal);
         const before = JSON.stringify([status.logins, status.history]);
         Object.assign(status, value);
         if (JSON.stringify([status.logins, status.history]) === before) return;
@@ -169,13 +171,15 @@ export async function openSecurity(warning: Warning, resume = true) {
         const render = () => {
             const days = status.historyDays || 7, history = status.history || [], failed = failedLogins();
             const scroll = [...body.querySelectorAll('.security-login-list')].map(list => list.scrollTop);
-            const list = (title: string, rows: { time: string; ip?: string; agent?: string; note?: string; id?: string }[], warn = false) => {
+            const list = (title: string, rows: { time: string; ip?: string; agent?: string; note?: string; id?: string; severe?: boolean }[], warn = false, total = rows.length, notice?: HTMLElement) => {
                 const heading = el('h3');
                 if (warn) heading.append(icon('TriangleAlert'));
                 heading.append(title);
+                // The server returns the newest entries of each kind; say when there are more.
+                const count = total > rows.length ? el('p', 'muted security-login-count', t(status.historyTruncated ? 'security.showingAtLeast' : 'security.showing', { shown: rows.length, total })) : undefined;
                 const items = el('ul', 'security-login-list');
                 for (const row of rows) {
-                    const item = el('li'), details = el('div', 'security-login-details');
+                    const item = el('li', row.severe ? 'security-login-severe' : ''), details = el('div', 'security-login-details');
                     const time = el('time', '', formatDateTime(row.time)), address = el('span', 'security-login-address', row.ip || '');
                     time.dateTime = row.time; address.dir = 'ltr';
                     details.append(time, address);
@@ -194,7 +198,7 @@ export async function openSecurity(warning: Warning, resume = true) {
                     }
                     items.append(item);
                 }
-                const block = section(title, rows.length ? items : el('p', 'muted', t('security.noEntries')));
+                const block = section(title, ...[notice, count, rows.length ? items : el('p', 'muted', t('security.noEntries'))].filter((part): part is HTMLElement => part !== undefined));
                 block.firstElementChild!.replaceWith(heading);
                 body.append(block);
             };
@@ -202,13 +206,18 @@ export async function openSecurity(warning: Warning, resume = true) {
             list(t('security.activeLogins', { count: (status.logins || []).length }), (status.logins || []).map(login => ({ time: login.created, ip: login.ip, agent: login.agent, note: login.current ? t('security.thisBrowser') : '', id: login.current ? undefined : login.id })));
             // A sign-in that is still active already appears above.
             const active = (event: LoginEvent) => (status.logins || []).some(login => login.ip === (event.ip || '') && Math.abs(Date.parse(login.created) - Date.parse(event.time)) < 5000);
-            list(t('security.recentLogins', { days }), history.filter(event => event.name === 'login.succeeded' && !active(event)));
-            list(t('security.failedAttempts', { days }), failed.map(event => ({ ...event, note: t(event.detail === 'second factor' ? 'security.wrongCode' : 'security.wrongPassword') })), failed.length > 0);
-            if (failed.some(event => event.detail === 'second factor')) {
-                const warning = el('p', 'security-login-warning', t('security.passwordKnownWarning'));
+            const totals = status.historyTotals || {}, signIns = history.filter(event => event.name === 'login.succeeded');
+            const recent = signIns.filter(event => !active(event));
+            list(t('security.recentLogins', { days }), recent, false, (totals['login.succeeded'] ?? signIns.length) - (signIns.length - recent.length));
+            // A wrong 2FA code means the password was right: those come first, under the warning.
+            const code = failed.filter(event => event.detail === 'second factor'), password = failed.filter(event => event.detail !== 'second factor');
+            let warning: HTMLElement | undefined;
+            if (code.length) {
+                warning = el('p', 'security-login-warning', t('security.passwordKnownWarning'));
                 warning.setAttribute('role', 'status');
-                body.lastElementChild!.append(warning);
             }
+            const rows = [...code.map(event => ({ ...event, note: t('security.wrongCode'), severe: true })), ...password.map(event => ({ ...event, note: t('security.wrongPassword') }))];
+            list(t('security.failedAttempts', { days }), rows, failed.length > 0, Math.max(failed.length, (totals['login.failed'] ?? 0) + (totals['security.unlockFailed'] ?? 0)), warning);
             body.querySelectorAll('.security-login-list').forEach((list, index) => { list.scrollTop = scroll[index] || 0; });
         };
         render();

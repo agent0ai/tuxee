@@ -106,7 +106,7 @@ try {
     await mkdir('test-results', { recursive: true });
     await page.screenshot({ path: 'test-results/retained-desktop.png' });
     const attachedSaved = page.waitForResponse(response => response.url() === base + '/api/settings' && response.request().method() === 'PUT');
-    await row(lost.name).getByRole('button', { name: 'Connect', exact: true }).click();
+    await row(lost.name).getByRole('button', { name: 'Place on desktop', exact: true }).click();
     await page.locator(`.terminal-view[data-terminal="${lost.id}"][data-state=connected]`).waitFor();
     await focused(lost.id);
     await warning(1);
@@ -116,7 +116,7 @@ try {
     assert.ok((await (await api('/me')).json()).settings.workspaces[0].panels.some(panel => panel.terminal === lost.id));
     await openRetained();
     assert.equal(await row(lost.name).count(), 0);
-    await row(ended.name).getByRole('button',{name:'View',exact:true}).click();
+    await row(ended.name).getByRole('button',{name:'Place on desktop',exact:true}).click();
     await page.locator(`.terminal-view[data-terminal="${ended.id}"] .terminal-archive pre`).waitFor(); await focused(ended.id);
     await openRetained();
     await row(attached.name).getByRole('button', { name: 'Close', exact: true }).click();
@@ -127,12 +127,12 @@ try {
     await terminate(ended.name, true);
     await retained.getByText('No lost terminals.', { exact: true }).waitFor();
     await retained.getByRole('tab').nth(1).click();
-    await row(ended.name).getByRole('button',{name:'View',exact:true}).click();
+    await row(ended.name).getByRole('button',{name:'Place on desktop',exact:true}).click();
     await page.locator(`.terminal-view[data-terminal="${ended.id}"]`).last().locator('.terminal-archive pre').waitFor(); await focused(ended.id);
     await openRetained(); await retained.getByRole('tab').nth(1).click();
     const archiveRequested = new Promise(resolve => entered = resolve), archiveHeld = new Promise(resolve => release = resolve);
     await page.route(base+`/api/terminals/${ended.id}/archive`,async route=>{entered(); await archiveHeld; await route.continue();});
-    await row(ended.name).getByRole('button',{name:'View',exact:true}).click(); await archiveRequested;
+    await row(ended.name).getByRole('button',{name:'Place on desktop',exact:true}).click(); await archiveRequested;
     await page.locator(`.terminal-view[data-terminal="${lost.id}"] .xterm-helper-textarea`).focus();
     release(); await page.locator(`.terminal-view[data-terminal="${ended.id}"]`).last().locator('.terminal-archive pre').waitFor();
     await focused(lost.id); await page.unroute(base+`/api/terminals/${ended.id}/archive`);
@@ -149,7 +149,7 @@ try {
     await page.locator('.start-menu [data-action=SquareTerminal]').click();
     await terminate(later.name);
     await retained.getByRole('tab').nth(1).click();
-    await row(later.name).getByRole('button',{name:'View',exact:true}).focus(); await page.keyboard.press('Enter');
+    await row(later.name).getByRole('button',{name:'Place on desktop',exact:true}).focus(); await page.keyboard.press('Enter');
     await page.locator(`.terminal-view[data-terminal="${later.id}"] .terminal-archive pre`).waitFor(); await focused(later.id);
     await page.screenshot({path:'test-results/retained-mobile-focus.png'});
     // A failed inventory request must warn rather than clear the last known status.

@@ -48,8 +48,9 @@ func securityLog(request Request) (Response, error) {
 }
 
 // securityHistory ensures the account's log folder and returns it with the
-// recent sign-ins and failed attempts recorded there.
-func securityHistory() (Response, error) {
+// recent sign-ins and failed attempts recorded there, or only their version when
+// it matches the caller's.
+func securityHistory(version string) (Response, error) {
 	path, err := stateDirectory(security.LogDirectory)
 	if err != nil {
 		return Response{}, err
@@ -58,8 +59,8 @@ func securityHistory() (Response, error) {
 	if err = security.AppendLog(path, now, ""); err != nil {
 		return Response{}, err
 	}
-	events, err := security.ReadLog(path, now, "login.succeeded", "login.failed", "security.unlockFailed")
-	return Response{Path: path, SecurityEvents: events}, err
+	history, err := security.ReadLog(path, now, version, "login.succeeded", "login.failed", "security.unlockFailed")
+	return Response{Path: path, SecurityHistory: &history}, err
 }
 
 func securityOperation(ctx context.Context, request Request) (Response, error) {
@@ -67,7 +68,7 @@ func securityOperation(ctx context.Context, request Request) (Response, error) {
 		return securityLog(request)
 	}
 	if request.Operation == "security-history" {
-		return securityHistory()
+		return securityHistory(request.Version)
 	}
 	home, err := os.UserHomeDir()
 	if err != nil {

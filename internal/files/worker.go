@@ -73,8 +73,8 @@ type Entry struct {
 
 type Response struct {
 	Security *SecurityStatus `json:"security,omitempty"`
-	// SecurityEvents is the account's recent history from its security log.
-	SecurityEvents []security.Event `json:"securityEvents,omitempty"`
+	// SecurityHistory is the account's recent history from its security log.
+	SecurityHistory *security.History `json:"securityHistory,omitempty"`
 	Results        []Response       `json:"results,omitempty"`
 	Editor         *EditorState     `json:"editor,omitempty"`
 	Original       *string          `json:"original,omitempty"`
