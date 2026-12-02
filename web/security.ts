@@ -4,7 +4,7 @@ import './security.css';
 
 type Factor = { enabled: boolean; recoveryRemaining: number; recoveryCodes?: string[] };
 type Network = { allowedNetworks: string[]; trustedProxies: string[] };
-type Warning = { shown: () => boolean; dismiss: () => Promise<void>; factorChanged: (enabled: boolean) => void; openFolder: (path: string) => unknown };
+type Warning = { shown: () => boolean; dismiss: () => Promise<void>; factorChanged: (enabled: boolean) => void; openFolder: (path: string) => unknown; failuresSeen: () => string | undefined; markFailuresSeen: (time: string) => Promise<void> };
 type ActiveLogin = { id: string; created: string; expires: string; ip: string; agent: string; current: boolean };
 type LoginEvent = { time: string; name: string; ip?: string; agent?: string; detail?: string };
 type History = { history?: LoginEvent[]; historyDays?: number; historyTotals?: Record<string, number>; historyTruncated?: boolean; historyVersion?: string };
@@ -139,93 +139,113 @@ export async function openSecurity(warning: Warning, resume = true) {
         return block;
     }
     // An icon-and-label button whose label states the current value.
-    function stateButton(target: HTMLButtonElement, label: string, name: 'CircleCheck' | 'CircleAlert' | 'Monitor' | 'TriangleAlert' | 'FolderOpen', tone = '') {
+    function stateButton(target: HTMLButtonElement, label: string, name: 'CircleCheck' | 'CircleAlert' | 'Monitor' | 'TriangleAlert' | 'FolderOpen' | 'ShieldAlert' | 'ShieldCheck', tone = '') {
         target.title = label; target.setAttribute('aria-label', label);
         target.replaceChildren(icon(name), label);
         target.dataset.tone = tone;
         return target;
     }
-    let loginsButton: HTMLButtonElement | undefined, renderLogins: (() => void) | undefined;
+    let loginsButton: HTMLButtonElement | undefined, failedButton: HTMLButtonElement | undefined;
+    const renderers = new Set<() => void>();
     const failedLogins = () => (status.history || []).filter(event => event.name !== 'login.succeeded');
-    function updateLoginsButton() {
-        if (!loginsButton?.isConnected) return;
-        const warn = failedLogins().length > 0;
-        stateButton(loginsButton, t('security.activeLogins', { count: (status.logins || []).length }), warn ? 'TriangleAlert' : 'Monitor', warn ? 'warning' : '');
+    const failedTotal = () => Math.max(failedLogins().length, (status.historyTotals?.['login.failed'] ?? 0) + (status.historyTotals?.['security.unlockFailed'] ?? 0));
+    // The newest failure; the warning shows only while it is newer than the one last seen in Failed logins.
+    const newestFailure = () => failedLogins().reduce((newest, event) => event.time > newest ? event.time : newest, '');
+    const unseenFailures = () => { const newest = newestFailure(), seen = warning.failuresSeen(); return !!newest && (!seen || Date.parse(newest) > Date.parse(seen)); };
+    function updateLoginsButtons() {
+        if (loginsButton?.isConnected) stateButton(loginsButton, t('security.activeLogins', { count: (status.logins || []).length }), 'Monitor');
+        if (failedButton?.isConnected) {
+            const count = failedTotal(), unseen = unseenFailures();
+            stateButton(failedButton, t('security.failedLogins', { count }), unseen ? 'TriangleAlert' : count ? 'ShieldAlert' : 'ShieldCheck', unseen ? 'warning' : '');
+        }
     }
     // Active logins come from memory and change without notice; poll while they are visible.
     async function refreshLogins() {
         // An unchanged log answers with its version only and keeps the current history.
         const value = await api<Logins>(`/security/logins?history=${encodeURIComponent(status.historyVersion || '')}`, 'GET', undefined, controller.signal);
-        const before = JSON.stringify([status.logins, status.history]);
+        const before = JSON.stringify([status.logins, status.history, status.historyTotals]);
         Object.assign(status, value);
-        if (JSON.stringify([status.logins, status.history]) === before) return;
-        updateLoginsButton(); renderLogins?.();
+        if (JSON.stringify([status.logins, status.history, status.historyTotals]) === before) return;
+        for (const render of renderers) render();
+        updateLoginsButtons();
     }
     const poll = setInterval(() => {
-        if (!busy && (renderLogins || current === 'user')) refreshLogins().catch(() => {});
+        if (!busy && (renderers.size || current === 'user')) refreshLogins().catch(() => {});
     }, loginsRefreshMs);
-    // Active logins plus the last days' sign-ins and failed attempts from the account's log.
-    function showLogins() {
-        const body = el('div', 'security-settings security-logins');
-        const view = modal(t('security.logins'), body);
-        const render = () => {
-            const days = status.historyDays || 7, history = status.history || [], failed = failedLogins();
-            const scroll = [...body.querySelectorAll('.security-login-list')].map(list => list.scrollTop);
-            const list = (title: string, rows: { time: string; ip?: string; agent?: string; note?: string; id?: string; severe?: boolean }[], warn = false, total = rows.length, notice?: HTMLElement) => {
-                const heading = el('h3');
-                if (warn) heading.append(icon('TriangleAlert'));
-                heading.append(title);
-                // The server returns the newest entries of each kind; say when there are more.
-                const count = total > rows.length ? el('p', 'muted security-login-count', t(status.historyTruncated ? 'security.showingAtLeast' : 'security.showing', { shown: rows.length, total })) : undefined;
-                const items = el('ul', 'security-login-list');
-                for (const row of rows) {
-                    const item = el('li', row.severe ? 'security-login-severe' : ''), details = el('div', 'security-login-details');
-                    const time = el('time', '', formatDateTime(row.time)), address = el('span', 'security-login-address', row.ip || '');
-                    time.dateTime = row.time; address.dir = 'ltr';
-                    details.append(time, address);
-                    if (row.note) details.append(el('span', 'security-login-note', row.note));
-                    if (row.agent) { const agent = el('span', 'muted security-login-agent', browserName(row.agent)); agent.title = row.agent; agent.dir = 'ltr'; details.append(agent); }
-                    item.append(details);
-                    if (row.id) {
-                        const label = t('security.logOutSession'), id = row.id;
-                        const revoke = button(label, 'LogOut', async () => {
-                            revoke.disabled = true;
-                            try { await api('/security/logins', 'DELETE', { id }, controller.signal); await refreshLogins(); }
-                            finally { revoke.disabled = false; }
-                        }, 'security-login-revoke');
-                        revoke.append(label);
-                        item.append(revoke);
-                    }
-                    items.append(item);
-                }
-                const block = section(title, ...[notice, count, rows.length ? items : el('p', 'muted', t('security.noEntries'))].filter((part): part is HTMLElement => part !== undefined));
-                block.firstElementChild!.replaceWith(heading);
-                body.append(block);
-            };
-            body.replaceChildren();
-            list(t('security.activeLogins', { count: (status.logins || []).length }), (status.logins || []).map(login => ({ time: login.created, ip: login.ip, agent: login.agent, note: login.current ? t('security.thisBrowser') : '', id: login.current ? undefined : login.id })));
-            // A sign-in that is still active already appears above.
-            const active = (event: LoginEvent) => (status.logins || []).some(login => login.ip === (event.ip || '') && Math.abs(Date.parse(login.created) - Date.parse(event.time)) < 5000);
-            const totals = status.historyTotals || {}, signIns = history.filter(event => event.name === 'login.succeeded');
-            const recent = signIns.filter(event => !active(event));
-            list(t('security.recentLogins', { days }), recent, false, (totals['login.succeeded'] ?? signIns.length) - (signIns.length - recent.length));
-            // A wrong 2FA code means the password was right: those come first, under the warning.
-            const code = failed.filter(event => event.detail === 'second factor'), password = failed.filter(event => event.detail !== 'second factor');
-            let warning: HTMLElement | undefined;
-            if (code.length) {
-                warning = el('p', 'security-login-warning', t('security.passwordKnownWarning'));
-                warning.setAttribute('role', 'status');
+    type Row = { time: string; ip?: string; agent?: string; note?: string; id?: string; severe?: boolean };
+    // A titled list of login rows; total above the row count says that only the newest are shown.
+    function loginList(body: HTMLElement, title: string, rows: Row[], warn = false, total = rows.length, notice?: HTMLElement) {
+        const heading = el('h3');
+        if (warn) heading.append(icon('TriangleAlert'));
+        heading.append(title);
+        const count = total > rows.length ? el('p', 'muted security-login-count', t(status.historyTruncated ? 'security.showingAtLeast' : 'security.showing', { shown: rows.length, total })) : undefined;
+        const items = el('ul', 'security-login-list');
+        for (const row of rows) {
+            const item = el('li', row.severe ? 'security-login-severe' : ''), details = el('div', 'security-login-details');
+            const time = el('time', '', formatDateTime(row.time)), address = el('span', 'security-login-address', row.ip || '');
+            time.dateTime = row.time; address.dir = 'ltr';
+            details.append(time, address);
+            if (row.note) details.append(el('span', 'security-login-note', row.note));
+            if (row.agent) { const agent = el('span', 'muted security-login-agent', browserName(row.agent)); agent.title = row.agent; agent.dir = 'ltr'; details.append(agent); }
+            item.append(details);
+            if (row.id) {
+                const label = t('security.logOutSession'), id = row.id;
+                const revoke = button(label, 'LogOut', async () => {
+                    revoke.disabled = true;
+                    try { await api('/security/logins', 'DELETE', { id }, controller.signal); await refreshLogins(); }
+                    finally { revoke.disabled = false; }
+                }, 'security-login-revoke');
+                revoke.append(label);
+                item.append(revoke);
             }
-            const rows = [...code.map(event => ({ ...event, note: t('security.wrongCode'), severe: true })), ...password.map(event => ({ ...event, note: t('security.wrongPassword') }))];
-            list(t('security.failedAttempts', { days }), rows, failed.length > 0, Math.max(failed.length, (totals['login.failed'] ?? 0) + (totals['security.unlockFailed'] ?? 0)), warning);
+            items.append(item);
+        }
+        const block = section(title, ...[notice, count, rows.length ? items : el('p', 'muted', t('security.noEntries'))].filter((part): part is HTMLElement => part !== undefined));
+        block.firstElementChild!.replaceWith(heading);
+        body.append(block);
+    }
+    // A modal that re-renders in place while polling, preserving list scroll.
+    function loginsModal(title: string, fill: (body: HTMLElement) => void) {
+        const body = el('div', 'security-settings security-logins');
+        const view = modal(title, body);
+        const render = () => {
+            const scroll = [...body.querySelectorAll('.security-login-list')].map(list => list.scrollTop);
+            body.replaceChildren(); fill(body);
             body.querySelectorAll('.security-login-list').forEach((list, index) => { list.scrollTop = scroll[index] || 0; });
         };
         render();
-        renderLogins = render;
+        renderers.add(render);
         refreshLogins().catch(() => {});
         view.setFooter(button(t('common.close'), undefined, view.close));
-        view.dialog.addEventListener('close', () => { if (renderLogins === render) renderLogins = undefined; }, { once: true });
+        view.dialog.addEventListener('close', () => renderers.delete(render), { once: true });
         dialog.dialog.addEventListener('close', view.close, { once: true });
+    }
+    // Active logins plus the last days' sign-ins that are no longer active.
+    function showLogins() {
+        loginsModal(t('security.activeLoginsTitle'), body => {
+            const days = status.historyDays || 7, history = status.history || [];
+            loginList(body, t('security.activeLogins', { count: (status.logins || []).length }), (status.logins || []).map(login => ({ time: login.created, ip: login.ip, agent: login.agent, note: login.current ? t('security.thisBrowser') : '', id: login.current ? undefined : login.id })));
+            // A sign-in that is still active already appears above.
+            const active = (event: LoginEvent) => (status.logins || []).some(login => login.ip === (event.ip || '') && Math.abs(Date.parse(login.created) - Date.parse(event.time)) < 5000);
+            const signIns = history.filter(event => event.name === 'login.succeeded'), recent = signIns.filter(event => !active(event));
+            loginList(body, t('security.recentLogins', { days }), recent, false, (status.historyTotals?.['login.succeeded'] ?? signIns.length) - (signIns.length - recent.length));
+        });
+    }
+    // Failed attempts from the account's log. Viewing them marks the newest as seen, which clears the warning.
+    function showFailedLogins() {
+        loginsModal(t('security.failedLoginsTitle'), body => {
+            const days = status.historyDays || 7, failed = failedLogins();
+            // A wrong 2FA code means the password was right: those come first, under the warning.
+            const code = failed.filter(event => event.detail === 'second factor'), password = failed.filter(event => event.detail !== 'second factor');
+            let notice: HTMLElement | undefined;
+            if (code.length) {
+                notice = el('p', 'security-login-warning', t('security.passwordKnownWarning'));
+                notice.setAttribute('role', 'status');
+            }
+            const rows = [...code.map(event => ({ ...event, note: t('security.wrongCode'), severe: true })), ...password.map(event => ({ ...event, note: t('security.wrongPassword') }))];
+            loginList(body, t('security.failedAttempts', { days }), rows, code.length > 0, failedTotal(), notice);
+            if (unseenFailures()) warning.markFailuresSeen(newestFailure()).then(updateLoginsButtons, () => {});
+        });
     }
     // Opens the daily security-log folder in a file browser.
     function logsSection(path: string) {
@@ -242,11 +262,14 @@ export async function openSecurity(warning: Warning, resume = true) {
         const factor = section(t('security.twoFactor'), row);
         if (enabled) factor.append(el('p', 'muted', t('security.recoveryRemaining', { count: status.user.recoveryRemaining })));
         panel.replaceChildren(factor);
-        loginsButton = undefined;
+        loginsButton = failedButton = undefined;
         if (status.logins) {
             loginsButton = button('', undefined, showLogins, 'security-action security-logins-button');
-            panel.append(section(t('security.logins'), loginsButton));
-            updateLoginsButton();
+            failedButton = button('', undefined, showFailedLogins, 'security-action security-failed-button');
+            const buttons = el('div', 'security-actions');
+            buttons.append(loginsButton, failedButton);
+            panel.append(section(t('security.logins'), buttons));
+            updateLoginsButtons();
         }
         if (status.logs) panel.append(logsSection(status.logs));
         if (!enabled && warning.shown()) {

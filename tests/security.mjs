@@ -99,11 +99,14 @@ try {
     assert.equal(await dialog.locator('[name=password]').count(), 0, 'reopening shortly after closing asked for the password again');
     // Logins refresh while visible and other logins can be logged out.
     await mkdir('test-results/security', { recursive: true });
-    const loginsButton = dialog.locator('.security-logins-button');
+    const loginsButton = dialog.locator('.security-logins-button'), failedButton = dialog.locator('.security-failed-button');
     assert.equal(await loginsButton.textContent(), 'Active logins: 2');
+    assert.equal(await failedButton.textContent(), 'Failed logins: 0');
+    assert.equal(await failedButton.getAttribute('data-tone'), '', 'no warning without failed logins');
     await dialog.screenshot({ path: 'test-results/security/user-sections.png' });
     await loginsButton.click();
-    const loginsView = page.getByRole('dialog', { name: 'Logins', exact: true }); await loginsView.waitFor();
+    const loginsView = page.getByRole('dialog', { name: 'Active logins', exact: true }); await loginsView.waitFor();
+    assert.equal(await loginsView.locator('.security-section').count(), 2, 'active and recent logins only');
     assert.equal(await loginsView.locator('.security-login-revoke').count(), 1, 'only other logins can be logged out');
     const extra = await browser.newContext();
     assert.equal((await extra.request.post(base + '/api/login', { data: { username: users[0].name, password: users[0].password }, headers: { 'X-Tuxee-Client': 'web' } })).status(), 200);
@@ -113,21 +116,37 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('.security-login-revoke').length === 1, null, { timeout: 15000 });
     assert.equal((await (await extra.request.get(base + '/api/connection')).json()).authenticated, false, 'Log out did not end the other login');
     await extra.close();
+    await loginsView.getByRole('button', { name: 'Close', exact: true }).click();
     // A flood of wrong passwords cannot push out a wrong 2FA code: it comes first, and the list says how many it shows.
     const stamp = seconds => new Date(Date.now() - seconds * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
     const flood = [`${stamp(60)} login.failed user="${users[0].name}" ip="203.0.113.9" detail="second factor"`,
         ...Array.from({ length: 150 }, () => `${stamp(0)} login.failed user="${users[0].name}" ip="203.0.113.7" detail="password"`)].join('\n') + '\n';
     const logFile = `${users[0].home}/.local/state/tuxee/security-logs/${run('date', ['+%F'])}.log`;
     run('sh', ['-c', 'cat >> "$1"', 'sh', logFile], flood);
-    const failedSection = loginsView.locator('.security-section').last();
+    // New failures warn on the Failed logins button only, with the period's total.
+    await page.waitForFunction(() => document.querySelector('.security-failed-button')?.dataset.tone === 'warning', null, { timeout: 15000 });
+    assert.equal(await failedButton.textContent(), 'Failed logins: 151');
+    assert.equal(await loginsButton.getAttribute('data-tone'), '', 'Active logins never warns');
+    await dialog.screenshot({ path: 'test-results/security/logins-buttons-warning.png' });
+    await failedButton.click();
+    const failedView = page.getByRole('dialog', { name: 'Failed logins', exact: true }); await failedView.waitFor();
+    const failedSection = failedView.locator('.security-section').last();
     await failedSection.locator('.security-login-count').waitFor({ timeout: 15000 });
     assert.equal(await failedSection.locator('.security-login-count').textContent(), 'Showing 101 of 151');
     assert.ok(await failedSection.locator('.security-login-list li').first().evaluate(item => item.classList.contains('security-login-severe')), 'wrong 2FA codes come first');
     assert.equal(await failedSection.locator('.security-login-list li').count(), 101);
     assert.ok(await failedSection.locator('.security-login-warning + .security-login-count').count(), 'the password warning leads the failed attempts');
-    await loginsView.screenshot({ path: 'test-results/security/logins-flood.png' });
-    await loginsView.getByRole('button', { name: 'Close', exact: true }).click();
+    await failedView.screenshot({ path: 'test-results/security/logins-flood.png' });
+    // Opening Failed logins marks them seen: the warning stays away until a newer failure.
+    await page.waitForFunction(() => document.querySelector('.security-failed-button')?.dataset.tone === '');
+    await failedView.getByRole('button', { name: 'Close', exact: true }).click();
     assert.equal(await loginsButton.textContent(), 'Active logins: 2');
+    assert.equal(await failedButton.textContent(), 'Failed logins: 151');
+    assert.ok((await (await api(0, '/me')).json()).settings.failedLoginsSeen, 'seen time is saved per account');
+    await dialog.screenshot({ path: 'test-results/security/logins-buttons-seen.png' });
+    run('sh', ['-c', 'cat >> "$1"', 'sh', logFile], `${stamp(-1)} login.failed user="${users[0].name}" ip="203.0.113.8" detail="password"\n`);
+    await page.waitForFunction(() => document.querySelector('.security-failed-button')?.dataset.tone === 'warning', null, { timeout: 15000 });
+    assert.equal(await failedButton.textContent(), 'Failed logins: 152');
     // An open modal returns to the password prompt after 15 minutes.
     const timed = await appPage(contexts[0]); await timed.clock.install();
     await timed.goto(base); await timed.locator('.topbar').waitFor();

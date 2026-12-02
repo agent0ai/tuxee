@@ -36,6 +36,7 @@
 .security-action { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 8px; background: var(--raised); }
 .security-action:hover { background: var(--accent-bg); }
 .security-action > svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
+.security-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .security-action[data-tone=on] > svg { color: var(--accent); }
 .security-action[data-tone=warning] > svg, .security-logins h3 > svg { color: var(--warning); }
 .security-logins { display: flex; flex-direction: column; }

@@ -29,6 +29,8 @@ export type Workspace = {
 export type Settings = {
     howToSeen?: boolean;
     twoFactorWarningDismissed?: boolean;
+    // Time of the newest failed login the user has seen in Security's Failed logins.
+    failedLoginsSeen?: string;
     shortcuts?: ShortcutBindings;
     commandShortcuts?: CommandShortcut[];
     closedTerminalHistoryHours?: number;

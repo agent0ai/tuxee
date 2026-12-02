@@ -1503,6 +1503,12 @@ function securityDialog() {
         },
         factorChanged: enabled => { twoFactor = enabled; updateMenuWarnings(); },
         openFolder: path => mounted && openFileBrowser(mounted, path).catch(error => notify(error)),
+        failuresSeen: () => settings.failedLoginsSeen,
+        markFailuresSeen: async time => {
+            const value = settings, previous = value.failedLoginsSeen;
+            value.failedLoginsSeen = time;
+            try { await save(); } catch (error) { value.failedLoginsSeen = previous; throw error; }
+        },
     });
 }
 type MenuCount = { count: number; label: string };
