@@ -47,6 +47,8 @@ try {
         return { context, api, refresh: async () => { csrf = (await (await api('/connection')).json()).csrf; } };
     };
     const main = await signIn(), other = await signIn();
+    assert.equal((await main.api('/security/unlock', 'POST', { password })).status(), 200);
+    assert.equal((await main.api('/security/inactivity', 'PUT', { minutes: 5 })).status(), 200);
     assert.equal((await main.api('/reset')).status(), 200);
     assert.equal((await main.context.request.get(base + '/reset')).status(), 200);
     const anonymous = await browser.newContext();
@@ -130,6 +132,7 @@ try {
 
     // Defaults, backup contents, terminated processes and untouched files.
     await main.refresh();
+    assert.equal((await (await main.api('/connection')).json()).trackActivity, undefined, 'reset turns off the idle timeout');
     const after = await (await main.api('/me')).json();
     assert.notEqual(after.settings.serverName, 'Before reset');
     assert.ok(!after.settings.workspaces.some(workspace => workspace.name === 'Before reset'));
@@ -140,6 +143,7 @@ try {
     assert.equal(backups.length, 1);
     const backup = home + '/tuxee-backups/' + backups[0];
     assert.equal(await readFile(backup + '/config/settings.json', 'utf8'), broken);
+    assert.deepEqual(JSON.parse(await readFile(backup + '/config/login-inactivity.json', 'utf8')), { minutes: 5 });
     assert.ok(existsSync(`${backup}/state/terminals/${terminal.id}/meta.json`), 'terminal history is backed up');
     const meta = JSON.parse(await readFile(backup + '/backup.json', 'utf8'));
     assert.equal(meta.config, home + '/.config/tuxee'); assert.equal(meta.state, home + '/.local/state/tuxee');

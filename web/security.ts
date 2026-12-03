@@ -12,15 +12,15 @@ type Warning = {
     failuresSeen: () => string | undefined;
     markFailuresSeen: (time: string) => Promise<void>;
     failureNotifications: () => boolean;
-    setFailureNotifications: (enabled: boolean) => Promise<void>;
     loginExpiryDays: () => number;
-    setLoginExpiryDays: (days: number) => Promise<void>;
+    saveLoginPreferences: (days: number, notifications: boolean) => Promise<void>;
+    inactivityChanged: (minutes: number) => void;
 };
 type ActiveLogin = { id: string; created: string; expires?: string; ip: string; agent: string; current: boolean };
 type LoginEvent = { time: string; name: string; ip?: string; agent?: string; detail?: string };
 type History = { history?: LoginEvent[]; historyDays?: number; historyTotals?: Record<string, number>; historyTruncated?: boolean; historyVersion?: string };
 type Logins = History & { logins?: ActiveLogin[]; logs?: string };
-type Status = { user: Factor; canAdmin: boolean; clientIP: string; network?: Network; networkRecoveryCommand?: string; logs?: string; globalLogs?: string; logins?: ActiveLogin[] } & History;
+type Status = { user: Factor; canAdmin: boolean; clientIP: string; network?: Network; networkRecoveryCommand?: string; logs?: string; globalLogs?: string; logins?: ActiveLogin[]; inactivityMinutes: number } & History;
 
 // A short product and system name; the full user agent stays in the tooltip.
 function browserName(agent: string) {
@@ -31,8 +31,8 @@ function browserName(agent: string) {
     return `${names[product[1]] || product[1]} ${product[2]}${system ? ' · ' + system : ''}`;
 }
 
-const field = (key: string, input: HTMLInputElement | HTMLTextAreaElement) => {
-    const label = el('label', 'field'); label.append(el('span', '', t(key)), input); return label;
+const field = (key: string, input: HTMLInputElement | HTMLTextAreaElement, vars?: Parameters<typeof t>[1]) => {
+    const label = el('label', 'field'); label.append(el('span', '', t(key, vars)), input); return label;
 };
 const password = () => { const input = el('input'); input.type = 'password'; input.autocomplete = 'current-password'; input.name = 'password'; input.required = true; return input; };
 const code = () => { const input = el('input'); input.name = 'code'; input.autocomplete = 'one-time-code'; input.required = true; input.spellcheck = false; input.autocapitalize = 'off'; return input; };
@@ -46,7 +46,7 @@ function authenticateSecurity(): Promise<number> {
         const controller = new AbortController();
         const next = button(t('common.continue'), undefined, undefined, 'primary');
         next.type = 'submit';
-        const actions = el('div', 'dialog-actions'); actions.append(button(t('common.cancel'), undefined, close), next);
+        const actions = el('div', 'actions'); actions.append(button(t('common.cancel'), undefined, close), next);
         setFooter(actions, form);
         let challenge = '';
         dialog.addEventListener('close', () => {
@@ -125,7 +125,7 @@ export async function openSecurity(warning: Warning, resume = true) {
         const form = el('form', 'security-form'), notice = el('p', 'error');
         notice.setAttribute('role', 'alert');
         const save = button(action, undefined, undefined, 'primary'); save.type = 'submit';
-        const actions = el('div', 'dialog-actions'); actions.append(button(t('common.cancel'), undefined, modalView.close), save);
+        const actions = el('div', 'actions'); actions.append(button(t('common.cancel'), undefined, modalView.close), save);
         modalView.setFooter(actions, form);
         const main = target === panel;
         let submitting = false;
@@ -262,38 +262,62 @@ export async function openSecurity(warning: Warning, resume = true) {
         const open = stateButton(button('', undefined, () => { dialog.close(); return warning.openFolder(path); }, 'security-action security-logs'), t('security.openLogs'), 'FolderOpen');
         return section(t('security.logsHeading'), open);
     }
-    function loginExpiryForm() {
-        const form = el('form', 'security-form'), days = el('input'), never = el('input');
-        const save = button(t('common.save'), undefined, undefined, 'primary');
-        days.type = 'number'; days.name = 'loginExpiryDays'; days.min = '1';
-        days.max = String(Number.MAX_SAFE_INTEGER); days.step = '1'; days.required = true;
-        never.type = 'checkbox'; never.name = 'loginNeverExpires'; never.setAttribute('role', 'switch');
+    function loginPreferences() {
+        const form = el('form', 'security-login-preferences'), save = button(t('common.save'), undefined, undefined, 'primary');
+        const actions = el('div', 'actions'), error = el('p', 'error');
+        const never = 0;
+        function timeout(name: string, value: number) {
+            const input = el('input');
+            input.type = 'number'; input.name = name; input.min = String(never);
+            input.max = String(Number.MAX_SAFE_INTEGER); input.step = '1'; input.required = true;
+            input.value = String(value);
+            return input;
+        }
+        let savedDays = warning.loginExpiryDays(), savedNotifications = warning.failureNotifications();
+        const days = timeout('loginExpiryDays', savedDays);
+        const minutes = timeout('loginInactivityMinutes', status.inactivityMinutes);
+        const notifications = el('input'); notifications.type = 'checkbox'; notifications.name = 'failedLoginNotifications';
+        notifications.setAttribute('role', 'switch'); notifications.checked = savedNotifications;
+        const notifyLabel = el('label', 'settings-switch');
+        notifyLabel.append(notifications, el('span', '', t('security.failedLoginNotifications')));
+        error.setAttribute('role', 'alert');
+        form.append(field('security.loginExpiryDays', days, { never }), field('security.inactivityMinutes', minutes, { never }), notifyLabel, error);
         save.type = 'submit';
-        let saved = warning.loginExpiryDays();
-        never.checked = saved === 0;
-        days.value = saved ? String(saved) : '';
-        const neverLabel = el('label', 'settings-switch');
-        neverLabel.append(never, el('span', '', t('security.loginNeverExpires')));
-        const actions = el('div', 'security-actions security-expiry-actions');
-        actions.append(neverLabel, save);
-        const refresh = () => {
-            days.disabled = never.checked;
-            save.disabled = (never.checked ? 0 : days.valueAsNumber) === saved;
-        };
-        never.onchange = days.oninput = refresh;
-        refresh();
-        form.append(field('security.loginExpiryDays', days), actions);
+        actions.append(save);
+        const dirty = () => days.valueAsNumber !== savedDays || notifications.checked !== savedNotifications;
+        const refresh = () => { save.disabled = busy || (!dirty() && minutes.valueAsNumber === status.inactivityMinutes); };
+        form.oninput = refresh;
         form.onsubmit = async event => {
             event.preventDefault();
             if (save.disabled) return;
-            const value = never.checked ? 0 : days.valueAsNumber;
-            days.disabled = never.disabled = save.disabled = true;
-            try { await warning.setLoginExpiryDays(value); saved = value; }
-            catch (error) { notify(error, form); }
-            finally { never.disabled = false; refresh(); }
+            error.textContent = '';
+            const daysValue = days.valueAsNumber, minutesValue = minutes.valueAsNumber, notifyValue = notifications.checked;
+            busy = true;
+            for (const control of [days, minutes, notifications, ...tabButtons]) control.disabled = true;
+            refresh();
+            try {
+                if (dirty()) {
+                    await warning.saveLoginPreferences(daysValue, notifyValue);
+                    savedDays = daysValue;
+                    savedNotifications = notifyValue;
+                }
+                if (minutesValue !== status.inactivityMinutes) {
+                    const result = await api<{ minutes: number }>('/security/inactivity', 'PUT', { minutes: minutesValue }, controller.signal);
+                    status.inactivityMinutes = result.minutes;
+                    warning.inactivityChanged(result.minutes);
+                }
+            } catch (failure) {
+                if (!controller.signal.aborted) error.textContent = errorText(failure);
+            } finally {
+                busy = false;
+                for (const control of [days, minutes, notifications, ...tabButtons]) control.disabled = false;
+                refresh();
+            }
         };
-        return form;
+        refresh();
+        return { form, actions };
     }
+    const preferences = loginPreferences();
     function userSettings() {
         const enabled = status.user.enabled;
         const row = el('div', 'security-status-row');
@@ -310,18 +334,7 @@ export async function openSecurity(warning: Warning, resume = true) {
             failedButton = button('', undefined, showFailedLogins, 'security-action security-failed-button');
             const buttons = el('div', 'security-actions');
             buttons.append(loginsButton, failedButton);
-            // Off keeps failed attempts in the log and the Failed logins warning, without inbox notices.
-            const toggle = el('input'); toggle.type = 'checkbox'; toggle.name = 'failedLoginNotifications';
-            toggle.setAttribute('role', 'switch'); toggle.checked = warning.failureNotifications();
-            const notifyLabel = el('label', 'settings-switch security-notify-switch');
-            notifyLabel.append(toggle, el('span', '', t('security.failedLoginNotifications')));
-            toggle.onchange = async () => {
-                toggle.disabled = true;
-                try { await warning.setFailureNotifications(toggle.checked); }
-                catch (error) { toggle.checked = !toggle.checked; notify(error, notifyLabel); }
-                finally { toggle.disabled = false; }
-            };
-            panel.append(section(t('security.logins'), buttons, notifyLabel, loginExpiryForm()));
+            panel.append(section(t('security.logins'), buttons, preferences.form));
             updateLoginsButtons();
         }
         if (status.logs) panel.append(logsSection(status.logs));
@@ -337,7 +350,7 @@ export async function openSecurity(warning: Warning, resume = true) {
             banner.append(icon('TriangleAlert'), text, dismiss);
             panel.prepend(banner);
         }
-        dialog.setFooter();
+        dialog.setFooter(preferences.actions, preferences.form);
     }
     async function changeFactor(enabled: boolean) {
         if (busy) return;

@@ -43,6 +43,19 @@ if (boot) {
 const hostname = document.querySelector<HTMLMetaElement>('meta[name="tuxee-hostname"]')!.content;
 let user: User, settings: Settings, twoFactor: boolean | undefined;
 let loggedIn = false, loggingOut = false, resetEpoch = '', saveTimer: ReturnType<typeof setTimeout> | undefined, savePromise = Promise.resolve();
+let trackActivity = false, lastActivitySent = -Infinity;
+function reportActivity(event: Event) {
+    if (!loggedIn || !trackActivity || !event.isTrusted) return;
+    const now = performance.now();
+    if (now - lastActivitySent < 1000) return;
+    lastActivitySent = now;
+    const request = new AbortController();
+    const timeout = setTimeout(() => request.abort(), 4000);
+    void api('/activity', 'POST', undefined, request.signal).catch(() => {}).finally(() => clearTimeout(timeout));
+}
+for (const name of ['pointerdown', 'click', 'keydown', 'beforeinput']) {
+    window.addEventListener(name, reportActivity, { capture: true });
+}
 let monitoring: Monitoring | undefined;
 let connection: BackendConnection | undefined;
 let updates: Updates | undefined;
@@ -145,6 +158,7 @@ function showLogin() {
     stopTerminalPolling();
     terminalSessions = []; terminalError = ''; terminalLoaded = false;
     loggedIn = false;
+    trackActivity = false;
     updateTitle();
     setColorMarker();
     applyVisuals('');
@@ -1527,16 +1541,18 @@ function securityDialog() {
             try { await save(); } catch (error) { value.failedLoginsSeen = previous; throw error; }
         },
         failureNotifications: () => settings.failedLoginNotifications !== false,
+        inactivityChanged: minutes => { trackActivity = minutes > 0; },
         loginExpiryDays: () => settings.loginExpiryDays ?? 7,
-        setLoginExpiryDays: async days => {
-            const value = settings, previous = value.loginExpiryDays;
-            value.loginExpiryDays = days;
-            try { await save(); } catch (error) { value.loginExpiryDays = previous; throw error; }
-        },
-        setFailureNotifications: async enabled => {
-            const value = settings, previous = value.failedLoginNotifications;
+        saveLoginPreferences: async (days, enabled) => {
+            const value = settings, previousDays = value.loginExpiryDays, previousNotifications = value.failedLoginNotifications;
+            if (days !== (previousDays ?? 7)) value.loginExpiryDays = days;
             if (enabled) delete value.failedLoginNotifications; else value.failedLoginNotifications = false;
-            try { await save(); } catch (error) { if (previous === undefined) delete value.failedLoginNotifications; else value.failedLoginNotifications = previous; throw error; }
+            try { await save(); }
+            catch (error) {
+                value.loginExpiryDays = previousDays;
+                value.failedLoginNotifications = previousNotifications;
+                throw error;
+            }
         },
     });
 }
@@ -2099,6 +2115,7 @@ document.addEventListener('visibilitychange', () => { void refreshTerminals(); }
 window.addEventListener('focus', () => { void refreshTerminals(); });
 window.addEventListener('pagehide', () => { disconnectEvents?.(); disposeShortcuts(); clearFileCut(); audio.available(false); updates?.dispose(); inbox?.dispose(); connection?.dispose(); stopTerminalPolling(); monitoring?.dispose(); disposeViews(); cancelTransfers(); });
 connection = new BackendConnection(async (session, signal) => {
+    trackActivity = session.trackActivity === true;
     if (!loggedIn) await load(signal);
     // A configuration reset replaced this account's state; never save this tab's stale layout.
     else if ((session.reset ?? '') !== resetEpoch) location.reload();

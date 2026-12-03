@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"net/http"
 	"net/netip"
 	"slices"
@@ -223,6 +224,9 @@ func (s *Server) securityOperation(w http.ResponseWriter, r *http.Request, sessi
 		}
 		admin := s.securityAdmin(ctx, session.user) == nil
 		response := map[string]any{"user": result.Security, "canAdmin": admin, "clientIP": s.clientIP(r)}
+		s.mu.Lock()
+		response["inactivityMinutes"] = max(0, session.inactivityMinutes)
+		s.mu.Unlock()
 		s.addSecurityLogins(ctx, session, response, "")
 		if admin && s.SecurityLogs != "" && security.AppendLog(s.SecurityLogs, time.Now(), "") == nil {
 			response["globalLogs"] = s.SecurityLogs
@@ -239,6 +243,28 @@ func (s *Server) securityOperation(w http.ResponseWriter, r *http.Request, sessi
 			}
 		}
 		jsonResponse(w, 200, response)
+		return
+	}
+	if r.URL.Path == "/api/security/inactivity" && r.Method == "PUT" {
+		var input struct {
+			Minutes *int `json:"minutes"`
+		}
+		if err := decode(w, r, &input, 1024); err != nil {
+			failure(w, 400, err)
+			return
+		}
+		if input.Minutes == nil || *input.Minutes < 0 {
+			failure(w, 400, i18n.New("validation.invalid"))
+			return
+		}
+		value := loginInactivity{Minutes: *input.Minutes}
+		data, _ := json.Marshal(value)
+		if _, err := files.Run(ctx, session.user, files.Request{Operation: "login-inactivity-save", Settings: data}); err != nil {
+			failure(w, 422, err)
+			return
+		}
+		s.setLoginInactivity(session.user.UID, value.Minutes, session)
+		jsonResponse(w, 200, value)
 		return
 	}
 	if r.URL.Path == "/api/security/logins" && r.Method == "GET" {
@@ -378,6 +404,30 @@ func (s *Server) securityOperation(w http.ResponseWriter, r *http.Request, sessi
 		jsonResponse(w, 200, result.Security)
 	default:
 		failure(w, 404, i18n.New("backend.server.endpointNotFound"))
+	}
+}
+
+type loginInactivity struct {
+	Minutes int `json:"minutes"`
+}
+
+func (s *Server) setLoginInactivity(uid uint32, minutes int, actor *login) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := time.Now()
+	for key, session := range s.logins {
+		if session.user.UID != uid {
+			continue
+		}
+		if session.expired(now) {
+			session.cancel()
+			delete(s.logins, key)
+			continue
+		}
+		if session.inactivityMinutes <= 0 || session == actor {
+			session.lastActivity = now
+		}
+		session.inactivityMinutes = minutes
 	}
 }
 

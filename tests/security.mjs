@@ -103,7 +103,12 @@ try {
     assert.equal(await loginsButton.textContent(), 'Active logins: 2');
     assert.equal(await failedButton.textContent(), 'Failed logins: 0');
     assert.equal(await failedButton.getAttribute('data-tone'), '', 'no warning without failed logins');
+    const saveLogins = dialog.locator('.modal-footer').getByRole('button', { name: 'Save', exact: true });
+    assert.equal(await dialog.getByRole('button', { name: 'Save', exact: true }).count(), 1);
     await dialog.screenshot({ path: 'test-results/security/user-sections.png' });
+    await page.setViewportSize({ width: 390, height: 780 });
+    await dialog.screenshot({ path: 'test-results/security/user-sections-phone.png' });
+    await page.setViewportSize({ width: 1440, height: 900 });
     await loginsButton.click();
     const loginsView = page.getByRole('dialog', { name: 'Active logins', exact: true }); await loginsView.waitFor();
     assert.equal(await loginsView.locator('.security-section').count(), 2, 'active and recent logins only');
@@ -118,8 +123,7 @@ try {
     await extra.close();
     assert.equal(await loginsView.locator('.modal-footer button').count(), 0, 'no footer Close beside the header X');
     await loginsView.getByRole('button', { name: 'Close dialog', exact: true }).click();
-    const expiry = dialog.locator('[name=loginExpiryDays]'), never = dialog.locator('[name=loginNeverExpires]');
-    const saveExpiry = dialog.getByRole('button', { name: 'Save', exact: true });
+    const expiry = dialog.locator('[name=loginExpiryDays]');
     const expiryBrowser = await browser.newContext();
     const cookieAge = async () => {
         const response = await expiryBrowser.request.post(base + '/api/login', { data: { username: users[0].name, password: users[0].password }, headers: { 'X-Tuxee-Client': 'web' } });
@@ -133,30 +137,57 @@ try {
     };
     assert.equal(await expiry.inputValue(), '7');
     await expectCookieAge(7);
-    await expiry.fill('0');
-    await saveExpiry.click();
+    await expiry.fill('-1');
+    await saveLogins.click();
     assert.equal(await expiry.evaluate(input => input.validity.rangeUnderflow), true);
     await expiry.fill('1');
-    await saveExpiry.click();
-    await page.waitForFunction(() => document.querySelector('[name=loginNeverExpires]')?.disabled === false);
+    await saveLogins.click();
+    await page.waitForFunction(() => document.querySelector('[name=loginExpiryDays]')?.disabled === false);
     const prefs = (await (await api(0, '/me')).json()).settings;
     assert.equal(prefs.loginExpiryDays, 1);
     for (const invalid of [-1, 1.5]) {
         assert.equal((await api(0, '/settings', 'PUT', { ...prefs, loginExpiryDays: invalid })).status(), 400);
     }
     await expectCookieAge(1);
-    await never.check();
-    assert.equal(await expiry.isDisabled(), true);
-    await saveExpiry.click();
-    await page.waitForFunction(() => document.querySelector('[name=loginNeverExpires]')?.disabled === false);
-    assert.equal((await (await api(0, '/me')).json()).settings.loginExpiryDays, 0);
-    const unlimited = await cookieAge();
-    assert.equal(unlimited.age, 400 * 86400);
+    const idle = dialog.locator('[name=loginInactivityMinutes]');
+    const notifySwitch = dialog.locator('[name=failedLoginNotifications]');
+    assert.equal(await idle.inputValue(), '0');
+    let activity = 0;
+    page.on('request', request => { if (new URL(request.url()).pathname === '/api/activity') activity++; });
+    await expiry.fill('0');
+    await idle.fill('1');
+    await notifySwitch.uncheck();
+    assert.equal(activity, 0, 'activity reporting defaults to off');
+    const beforeSave = (await (await api(0, '/me')).json()).settings;
+    assert.equal(beforeSave.loginExpiryDays, 1, 'login expiry is staged until Save');
+    assert.equal(beforeSave.failedLoginNotifications, undefined, 'notifications are staged until Save');
+    assert.equal((await (await api(0, '/connection')).json()).trackActivity, undefined, 'inactivity is staged until Save');
+    await saveLogins.click();
+    await page.waitForFunction(() => document.querySelector('[name=loginInactivityMinutes]')?.disabled === false);
+    const afterSave = (await (await api(0, '/me')).json()).settings;
+    assert.equal(afterSave.loginExpiryDays, 0);
+    assert.equal(afterSave.failedLoginNotifications, false);
+    assert.equal((await (await api(0, '/connection')).json()).trackActivity, true);
+    assert.equal((await (await api(1, '/connection')).json()).trackActivity, undefined, 'other accounts keep their own policy');
+    const idleLogin = await cookieAge();
+    assert.equal(idleLogin.age, 400 * 86400);
+    assert.equal((await (await expiryBrowser.request.get(base + '/api/connection')).json()).trackActivity, true, 'new sign-ins inherit the saved policy');
     const sessions = (await (await api(0, '/security/logins')).json()).logins;
     assert.equal(sessions[0].expires, undefined, 'new login has no server expiry');
     const original = sessions.find(session => session.current);
     assert.equal(Date.parse(original.expires) - Date.parse(original.created), 7 * 86400 * 1000, 'saving changes only future logins');
-    assert.equal((await expiryBrowser.request.post(base + '/api/logout', { headers: { 'X-Tuxee-CSRF': unlimited.csrf, 'X-Tuxee-Client': 'web' } })).status(), 200);
+    await idle.evaluate(input => input.click());
+    assert.equal(activity, 0, 'synthetic input does not report activity');
+    const report = page.waitForResponse(response => new URL(response.url()).pathname === '/api/activity');
+    await idle.click();
+    assert.equal((await report).status(), 200);
+    await idle.fill('0');
+    await notifySwitch.check();
+    await saveLogins.click();
+    await page.waitForFunction(() => document.querySelector('[name=loginInactivityMinutes]')?.disabled === false);
+    assert.equal((await (await api(0, '/connection')).json()).trackActivity, undefined);
+    assert.equal((await (await expiryBrowser.request.get(base + '/api/connection')).json()).trackActivity, undefined, 'disabling updates other logins of the same account');
+    assert.equal((await expiryBrowser.request.post(base + '/api/logout', { headers: { 'X-Tuxee-CSRF': idleLogin.csrf, 'X-Tuxee-Client': 'web' } })).status(), 200);
     // A flood of wrong passwords cannot push out a wrong 2FA code: it comes first, and the list says how many it shows.
     const stamp = seconds => new Date(Date.now() - seconds * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
     const flood = [`${stamp(60)} login.failed user="${users[0].name}" ip="203.0.113.9" detail="second factor"`,
@@ -189,13 +220,13 @@ try {
     await page.waitForFunction(() => document.querySelector('.security-failed-button')?.dataset.tone === 'warning', null, { timeout: 15000 });
     assert.equal(await failedButton.textContent(), 'Failed logins: 152');
     // With notifications off, a real failed login only raises the Security warning.
-    const notifySwitch = dialog.locator('[name=failedLoginNotifications]');
     assert.equal(await notifySwitch.isChecked(), true, 'failed-login notifications default to on');
     await failedButton.click(); await page.getByRole('dialog', { name: 'Failed logins', exact: true }).getByRole('button', { name: 'Close dialog', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('.security-failed-button')?.dataset.tone === '');
     const notices = async () => (await (await api(0, '/notifications?replacement=tuxee.security.failedLogins')).json()).items || [];
     const before = JSON.stringify(await notices());
     await notifySwitch.click();
+    await saveLogins.click();
     await page.waitForFunction(() => !document.querySelector('[name=failedLoginNotifications]').disabled);
     assert.equal((await (await api(0, '/me')).json()).settings.failedLoginNotifications, false, 'switch saves to the account settings');
     assert.equal((await expiryBrowser.request.post(base + '/api/login', { data: { username: users[0].name, password: 'wrong-' + users[0].password }, headers: { 'X-Tuxee-Client': 'web' } })).status(), 401);
@@ -205,6 +236,7 @@ try {
     assert.equal(JSON.stringify(await notices()), before, 'no inbox notice while turned off');
     await dialog.screenshot({ path: 'test-results/security/logins-notifications-off.png' });
     await notifySwitch.click();
+    await saveLogins.click();
     await page.waitForFunction(() => !document.querySelector('[name=failedLoginNotifications]').disabled);
     assert.equal((await (await api(0, '/me')).json()).settings.failedLoginNotifications, undefined, 'on is the default and is not stored');
     assert.equal((await expiryBrowser.request.post(base + '/api/login', { data: { username: users[0].name, password: 'wrong-' + users[0].password }, headers: { 'X-Tuxee-Client': 'web' } })).status(), 401);
@@ -226,7 +258,7 @@ try {
     assert.equal(await dialog.getByRole('tab', { name: 'Global', exact: true }).count(), 0);
     await mkdir('test-results/security', { recursive: true });
     await dialog.screenshot({ path: 'test-results/security/user-disabled.png' });
-    assert.equal(await dialog.locator('input:not([role=switch]):not([name=loginExpiryDays])').count(), 0, 'no secrets or unexpected fields before enrollment');
+    assert.equal(await dialog.locator('input:not([role=switch]):not([type=number])').count(), 0, 'no secrets or text fields before enrollment');
     assert.equal(await dialog.locator('.security-status-row svg').count(), 1);
     await dialog.getByRole('button', { name: 'Enable 2FA', exact: true }).click();
     const enrollment = page.getByRole('dialog', { name: 'Enable 2FA', exact: true });

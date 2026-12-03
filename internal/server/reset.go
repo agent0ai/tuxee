@@ -220,6 +220,7 @@ func (s *Server) resetOperation(w http.ResponseWriter, r *http.Request, session 
 	token, replacement := randomToken(), &login{id: session.id, user: session.user, translations: session.translations, csrf: randomToken(), created: session.created, agent: session.agent, expires: session.expires, clientIP: session.clientIP}
 	replacement.ctx, replacement.cancel = context.WithCancel(context.Background())
 	s.mu.Lock()
+	replacement.inactivityMinutes, replacement.lastActivity = session.inactivityMinutes, time.Now()
 	for key, other := range s.logins {
 		if other.user.UID == session.user.UID {
 			other.cancel()
@@ -238,6 +239,8 @@ func (s *Server) resetOperation(w http.ResponseWriter, r *http.Request, session 
 func (s *Server) resetAccount(user identity.User, job *resetJob) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
+	unlock := s.lockFactor(user.UID)
+	defer unlock()
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
 	for _, info := range s.Terminals.List(user) {
@@ -253,6 +256,7 @@ func (s *Server) resetAccount(user identity.User, job *resetJob) {
 	if err != nil {
 		log.Printf("reset %s: %v", user.Name, err)
 	} else {
+		s.setLoginInactivity(user.UID, 0, nil)
 		log.Printf("reset %s: backup %s", user.Name, result.Path)
 	}
 	s.resets.mu.Lock()

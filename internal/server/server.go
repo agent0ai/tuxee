@@ -52,6 +52,8 @@ type login struct {
 	user                     identity.User
 	csrf                     string
 	expires                  time.Time
+	inactivityMinutes        int
+	lastActivity             time.Time
 	ctx                      context.Context
 	cancel                   context.CancelFunc
 	processMu                sync.Mutex
@@ -76,7 +78,8 @@ func loginExpiry(created time.Time, days *int) time.Time {
 }
 
 func (session *login) expired(now time.Time) bool {
-	return !session.expires.IsZero() && !now.Before(session.expires)
+	return !session.expires.IsZero() && !now.Before(session.expires) ||
+		session.inactivityMinutes > 0 && now.Sub(session.lastActivity)/time.Minute >= time.Duration(session.inactivityMinutes)
 }
 
 func (s *Server) setLoginCookie(w http.ResponseWriter, r *http.Request, token string, expires time.Time) {
@@ -244,8 +247,9 @@ func (s *Server) Prune(ctx context.Context) {
 		case <-ticker.C:
 			s.pruneSecurity()
 			s.mu.Lock()
+			now := time.Now()
 			for key, session := range s.logins {
-				if session.expired(time.Now()) {
+				if session.expired(now) {
 					session.cancel()
 					delete(s.logins, key)
 				}
@@ -394,6 +398,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if session != nil {
 			state["uid"] = session.user.UID
 			state["csrf"] = session.csrf
+			s.mu.Lock()
+			if session.inactivityMinutes > 0 {
+				state["trackActivity"] = true
+			}
+			s.mu.Unlock()
 			if session.translations != nil {
 				state["language"] = session.translations.Language
 			}
@@ -418,6 +427,19 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	r = r.WithContext(ctx)
 	switch {
+	case r.URL.Path == "/api/activity" && r.Method == "POST":
+		s.mu.Lock()
+		now := time.Now()
+		active := session.ctx.Err() == nil && !session.expired(now)
+		if active && session.inactivityMinutes > 0 {
+			session.lastActivity = now
+		}
+		s.mu.Unlock()
+		if !active {
+			failure(w, 401, i18n.New("backend.server.signInToContinue"))
+			return
+		}
+		jsonResponse(w, 200, map[string]bool{"ok": true})
 	case strings.HasPrefix(r.URL.Path, "/api/security"):
 		s.securityOperation(w, r, session)
 	case r.URL.Path == "/api/microphone" && r.Method == "GET":
@@ -732,10 +754,15 @@ func (s *Server) issueLogin(w http.ResponseWriter, r *http.Request, settingsCtx 
 	s.Terminals.RecoverHistory(user)
 	// Keep sign-in and /reset available when settings cannot be loaded.
 	settings, _ := LoadSettings(settingsCtx, user)
+	var inactivity loginInactivity
+	if saved, err := files.Run(settingsCtx, user, files.Request{Operation: "login-inactivity-load"}); err == nil {
+		_ = json.Unmarshal(saved.Settings, &inactivity)
+	}
 	token := randomToken()
 	ctx, cancel := context.WithCancel(context.Background())
 	now := time.Now()
 	session := &login{id: randomToken(), user: user, csrf: randomToken(), created: now, expires: loginExpiry(now, settings.LoginExpiryDays), ctx: ctx, cancel: cancel, clientIP: s.clientIP(r), agent: strings.ToValidUTF8(r.UserAgent(), "\uFFFD")}
+	session.inactivityMinutes, session.lastActivity = inactivity.Minutes, now
 	if len(session.agent) > 256 {
 		session.agent = strings.ToValidUTF8(session.agent[:256], "")
 	}
