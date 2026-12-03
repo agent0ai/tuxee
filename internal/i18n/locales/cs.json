@@ -597,6 +597,7 @@
     "files.newName": "Nový název",
     "files.noMatches": "Žádné shody",
     "files.noTuxeeFilesOnTheClipboard": "Ve schránce nejsou soubory Tuxee",
+    "files.edit": "Upravit",
     "files.open": "Otevřít",
     "files.openTerminalHere": "Otevřít zde terminál",
     "files.parentDirectory": "Nadřazený adresář",

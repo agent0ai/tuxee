@@ -597,6 +597,7 @@
     "files.newName": "ชื่อใหม่",
     "files.noMatches": "ไม่มีการแข่งขัน",
     "files.noTuxeeFilesOnTheClipboard": "ไม่มีไฟล์ Tuxee บนคลิปบอร์ด",
+    "files.edit": "แก้ไข",
     "files.open": "เปิด",
     "files.openTerminalHere": "เปิดเทอร์มินัลที่นี่",
     "files.parentDirectory": "ไดเรกทอรีหลัก",

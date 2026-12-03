@@ -2,7 +2,7 @@ import { formatDateTime, locale, errorText, t } from './i18n';
 import { api, APIError, ask, bindContextMenu, button, confirmAction, el, icon, modal, notify, popover, scopeNotifications, focusPanelChrome } from './ui';
 import { download, downloadArchive, upload, uploadBatch, type UploadSource, operation as trackOperation } from './transfers';
 import { id, join, type Panel, type Hooks, type View } from './model';
-import { FileInspector } from './editor';
+import { editableMedia, FileInspector, mediaKind } from './editor';
 import type { EditorSession } from './editor-page';
 import { fittingHeaderItemCount } from './overflow';
 import { folderSize } from './file-size';
@@ -766,12 +766,12 @@ export class FileView implements View {
             await Promise.all([...instances].map(view => view.refresh().catch(() => {})));
         }
     }
-    private async openFile(entry = this.single(), signal?: AbortSignal, line?: number, column?: number, restored?: EditorSession): Promise<boolean> {
+    private async openFile(entry = this.single(), signal?: AbortSignal, line?: number, column?: number, restored?: EditorSession, edit = false): Promise<boolean> {
         if (!signal) this.request?.abort();
         if (entry.directory) return !!await this.navigate(entry.path, '');
         const open = async () => {
             if (this.disposed || signal?.aborted) return false;
-            if (archiveExtension.test(entry.name)) { await this.archiveDialog(true, entry); return true; }
+            if (!edit && archiveExtension.test(entry.name)) { await this.archiveDialog(true, entry); return true; }
             this.request?.abort(); this.request = undefined;
             const parent = entry.path.split('/').slice(0, -1).join('/') || '/';
             // Files opened by path (terminal links, the path bar, restored editors) need
@@ -801,7 +801,7 @@ export class FileView implements View {
                 const restoreFocus = document.activeElement === document.body || this.root.contains(document.activeElement);
                 this.inspector?.dispose(); this.inspector = undefined; this.showPath(this.panel.path);
                 this.reveal(path, restoreFocus);
-            }, this.showPath, this.hooks, this.panel.id, line, column, restored);
+            }, this.showPath, this.hooks, this.panel.id, line, column, restored, edit);
             return true;
         };
         if (!this.inspector) return open();
@@ -981,6 +981,8 @@ export class FileView implements View {
         let close = () => {};
         const chosen = this.chosen();
         const directory = background ? this.panel.path : chosen.length === 1 && chosen[0].directory ? chosen[0].path : undefined;
+        const file = chosen.length === 1 && !chosen[0].directory ? chosen[0].name : '';
+        const viewable = !!file && !!mediaKind(file), editable = viewable && editableMedia(file);
         for (const source of overflow) {
             const item = button(source.title, undefined, () => { close(); source.click(); });
             item.replaceChildren(...[...source.childNodes].map(node => node.cloneNode(true)), el('span', '', source.title));
@@ -994,7 +996,7 @@ export class FileView implements View {
         ] as const) : background ? [
             ['create', t("files.newFile"), 'FilePlus', () => this.createFile()], ['mkdir', t("files.newFolder"), 'FolderPlus', () => this.mkdir()], ['paste', t("common.paste"), 'ClipboardPaste', () => this.paste()], ['workspace-default', t("files.workspaceDefault"), 'House', () => this.workspaceDefault(directory!)], ['properties', t("common.properties"), 'Info', () => this.properties()]
         ] as const : [
-            ['open', t("files.open"), 'FilePenLine', () => this.openFile()], ['compress', t("files.compressMenu"), 'Archive', () => this.archiveDialog()], ['extract', t("files.extractMenu"), 'FolderOpen', () => this.archiveDialog(true)],
+            ['open', t("files.open"), viewable ? 'Eye' : 'FilePenLine', () => this.openFile()], ...(editable ? [['edit', t("files.edit"), 'FilePenLine', () => this.openFile(undefined, undefined, undefined, undefined, undefined, true)] as const] : []), ['compress', t("files.compressMenu"), 'Archive', () => this.archiveDialog()], ['extract', t("files.extractMenu"), 'FolderOpen', () => this.archiveDialog(true)],
             ['cut', t("common.cut"), 'Scissors', () => this.copySelection(true)], ['copy', 'Copy', 'Copy', () => this.copySelection()], ['paste', t("common.paste"), 'ClipboardPaste', () => this.paste()],
             ['rename', t("common.rename"), 'Pencil', () => this.rename()], ['copy-to', t("files.copyTo"), 'Copy', () => this.transferPrompt('copy')], ['move-to', t("files.moveTo"), 'MoveRight', () => this.transferPrompt('move')], ['download', 'Download', 'Download', () => this.downloadSelected()], ['workspace-default', t("files.workspaceDefault"), 'House', () => this.workspaceDefault(directory!)], ['delete', t("common.delete"), 'Trash2', () => this.remove()], ['properties', t("common.properties"), 'Info', () => this.properties()]
         ] as const) {

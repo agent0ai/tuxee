@@ -597,6 +597,7 @@
     "files.newName": "Novi naziv",
     "files.noMatches": "Nema podudaranja",
     "files.noTuxeeFilesOnTheClipboard": "U ostavi nema Tuxee datoteka",
+    "files.edit": "Uredi",
     "files.open": "Otvori",
     "files.openTerminalHere": "Otvori terminal ovde",
     "files.parentDirectory": "Nadređeni direktorijum",

@@ -597,6 +597,7 @@
     "files.newName": "Нова назва",
     "files.noMatches": "Немає збігів",
     "files.noTuxeeFilesOnTheClipboard": "У буфері обміну немає файлів Tuxee",
+    "files.edit": "Редагувати",
     "files.open": "Відкрити",
     "files.openTerminalHere": "Відкрийте термінал тут",
     "files.parentDirectory": "Батьківський каталог",

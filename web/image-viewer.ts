@@ -1,7 +1,9 @@
 import { t } from './i18n';
 import { button, el, notify } from './ui';
 
-export const isImage = (name: string) => /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(name);
+export const isImage = (name: string) => /\.(a?png|jpe?g|jfif|gif|webp|avif|bmp|ico|svg)$/i.test(name);
+// SVGs without width/height attributes have no intrinsic size in some browsers.
+const fallbackSize = 1024;
 
 export class ImageViewer {
     readonly controls = el('div', 'image-controls');
@@ -93,18 +95,20 @@ export class ImageViewer {
         this.resize.observe(this.viewport);
         this.image.src = url;
     }
+    private get width() { return this.image.naturalWidth || fallbackSize; }
+    private get height() { return this.image.naturalHeight || fallbackSize; }
     private fitScale() {
-        return Math.min(1, this.viewport.clientWidth / this.image.naturalWidth, this.viewport.clientHeight / this.image.naturalHeight);
+        return Math.min(1, this.viewport.clientWidth / this.width, this.viewport.clientHeight / this.height);
     }
     private async copy() {
         if (!this.ready || !this.copyButton) return;
         this.copyButton.disabled = true;
         try {
             const canvas = el('canvas');
-            canvas.width = this.image.naturalWidth; canvas.height = this.image.naturalHeight;
+            canvas.width = this.width; canvas.height = this.height;
             const context = canvas.getContext('2d');
             if (!context) throw new Error(t("image.viewer.cannotCopyImage"));
-            context.drawImage(this.image, 0, 0);
+            context.drawImage(this.image, 0, 0, this.width, this.height);
             const png = new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error(t("image.viewer.cannotCopyImage"))), 'image/png'));
             // Start the clipboard write during the click, before asynchronous PNG encoding loses user activation.
             await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
@@ -120,8 +124,8 @@ export class ImageViewer {
     }
     private render() {
         if (!this.ready) return;
-        this.stage.style.width = this.image.style.width = `${this.image.naturalWidth * this.scale}px`;
-        this.stage.style.height = this.image.style.height = `${this.image.naturalHeight * this.scale}px`;
+        this.stage.style.width = this.image.style.width = `${this.width * this.scale}px`;
+        this.stage.style.height = this.image.style.height = `${this.height * this.scale}px`;
         const percent = this.scale * 100;
         this.actual.textContent = `${percent < 10 ? percent.toFixed(1) : Math.round(percent)}%`;
         this.out.disabled = this.scale <= Math.min(0.05, this.fitScale());
@@ -136,8 +140,8 @@ export class ImageViewer {
         const y = clientY === undefined ? this.viewport.clientHeight / 2 : clientY - viewport.top;
         const imageX = (viewport.left + x - image.left) / this.scale, imageY = (viewport.top + y - image.top) / this.scale;
         this.fitted = false; this.scale = scale; this.render();
-        this.viewport.scrollLeft = imageX * scale + Math.max(0, (this.viewport.clientWidth - this.image.naturalWidth * scale) / 2) - x;
-        this.viewport.scrollTop = imageY * scale + Math.max(0, (this.viewport.clientHeight - this.image.naturalHeight * scale) / 2) - y;
+        this.viewport.scrollLeft = imageX * scale + Math.max(0, (this.viewport.clientWidth - this.width * scale) / 2) - x;
+        this.viewport.scrollTop = imageY * scale + Math.max(0, (this.viewport.clientHeight - this.height * scale) / 2) - y;
     }
     private endDrag() {
         const id = this.drag?.id; this.drag = undefined; this.viewport.classList.remove('dragging');

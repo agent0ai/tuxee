@@ -597,6 +597,7 @@
     "files.newName": "Ново име",
     "files.noMatches": "Няма съвпадения",
     "files.noTuxeeFilesOnTheClipboard": "Няма Tuxee файлове в клипборда",
+    "files.edit": "Редактиране",
     "files.open": "Отваряне",
     "files.openTerminalHere": "Отворете терминала тук",
     "files.parentDirectory": "Родителска директория",

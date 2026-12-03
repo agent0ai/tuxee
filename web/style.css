@@ -1360,7 +1360,7 @@ h3 {
 .image-scale { min-width: 6ch; font-size: 11px; font-variant-numeric: tabular-nums; }
 .image-viewport { width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; user-select: none; overflow-anchor: none; }
 .image-stage { min-width: 100%; min-height: 100%; display: grid; place-items: center; }
-.file-image { display: block; max-width: none; max-height: none; visibility: hidden; }
+.file-image { display: block; max-width: none; max-height: none; object-fit: contain; visibility: hidden; }
 .image-viewport[data-ready] .file-image { visibility: visible; }
 .image-viewport.can-pan { cursor: grab; }
 .image-viewport.dragging { cursor: grabbing; }

@@ -597,6 +597,7 @@
     "files.newName": "新名稱",
     "files.noMatches": "沒有符合的項目",
     "files.noTuxeeFilesOnTheClipboard": "剪貼簿中沒有 Tuxee 檔案",
+    "files.edit": "編輯",
     "files.open": "開啟",
     "files.openTerminalHere": "在此處開啟終端機",
     "files.parentDirectory": "上層目錄",

@@ -597,6 +597,7 @@
     "files.newName": "Uus nimi",
     "files.noMatches": "Vasteid pole",
     "files.noTuxeeFilesOnTheClipboard": "Lõikepuhvril pole Tuxee-faile",
+    "files.edit": "Muuda",
     "files.open": "Ava",
     "files.openTerminalHere": "Ava terminal siin",
     "files.parentDirectory": "Ülemkataloog",

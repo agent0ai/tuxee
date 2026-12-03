@@ -597,6 +597,7 @@
     "files.newName": "새 이름",
     "files.noMatches": "일치하는 항목 없음",
     "files.noTuxeeFilesOnTheClipboard": "클립보드에 Tuxee 파일이 없습니다.",
+    "files.edit": "편집",
     "files.open": "열기",
     "files.openTerminalHere": "여기에서 터미널을 엽니다.",
     "files.parentDirectory": "상위 디렉터리",

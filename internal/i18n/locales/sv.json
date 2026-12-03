@@ -597,6 +597,7 @@
     "files.newName": "Nytt namn",
     "files.noMatches": "Inga matchningar",
     "files.noTuxeeFilesOnTheClipboard": "Inga Tuxee-filer på urklippet",
+    "files.edit": "Redigera",
     "files.open": "Öppna",
     "files.openTerminalHere": "Öppna terminalen här",
     "files.parentDirectory": "Föräldrakatalog",

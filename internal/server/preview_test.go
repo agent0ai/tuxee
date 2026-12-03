@@ -1,6 +1,9 @@
 package server
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestByteRanges(t *testing.T) {
 	for _, test := range []struct {
@@ -17,7 +20,10 @@ func TestByteRanges(t *testing.T) {
 			t.Fatal(header)
 		}
 	}
-	if previewTypes[".html"] != "" || previewTypes[".svg"] != "" {
-		t.Fatal("active content must not be served inline")
+	if previewTypes[".html"] != "" || previewTypes[".xhtml"] != "" {
+		t.Fatal("active documents must not be served inline")
+	}
+	if policy := previewPolicy(previewTypes[".svg"]); !strings.HasSuffix(policy, "; sandbox") || !strings.HasPrefix(policy, "default-src 'none';") || strings.Contains(policy, "script") {
+		t.Fatal("SVG previews must be sandboxed without scripts:", policy)
 	}
 }

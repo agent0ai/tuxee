@@ -597,6 +597,7 @@
     "files.newName": "Jauns nosaukums",
     "files.noMatches": "Nav atbilstību",
     "files.noTuxeeFilesOnTheClipboard": "Starpliktuvē nav Tuxee failu",
+    "files.edit": "Rediģēt",
     "files.open": "Atvērt",
     "files.openTerminalHere": "Atveriet termināli šeit",
     "files.parentDirectory": "Vecāku direktorijs",

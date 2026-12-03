@@ -15,13 +15,16 @@ export { languageFor } from './editor-page';
 const modes = ['css', 'go', 'html', 'javascript', 'json', 'jsx', 'markdown', 'python', 'shell', 'sql', 'text', 'toml', 'tsx', 'typescript', 'xml', 'yaml'];
 const undoCommand = historyKeymap.find(binding => binding.key === 'Mod-z')!.run;
 const redoCommand = historyKeymap.find(binding => binding.key === 'Mod-y')!.run;
-function mediaKind(name: string) {
+// Keep in step with previewTypes in internal/server/preview.go.
+export function mediaKind(name: string) {
     if (isImage(name)) return 'image';
     const ext = name.split('.').pop()!.toLowerCase();
     if (ext === 'pdf') return 'pdf';
-    if (['mp4','webm','ogv','mov'].includes(ext)) return 'video';
-    if (['mp3','wav','ogg','m4a','flac'].includes(ext)) return 'audio';
+    if (['mp4','m4v','webm','mkv','ogv','mov'].includes(ext)) return 'video';
+    if (['mp3','wav','ogg','oga','opus','m4a','aac','weba','flac'].includes(ext)) return 'audio';
 }
+/** Previewable media whose source is text and can also open in the editor. */
+export const editableMedia = (name: string) => /\.svg$/i.test(name);
 async function languageMode(name: string) {
     if (['javascript','typescript','jsx','tsx'].includes(name)) return (await languages.javascript())[`${name}Language`];
     if (name === 'text') return [];
@@ -97,13 +100,17 @@ export class FileInspector {
     private saving = false;
     private loading = false;
     private media = false;
+    private editing: boolean;
+    private editButton = button(t('files.edit'), 'FilePenLine', () => this.edit());
     private sequence = 0;
     private request?: AbortController;
     private events = new AbortController();
     private index: number;
-    constructor(private host: HTMLElement, private files: DraggedFile[], path: string, private closed: (path: string) => Promise<void>, private changed: (path: string, dirty: boolean) => void, private preferences: Pick<Hooks, 'editorLineWrap' | 'setEditorLineWrap'>, private panelID: string, private targetLine?: number, private targetColumn?: number, restored?: EditorSession) {
+    constructor(private host: HTMLElement, private files: DraggedFile[], path: string, private closed: (path: string) => Promise<void>, private changed: (path: string, dirty: boolean) => void, private preferences: Pick<Hooks, 'editorLineWrap' | 'setEditorLineWrap'>, private panelID: string, private targetLine?: number, private targetColumn?: number, restored?: EditorSession, edit = false) {
         this.session = restored;
-        if (mediaKind(path)) this.files = files.filter(file => mediaKind(file.name));
+        // Restored sessions and line targets always belong to the text editor.
+        this.editing = edit || !!restored || targetLine !== undefined || !mediaKind(path);
+        if (!this.editing) this.files = files.filter(file => mediaKind(file.name));
         this.index = this.files.findIndex(file => file.path === path);
         scopeNotifications(this.root, host);
         this.root.tabIndex = -1;
@@ -290,7 +297,7 @@ export class FileInspector {
         this.page = undefined; this.draft = undefined; this.pageIndex = 0; this.positions = [{ offset: 0, line: 1 }]; this.loading = false;
         this.body.replaceChildren();
         this.changed(this.file.path, false);
-        const kind = mediaKind(this.file.name), url = `api/preview/${encodeURIComponent(this.file.name)}?path=${encodeURIComponent(this.file.path)}`;
+        const kind = this.editing ? undefined : mediaKind(this.file.name), url = `api/preview/${encodeURIComponent(this.file.name)}?path=${encodeURIComponent(this.file.path)}`;
         this.media = kind !== undefined;
         if (kind === 'image') {
             this.imageViewer = new ImageViewer(this.body, url, this.file.name);
@@ -308,6 +315,7 @@ export class FileInspector {
         if (this.media) {
             const navigation = el('div', 'inspector-navigation'), actions = el('div', 'inspector-actions');
             navigation.append(this.previous, this.filePosition, this.next);
+            if (editableMedia(this.file.name)) actions.append(this.editButton);
             if (this.imageViewer?.copyButton) actions.append(this.imageViewer.copyButton);
             actions.append(downloadButton);
             this.toolbarItems = [navigation, ...(this.imageViewer ? [this.imageViewer.controls] : []), actions];
@@ -477,6 +485,7 @@ export class FileInspector {
             this.controls();
         }
     }
+    private async edit() { if (this.editing || this.loading) return; this.editing = true; await this.load(); }
     private async step(direction: number) { if (this.files.length < 2 || !await this.canClose()) return; this.index = (this.index + direction + this.files.length) % this.files.length; await this.load(); }
     async leave(action: () => Promise<void>) {
         if (!await this.canClose() || this.events.signal.aborted) return;

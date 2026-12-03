@@ -597,6 +597,7 @@
     "files.newName": "New name",
     "files.noMatches": "No matches",
     "files.noTuxeeFilesOnTheClipboard": "No Tuxee files on the clipboard",
+    "files.edit": "Edit",
     "files.open": "Open",
     "files.openTerminalHere": "Open terminal here",
     "files.parentDirectory": "Parent directory",

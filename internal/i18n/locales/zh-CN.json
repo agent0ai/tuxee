@@ -597,6 +597,7 @@
     "files.newName": "新名称",
     "files.noMatches": "没有匹配项",
     "files.noTuxeeFilesOnTheClipboard": "剪贴板上没有 Tuxee 文件",
+    "files.edit": "编辑",
     "files.open": "打开",
     "files.openTerminalHere": "在这里打开终端",
     "files.parentDirectory": "上级目录",

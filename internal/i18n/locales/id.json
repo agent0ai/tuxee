@@ -597,6 +597,7 @@
     "files.newName": "Nama baru",
     "files.noMatches": "Tidak ada kecocokan",
     "files.noTuxeeFilesOnTheClipboard": "Tidak ada file Tuxee di clipboard",
+    "files.edit": "Edit",
     "files.open": "Buka",
     "files.openTerminalHere": "Buka terminal di sini",
     "files.parentDirectory": "Direktori induk",

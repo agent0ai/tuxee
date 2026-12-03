@@ -597,6 +597,7 @@
     "files.newName": "Tên mới",
     "files.noMatches": "Không khớp",
     "files.noTuxeeFilesOnTheClipboard": "Không có tệp Tuxee trên bảng nhớ tạm",
+    "files.edit": "Chỉnh sửa",
     "files.open": "Mở",
     "files.openTerminalHere": "Mở terminal ở đây",
     "files.parentDirectory": "Thư mục gốc",

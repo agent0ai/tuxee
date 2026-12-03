@@ -597,6 +597,7 @@
     "files.newName": "Yeni isim",
     "files.noMatches": "Eşleşme yok",
     "files.noTuxeeFilesOnTheClipboard": "Panoda Tuxee dosyası yok",
+    "files.edit": "Düzenle",
     "files.open": "Aç",
     "files.openTerminalHere": "Terminali burada açın",
     "files.parentDirectory": "Ana dizin",

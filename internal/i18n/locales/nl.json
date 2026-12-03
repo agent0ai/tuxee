@@ -597,6 +597,7 @@
     "files.newName": "Nieuwe naam",
     "files.noMatches": "Geen overeenkomsten",
     "files.noTuxeeFilesOnTheClipboard": "Geen Tuxee-bestanden op het klembord",
+    "files.edit": "Bewerken",
     "files.open": "Openen",
     "files.openTerminalHere": "Open hier de terminal",
     "files.parentDirectory": "Bovenliggende map",

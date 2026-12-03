@@ -597,6 +597,7 @@
     "files.newName": "新しい名前",
     "files.noMatches": "一致しません",
     "files.noTuxeeFilesOnTheClipboard": "クリップボードに Tuxee ファイルがありません",
+    "files.edit": "編集",
     "files.open": "開く",
     "files.openTerminalHere": "ここで端末を開きます",
     "files.parentDirectory": "親ディレクトリ",

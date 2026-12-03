@@ -597,6 +597,7 @@
     "files.newName": "Nom nou",
     "files.noMatches": "Cap coincidència",
     "files.noTuxeeFilesOnTheClipboard": "No hi ha fitxers del Tuxee al porta-retalls",
+    "files.edit": "Edita",
     "files.open": "Obre",
     "files.openTerminalHere": "Obre un terminal aquí",
     "files.parentDirectory": "Directori superior",

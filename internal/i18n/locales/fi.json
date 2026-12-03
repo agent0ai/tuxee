@@ -597,6 +597,7 @@
     "files.newName": "Uusi nimi",
     "files.noMatches": "Ei osumia",
     "files.noTuxeeFilesOnTheClipboard": "Ei Tuxee-tiedostoja leikepöydällä",
+    "files.edit": "Muokkaa",
     "files.open": "Avaa",
     "files.openTerminalHere": "Avaa pääte tästä",
     "files.parentDirectory": "Päähakemisto",
