@@ -130,9 +130,11 @@ try {
     await page.reload(); await page.locator('.panel .xterm').first().waitFor();
     const glass = selector => page.locator(selector).first().evaluate(node => getComputedStyle(node).backdropFilter);
     assert.match(await page.evaluate(() => getComputedStyle(document.body).backgroundImage), /tide-.*\.svg/);
-    for (const selector of ['.grid-stack-item-content.panel', '.topbar']) assert.match(await glass(selector), /blur/, selector);
-    // Fields and unchecked checkboxes take a translucent veil instead of an opaque fill.
-    assert.match(await page.locator('.path-input').first().evaluate(node => getComputedStyle(node).backgroundColor), /rgba\(.*, 0\.\d+\)/);
+    assert.match(await glass('.grid-stack-item-content.panel'), /blur/);
+    // The bar blurs through a layer behind it, so the dark logo's blend still reaches the desktop.
+    assert.match(await page.locator('.topbar').first().evaluate(node => getComputedStyle(node, '::before').backdropFilter), /blur/);
+    // The path field is part of its header, as without glass; unchecked checkboxes are outlines instead of an opaque fill.
+    assert.equal(await page.locator('.path-input').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
     assert.equal(await page.locator('.file-footer input[type=checkbox], .file-status input[type=checkbox]').first().evaluate(node => getComputedStyle(node).appearance), 'none');
     // Terminal windows paint one glass layer (the terminal's), never the window's surface beneath it as well.
     assert.equal(await page.locator('.grid-stack-item-content.panel:has(> .terminal-view)').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
