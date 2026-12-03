@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Aktiiviset kirjautumiset",
     "security.failedLoginsTitle": "Epäonnistuneet kirjautumiset",
     "security.failedLogins": "Epäonnistuneet kirjautumiset: {count}",
+    "security.loginExpiryDays": "Uuden kirjautumisen kesto (päivää)",
+    "security.loginNeverExpires": "Ei vanhene",
     "security.failedLoginNotifications": "Vastaanota ilmoituksia epäonnistuneista kirjautumisista",
     "security.recentLogins": "Kirjautumiset viimeisten {days} päivän ajalta",
     "security.failedAttempts": "Epäonnistuneet yritykset viimeisten {days} päivän ajalta",

@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Aktivne prijave",
     "security.failedLoginsTitle": "Neuspele prijave",
     "security.failedLogins": "Neuspele prijave: {count}",
+    "security.loginExpiryDays": "Trajanje nove prijave (dani)",
+    "security.loginNeverExpires": "Bez isteka",
     "security.failedLoginNotifications": "Primaj obaveštenja o neuspelim prijavama",
     "security.recentLogins": "Prijave u poslednjih {days} dana",
     "security.failedAttempts": "Neuspeli pokušaji u poslednjih {days} dana",

@@ -8,7 +8,6 @@ import (
 	"html/template"
 	"log"
 	"net/http"
-	"strings"
 	"sync"
 	"time"
 
@@ -229,7 +228,7 @@ func (s *Server) resetOperation(w http.ResponseWriter, r *http.Request, session 
 	}
 	s.logins[sha256.Sum256([]byte(token))] = replacement
 	s.mu.Unlock()
-	http.SetCookie(w, &http.Cookie{Name: s.cookieName, Value: token, Path: "/", HttpOnly: true, Secure: strings.HasPrefix(s.origin(r), "https:"), SameSite: http.SameSiteStrictMode, MaxAge: int(time.Until(session.expires).Seconds())})
+	s.setLoginCookie(w, r, token, replacement.expires)
 	jsonResponse(w, 202, map[string]string{"state": "running", "message": catalog.Text(i18n.Message{Key: "reset.progress"}), "csrf": replacement.csrf})
 }
 

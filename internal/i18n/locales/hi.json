@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "सक्रिय लॉगिन",
     "security.failedLoginsTitle": "विफल लॉगिन",
     "security.failedLogins": "विफल लॉगिन: {count}",
+    "security.loginExpiryDays": "नए लॉगिन की अवधि (दिन)",
+    "security.loginNeverExpires": "कभी समाप्त न हो",
     "security.failedLoginNotifications": "विफल लॉगिन की सूचनाएँ प्राप्त करें",
     "security.recentLogins": "पिछले {days} दिनों के लॉगिन",
     "security.failedAttempts": "पिछले {days} दिनों के विफल प्रयास",

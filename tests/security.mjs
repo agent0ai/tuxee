@@ -118,6 +118,45 @@ try {
     await extra.close();
     assert.equal(await loginsView.locator('.modal-footer button').count(), 0, 'no footer Close beside the header X');
     await loginsView.getByRole('button', { name: 'Close dialog', exact: true }).click();
+    const expiry = dialog.locator('[name=loginExpiryDays]'), never = dialog.locator('[name=loginNeverExpires]');
+    const saveExpiry = dialog.getByRole('button', { name: 'Save', exact: true });
+    const expiryBrowser = await browser.newContext();
+    const cookieAge = async () => {
+        const response = await expiryBrowser.request.post(base + '/api/login', { data: { username: users[0].name, password: users[0].password }, headers: { 'X-Tuxee-Client': 'web' } });
+        assert.equal(response.status(), 200);
+        const cookie = (await response.headersArray()).find(({ name }) => name.toLowerCase() === 'set-cookie').value;
+        return { age: Number(cookie.match(/Max-Age=(\d+)/)[1]), csrf: (await response.json()).csrf };
+    };
+    const expectCookieAge = async days => {
+        const { age } = await cookieAge();
+        assert.ok(age <= days * 86400 && age >= days * 86400 - 5, `expected a cookie for ${days} days, got ${age} seconds`);
+    };
+    assert.equal(await expiry.inputValue(), '7');
+    await expectCookieAge(7);
+    await expiry.fill('0');
+    await saveExpiry.click();
+    assert.equal(await expiry.evaluate(input => input.validity.rangeUnderflow), true);
+    await expiry.fill('1');
+    await saveExpiry.click();
+    await page.waitForFunction(() => document.querySelector('[name=loginNeverExpires]')?.disabled === false);
+    const prefs = (await (await api(0, '/me')).json()).settings;
+    assert.equal(prefs.loginExpiryDays, 1);
+    for (const invalid of [-1, 1.5]) {
+        assert.equal((await api(0, '/settings', 'PUT', { ...prefs, loginExpiryDays: invalid })).status(), 400);
+    }
+    await expectCookieAge(1);
+    await never.check();
+    assert.equal(await expiry.isDisabled(), true);
+    await saveExpiry.click();
+    await page.waitForFunction(() => document.querySelector('[name=loginNeverExpires]')?.disabled === false);
+    assert.equal((await (await api(0, '/me')).json()).settings.loginExpiryDays, 0);
+    const unlimited = await cookieAge();
+    assert.equal(unlimited.age, 400 * 86400);
+    const sessions = (await (await api(0, '/security/logins')).json()).logins;
+    assert.equal(sessions[0].expires, undefined, 'new login has no server expiry');
+    const original = sessions.find(session => session.current);
+    assert.equal(Date.parse(original.expires) - Date.parse(original.created), 7 * 86400 * 1000, 'saving changes only future logins');
+    assert.equal((await expiryBrowser.request.post(base + '/api/logout', { headers: { 'X-Tuxee-CSRF': unlimited.csrf, 'X-Tuxee-Client': 'web' } })).status(), 200);
     // A flood of wrong passwords cannot push out a wrong 2FA code: it comes first, and the list says how many it shows.
     const stamp = seconds => new Date(Date.now() - seconds * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
     const flood = [`${stamp(60)} login.failed user="${users[0].name}" ip="203.0.113.9" detail="second factor"`,
@@ -159,7 +198,7 @@ try {
     await notifySwitch.click();
     await page.waitForFunction(() => !document.querySelector('[name=failedLoginNotifications]').disabled);
     assert.equal((await (await api(0, '/me')).json()).settings.failedLoginNotifications, false, 'switch saves to the account settings');
-    assert.equal((await (await browser.newContext()).request.post(base + '/api/login', { data: { username: users[0].name, password: 'wrong-' + users[0].password }, headers: { 'X-Tuxee-Client': 'web' } })).status(), 401);
+    assert.equal((await expiryBrowser.request.post(base + '/api/login', { data: { username: users[0].name, password: 'wrong-' + users[0].password }, headers: { 'X-Tuxee-Client': 'web' } })).status(), 401);
     await page.waitForFunction(() => document.querySelector('.security-failed-button')?.dataset.tone === 'warning', null, { timeout: 15000 });
     assert.equal(await failedButton.textContent(), 'Failed logins: 153');
     await new Promise(resolve => setTimeout(resolve, 1000));
@@ -168,7 +207,8 @@ try {
     await notifySwitch.click();
     await page.waitForFunction(() => !document.querySelector('[name=failedLoginNotifications]').disabled);
     assert.equal((await (await api(0, '/me')).json()).settings.failedLoginNotifications, undefined, 'on is the default and is not stored');
-    assert.equal((await (await browser.newContext()).request.post(base + '/api/login', { data: { username: users[0].name, password: 'wrong-' + users[0].password }, headers: { 'X-Tuxee-Client': 'web' } })).status(), 401);
+    assert.equal((await expiryBrowser.request.post(base + '/api/login', { data: { username: users[0].name, password: 'wrong-' + users[0].password }, headers: { 'X-Tuxee-Client': 'web' } })).status(), 401);
+    await expiryBrowser.close();
     for (let attempt = 0; JSON.stringify(await notices()) === before; attempt++) { assert.ok(attempt < 50, 'turned back on, a failed login posts a notice'); await new Promise(resolve => setTimeout(resolve, 200)); }
     // An open modal returns to the password prompt after 15 minutes.
     const timed = await appPage(contexts[0]); await timed.clock.install();
@@ -186,7 +226,7 @@ try {
     assert.equal(await dialog.getByRole('tab', { name: 'Global', exact: true }).count(), 0);
     await mkdir('test-results/security', { recursive: true });
     await dialog.screenshot({ path: 'test-results/security/user-disabled.png' });
-    assert.equal(await dialog.locator('input:not([role=switch])').count(), 0, 'no secrets or text fields before enrollment');
+    assert.equal(await dialog.locator('input:not([role=switch]):not([name=loginExpiryDays])').count(), 0, 'no secrets or unexpected fields before enrollment');
     assert.equal(await dialog.locator('.security-status-row svg').count(), 1);
     await dialog.getByRole('button', { name: 'Enable 2FA', exact: true }).click();
     const enrollment = page.getByRole('dialog', { name: 'Enable 2FA', exact: true });

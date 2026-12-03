@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Actieve aanmeldingen",
     "security.failedLoginsTitle": "Mislukte aanmeldingen",
     "security.failedLogins": "Mislukte aanmeldingen: {count}",
+    "security.loginExpiryDays": "Geldigheid nieuwe sessies (dagen)",
+    "security.loginNeverExpires": "Verloopt nooit",
     "security.failedLoginNotifications": "Meldingen over mislukte aanmeldingen ontvangen",
     "security.recentLogins": "Aanmeldingen van de laatste {days} dagen",
     "security.failedAttempts": "Mislukte pogingen van de laatste {days} dagen",

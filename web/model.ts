@@ -33,6 +33,7 @@ export type Settings = {
     failedLoginsSeen?: string;
     // False stops inbox notices about failed logins; absent means on.
     failedLoginNotifications?: boolean;
+    loginExpiryDays?: number;
     shortcuts?: ShortcutBindings;
     commandShortcuts?: CommandShortcut[];
     closedTerminalHistoryHours?: number;

@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Aktive Anmeldungen",
     "security.failedLoginsTitle": "Fehlgeschlagene Anmeldungen",
     "security.failedLogins": "Fehlgeschlagene Anmeldungen: {count}",
+    "security.loginExpiryDays": "Neue Anmeldungen gültig für (Tage)",
+    "security.loginNeverExpires": "Läuft nie ab",
     "security.failedLoginNotifications": "Benachrichtigungen über fehlgeschlagene Anmeldungen erhalten",
     "security.recentLogins": "Anmeldungen der letzten {days} Tage",
     "security.failedAttempts": "Fehlversuche der letzten {days} Tage",

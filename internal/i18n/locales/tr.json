@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Etkin oturumlar",
     "security.failedLoginsTitle": "Başarısız girişler",
     "security.failedLogins": "Başarısız girişler: {count}",
+    "security.loginExpiryDays": "Yeni oturum süresi (gün)",
+    "security.loginNeverExpires": "Süresiz",
     "security.failedLoginNotifications": "Başarısız giriş bildirimlerini al",
     "security.recentLogins": "Son {days} gündeki oturum açmalar",
     "security.failedAttempts": "Son {days} gündeki başarısız denemeler",

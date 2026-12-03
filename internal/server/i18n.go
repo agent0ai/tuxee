@@ -16,7 +16,7 @@ func (s *Server) requestSession(r *http.Request) *login {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	session := s.logins[key]
-	if session != nil && time.Now().After(session.expires) {
+	if session != nil && session.expired(time.Now()) {
 		session.cancel()
 		delete(s.logins, key)
 		return nil

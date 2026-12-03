@@ -170,7 +170,7 @@ func (s *Server) completeSecondFactor(w http.ResponseWriter, r *http.Request, ch
 	s.mu.Lock()
 	delete(s.pendingLogins, key)
 	s.mu.Unlock()
-	s.issueLogin(w, r, pending.user, pending.language)
+	s.issueLogin(w, r, ctx, pending.user, pending.language)
 }
 
 func (s *Server) securityAdmin(ctx context.Context, user identity.User) error {
@@ -391,15 +391,16 @@ func (s *Server) addSecurityLogins(ctx context.Context, session *login, response
 	type activeLogin struct {
 		ID      string    `json:"id"`
 		Created time.Time `json:"created"`
-		Expires time.Time `json:"expires"`
+		Expires time.Time `json:"expires,omitzero"`
 		IP      string    `json:"ip"`
 		Agent   string    `json:"agent"`
 		Current bool      `json:"current"`
 	}
 	active := []activeLogin{}
 	s.mu.Lock()
+	now := time.Now()
 	for _, other := range s.logins {
-		if other.user.UID == session.user.UID {
+		if other.user.UID == session.user.UID && !other.expired(now) {
 			active = append(active, activeLogin{other.id, other.created, other.expires, other.clientIP, other.agent, other == session})
 		}
 	}
