@@ -80,7 +80,7 @@ type Settings struct {
 	ServerColor                string                `json:"serverColor,omitempty"`
 	PanelPosition              string                `json:"panelPosition,omitempty"`
 	MobilePanelPosition        string                `json:"mobilePanelPosition,omitempty"`
-	Wallpaper                  string                `json:"wallpaper,omitempty"`
+	Wallpaper                  *string               `json:"wallpaper,omitempty"`
 	UITransparency             *int                  `json:"uiTransparency,omitempty"`
 	TerminalBackground         string                `json:"terminalBackground,omitempty"`
 	TerminalBackgroundLight    string                `json:"terminalBackgroundLight,omitempty"`
@@ -134,7 +134,15 @@ func validateSettingsGrids(value *Settings, legacy bool) error {
 	if value.MobilePanelPosition != "" && value.MobilePanelPosition != "top" && value.MobilePanelPosition != "bottom" {
 		return i18n.New("settings.invalidPanelPosition")
 	}
-	if err := validateWallpaper(value.Wallpaper, value.UITransparency); err != nil {
+	wallpaper := ""
+	if value.Wallpaper != nil {
+		wallpaper = *value.Wallpaper
+		if replacement, ok := replacedWallpapers[wallpaper]; ok {
+			wallpaper = replacement
+			value.Wallpaper = &wallpaper
+		}
+	}
+	if err := validateWallpaper(wallpaper, value.UITransparency); err != nil {
 		return err
 	}
 	if len(value.CommandShortcuts) > 64 {
@@ -441,7 +449,13 @@ func (s Settings) terminalColors() (string, string) {
 }
 
 // builtinWallpapers names the wallpapers bundled with the frontend.
-var builtinWallpapers = map[string]bool{"tide": true, "prism": true, "hex-halftone": true, "lines": true, "marble": true, "shards": true, "dusk": true, "pinwheel": true}
+var builtinWallpapers = map[string]bool{"tide": true, "prism": true, "facets": true, "leaves": true, "arcs": true, "shards": true, "dusk": true, "pinwheel": true}
+
+var replacedWallpapers = map[string]string{
+	"builtin:hex-halftone": "builtin:arcs",
+	"builtin:lines":        "builtin:facets",
+	"builtin:marble":       "builtin:leaves",
+}
 
 // validateWallpaper accepts no wallpaper, a built-in one or an image name in the
 // account's wallpaper folder, and a UI transparency percentage.

@@ -6,7 +6,6 @@ import './wallpaper.css';
 import { applyVisuals, wallpaperSettings } from './wallpaper';
 import emblemLogo from './tuxee-logo-emblem.webp';
 import verticalLogo from './tuxee-logo-vertical.webp';
-import emblemLogoLight from './tuxee-logo-emblem-light.webp';
 import verticalLogoLight from './tuxee-logo-vertical-light.webp';
 import horizontalLogo from './tuxee-logo-horizontal.webp';
 import horizontalLogoLight from './tuxee-logo-horizontal-light.webp';
@@ -148,7 +147,7 @@ function showLogin() {
     loggedIn = false;
     updateTitle();
     setColorMarker();
-    applyVisuals();
+    applyVisuals('');
     setCSRF('');
     clearTimeout(saveTimer);
     disposeViews();
@@ -303,11 +302,11 @@ function renderChrome() {
     root.classList.toggle('side-panel', vertical);
     const top = el('header', 'topbar');
     const brand = el('img', 'brand');
-    const brandLogo = () => vertical ? settings.theme === 'light' ? horizontalLogoLight : horizontalLogo : settings.theme === 'light' ? emblemLogoLight : emblemLogo;
+    const brandLogo = () => vertical ? settings.theme === 'light' ? horizontalLogoLight : horizontalLogo : emblemLogo;
     brand.src = brandLogo();
     brand.alt = t("app.tuxee");
-    brand.width = 128;
-    brand.height = 117;
+    brand.width = vertical ? 320 : 60;
+    brand.height = vertical ? 128 : 64;
     brand.draggable = false;
     let closeStart = () => {};
     const start = button(t('app.tuxeeMenu'), undefined, () => { closeStart = startMenu(start, compact); }, 'brand-button');
@@ -2019,7 +2018,11 @@ async function openSettings() {
             setUploadConcurrency(settings.uploadConcurrency); updateTitle(); dialog.close();
             if (settings.panelPosition !== previousPosition || settings.mobilePanelPosition !== previousMobilePosition) renderChrome();
         }
-        catch (error) { settings.serverName = previous; settings.serverColor = previousColor; settings.panelPosition = previousPosition; settings.mobilePanelPosition = previousMobilePosition; settings.uploadConcurrency = previousUploads; settings.closedTerminalHistoryHours = previousRetention; settings.terminalBackground = previousBackground; settings.terminalBackgroundLight = previousLightBackground; settings.terminalFontSize = previousFontSize; settings.terminalFontFamily = previousFontFamily; settings.defaultDirectory = previousDirectory; settings.shellCommand = previousShell; settings.useTuxeePrompt = previousPrompt; settings.wallpaper = previousWallpaper; settings.uiTransparency = previousTransparency; notify(error, content); }
+        catch (error) {
+            settings.serverName = previous; settings.serverColor = previousColor; settings.panelPosition = previousPosition; settings.mobilePanelPosition = previousMobilePosition; settings.uploadConcurrency = previousUploads; settings.closedTerminalHistoryHours = previousRetention; settings.terminalBackground = previousBackground; settings.terminalBackgroundLight = previousLightBackground; settings.terminalFontSize = previousFontSize; settings.terminalFontFamily = previousFontFamily; settings.defaultDirectory = previousDirectory; settings.shellCommand = previousShell; settings.useTuxeePrompt = previousPrompt; settings.wallpaper = previousWallpaper; settings.uiTransparency = previousTransparency;
+            applyVisuals(previousWallpaper, previousTransparency);
+            notify(error, content);
+        }
         finally { submit.disabled = false; }
     };
 }

@@ -1,8 +1,8 @@
 import tide from './wallpapers/tide.svg';
+import facets from './wallpapers/facets.svg';
 import prism from './wallpapers/prism.svg';
-import hexHalftone from './wallpapers/hex-halftone.svg';
-import lines from './wallpapers/lines.svg';
-import marble from './wallpapers/marble.svg';
+import leaves from './wallpapers/leaves.svg';
+import arcs from './wallpapers/arcs.svg';
 import shards from './wallpapers/shards.svg';
 import dusk from './wallpapers/dusk.svg';
 import pinwheel from './wallpapers/pinwheel.svg';
@@ -12,24 +12,25 @@ import { api, button, el, icon, requestHeaders } from './ui';
 // Built-in wallpapers are hashed assets, requested only when shown.
 const builtins = [
     { id: 'tide', url: tide, label: 'wallpaper.tide' },
+    { id: 'facets', url: facets, label: 'wallpaper.facets' },
     { id: 'prism', url: prism, label: 'wallpaper.prism' },
-    { id: 'hex-halftone', url: hexHalftone, label: 'wallpaper.hexHalftone' },
-    { id: 'lines', url: lines, label: 'wallpaper.lines' },
-    { id: 'marble', url: marble, label: 'wallpaper.marble' },
+    { id: 'leaves', url: leaves, label: 'wallpaper.leaves' },
+    { id: 'arcs', url: arcs, label: 'wallpaper.arcs' },
     { id: 'shards', url: shards, label: 'wallpaper.shards' },
     { id: 'dusk', url: dusk, label: 'wallpaper.dusk' },
     { id: 'pinwheel', url: pinwheel, label: 'wallpaper.pinwheel' },
 ] as const;
 type Listing = { path: string; wallpapers: { name: string; size: number; modified: string }[] };
 const uploadTypes = 'image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp,image/svg+xml,.svg';
+const defaultWallpaper = 'builtin:tide';
 
-export function wallpaperURL(value?: string): string | undefined {
-    if (value?.startsWith('builtin:')) return builtins.find(item => item.id === value.slice(8))?.url;
-    if (value?.startsWith('file:')) return `api/wallpapers/file?name=${encodeURIComponent(value.slice(5))}`;
+export function wallpaperURL(value = defaultWallpaper): string | undefined {
+    if (value.startsWith('builtin:')) return builtins.find(item => item.id === value.slice(8))?.url;
+    if (value.startsWith('file:')) return `api/wallpapers/file?name=${encodeURIComponent(value.slice(5))}`;
 }
 
 // Fast mode hides both through CSS, so turning it off restores them without a reload.
-export function applyVisuals(wallpaper?: string, transparency = 0) {
+export function applyVisuals(wallpaper: string | undefined, transparency = 0) {
     const root = document.documentElement, url = wallpaperURL(wallpaper);
     if (url) root.style.setProperty('--wallpaper', `url("${url}")`);
     else root.style.removeProperty('--wallpaper');
@@ -42,7 +43,7 @@ export function applyVisuals(wallpaper?: string, transparency = 0) {
 
 /** Settings' wallpaper picker and UI transparency slider; changes preview live and `values` reads the draft. */
 export function wallpaperSettings(saved: { wallpaper?: string; transparency: number }, openFolder: (path: string) => unknown) {
-    let wallpaper = saved.wallpaper || '', folder = '';
+    let wallpaper = saved.wallpaper, folder = '';
     const field = el('fieldset', 'field wallpaper-field');
     field.append(el('legend', 'settings-label', t('settings.wallpaper')));
     const picker = el('div', 'wallpaper-picker');
@@ -50,7 +51,7 @@ export function wallpaperSettings(saved: { wallpaper?: string; transparency: num
     const preview = () => applyVisuals(wallpaper, Number(transparency.value));
     const option = (value: string, label: string, url?: string) => {
         const choice = el('label', 'wallpaper-option'), input = el('input'), swatch = el('span', 'wallpaper-swatch');
-        input.type = 'radio'; input.name = 'wallpaper'; input.value = value; input.checked = value === wallpaper;
+        input.type = 'radio'; input.name = 'wallpaper'; input.value = value; input.checked = value === (wallpaper ?? defaultWallpaper);
         input.setAttribute('aria-label', label); choice.title = label;
         if (url) swatch.style.backgroundImage = `url("${url}")`;
         else swatch.append(icon('Ban'));
@@ -101,5 +102,5 @@ export function wallpaperSettings(saved: { wallpaper?: string; transparency: num
     transparencyLabel.append(el('span', 'settings-label', t('settings.uiTransparency')), transparency, amount);
     const fastNote = el('p', 'muted wallpaper-fast-note', t('settings.fastModeDisablesWallpaper'));
     field.append(picker, fileInput, error, openLink, transparencyLabel, fastNote);
-    return { field, values: () => ({ wallpaper: wallpaper || undefined, transparency: Number(transparency.value) }) };
+    return { field, values: () => ({ wallpaper, transparency: Number(transparency.value) }) };
 }

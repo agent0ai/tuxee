@@ -29,7 +29,7 @@ await chmod(state, 0o755); await copyFile(process.env.TUXEE_TEST_BINARY || './bi
 const fixtures = await mkdtemp('/tmp/tuxee-wallpaper-fixtures-');
 // A minimal valid PNG and an SVG whose script must never run.
 await writeFile(fixtures + '/photo.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgaPj/HwAFAwJ/l0kWqQAAAABJRU5ErkJggg==', 'base64'));
-await writeFile(fixtures + '/script.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 6"><rect width="10" height="6" fill="#0b6"/><script>alert(1)</script></svg>');
+await writeFile(fixtures + '/script.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 6"><!--${' '.repeat(256 * 1024)}--><rect width="10" height="6" fill="#0b6"/><script>alert(1)</script></svg>`);
 await writeFile(fixtures + '/notes.txt', 'not an image');
 const server = spawn(state + '/tuxee', ['serve', '--http', '--bind', '127.0.0.1:0', '--state', state + '/state'], { stdio: ['ignore', 'pipe', 'pipe'] });
 const stopped = new Promise(resolve => server.once('exit', resolve));
@@ -71,24 +71,69 @@ try {
         await dialog.locator('.wallpaper-upload').click();
         await (await chooser).setFiles(file);
     };
+    const dragToCell = async page => {
+        const header = await page.locator('.panel-header').nth(1).boundingBox();
+        await page.mouse.move(header.x + 150, header.y + 15); await page.mouse.down();
+        await page.mouse.move(1100, 700, { steps: 15 });
+        const marker = page.locator('.dock-preview.visible[data-edge=empty]:not(.invalid)');
+        await marker.waitFor();
+        return marker;
+    };
+    const markerStyle = node => {
+        const { backgroundColor, backdropFilter } = getComputedStyle(node);
+        return { backgroundColor, backdropFilter };
+    };
 
-    // The section follows Panel position: None, three built-ins, then the upload tile.
+    // An unset preference uses Tide and 0% transparency.
+    assert.equal((await saved()).wallpaper, undefined);
+    const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundImage);
+    assert.match(await background(), /tide-.*\.svg/);
+    assert.ok(!await root('data-glass'));
+
+    // The section follows Panel position and shows built-ins between None and the upload tile.
     let dialog = await openSettings();
     const order = await dialog.locator('form > *').evaluateAll(nodes => nodes.map(node => node.querySelector(':scope > .settings-label, :scope > legend')?.textContent || node.tagName));
     assert.deepEqual(order.slice(order.indexOf('Panel position'), order.indexOf('Panel position') + 4), ['Panel position', 'HR', 'Wallpaper', 'HR']);
-    assert.deepEqual(await dialog.locator('.wallpaper-picker input').evaluateAll(nodes => nodes.map(node => node.value)), ['', 'builtin:tide', 'builtin:prism', 'builtin:hex-halftone', 'builtin:lines', 'builtin:marble', 'builtin:shards', 'builtin:dusk', 'builtin:pinwheel']);
+    assert.deepEqual(await dialog.locator('.wallpaper-picker input').evaluateAll(nodes => nodes.map(node => node.value)), ['', 'builtin:tide', 'builtin:facets', 'builtin:prism', 'builtin:leaves', 'builtin:arcs', 'builtin:shards', 'builtin:dusk', 'builtin:pinwheel']);
+    for (const [id, label] of [['facets', 'Facets'], ['leaves', 'Leaves'], ['arcs', 'Arcs']]) {
+        await dialog.locator(`.wallpaper-option:has(input[value="builtin:${id}"])`).click();
+        assert.equal(await dialog.locator('.wallpaper-picker input:checked').getAttribute('aria-label'), label);
+        assert.match(await background(), new RegExp(`/${id}-[A-Z0-9]+[.]svg`));
+    }
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+    dialog = await openSettings();
+    assert.equal(await dialog.locator('.wallpaper-picker input:checked').inputValue(), 'builtin:tide');
     assert.ok(await dialog.locator('.wallpaper-picker > :last-child').evaluate(node => node.classList.contains('wallpaper-upload')));
     assert.equal(await dialog.locator('input[name=uiTransparency]').inputValue(), '0');
     assert.ok(await dialog.locator('.wallpaper-fast-note').isHidden());
     await dialog.locator('.wallpaper-field').scrollIntoViewIfNeeded();
     await shot('settings');
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await dialog.waitFor({ state: 'detached' });
+    assert.equal((await saved()).wallpaper, undefined);
 
-    // Choices preview live; closing without saving restores the saved (empty) visuals.
-    await dialog.locator('.wallpaper-option', { has: page.locator('input[value="builtin:prism"]') }).click();
+    // Choices preview live; closing without saving restores the default visuals.
+    dialog = await openSettings();
+    await dialog.locator('.wallpaper-option', { has: page.locator('input[name=wallpaper][value=""]') }).click();
     await dialog.locator('input[name=uiTransparency]').fill('40');
-    assert.ok(await root('data-wallpaper') && await root('data-glass'));
+    assert.ok(!await root('data-wallpaper') && await root('data-glass'));
     await page.keyboard.press('Escape');
-    await waitFor(async () => !await root('data-wallpaper') && !await root('data-glass'), 'cancel did not restore visuals');
+    await waitFor(async () => await root('data-wallpaper') && !await root('data-glass'), 'cancel did not restore visuals');
+    assert.match(await background(), /tide-.*\.svg/);
+
+    const defaultMarker = await (await dragToCell(page)).evaluate(markerStyle);
+    assert.deepEqual(defaultMarker, { backgroundColor: 'rgba(88, 119, 237, 0.2)', backdropFilter: 'blur(16px)' });
+    await page.keyboard.press('Escape'); await page.mouse.up();
+
+    // Saving None stores an empty string so reloads never reapply the default.
+    dialog = await openSettings();
+    await dialog.locator('.wallpaper-option', { has: page.locator('input[name=wallpaper][value=""]') }).click();
+    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    await dialog.waitFor({ state: 'detached' });
+    assert.equal((await saved()).wallpaper, '');
+    await page.reload(); await page.locator('.panel .xterm').first().waitFor();
+    assert.equal(await background(), 'none');
 
     // Uploads land in the account's state folder with unique names; other files are refused.
     dialog = await openSettings();
@@ -108,7 +153,17 @@ try {
     // Save the SVG with 60% glass; it persists and applies after reload.
     await dialog.locator('.wallpaper-option', { has: page.locator('input[value="file:script.svg"]') }).click();
     await dialog.locator('input[name=uiTransparency]').fill('60');
-    await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+    const saveButton = dialog.getByRole('button', { name: 'Save', exact: true });
+    const rejectDraft = route => {
+        if (route.request().postDataJSON()?.wallpaper !== 'file:script.svg') return route.fallback();
+        return route.fulfill({ status: 400, json: { error: 'Rejected test wallpaper save' } });
+    };
+    await page.route(base + '/api/settings', rejectDraft);
+    await saveButton.click();
+    await waitFor(async () => !await root('data-wallpaper') && !await root('data-glass'), 'failed save did not restore visuals');
+    assert.equal((await saved()).wallpaper, '');
+    await page.unroute(base + '/api/settings', rejectDraft);
+    await saveButton.click();
     await dialog.waitFor({ state: 'hidden' });
     let settings = await saved();
     assert.equal(settings.wallpaper, 'file:script.svg'); assert.equal(settings.uiTransparency, 60);
@@ -118,34 +173,96 @@ try {
     assert.equal(svg.status(), 200);
     assert.equal(svg.headers()['content-type'], 'image/svg+xml');
     assert.match(svg.headers()['content-security-policy'], /sandbox/);
-    assert.equal((await context.request.get(base + '/api/wallpapers/file?name=script.svg', { headers: { 'If-None-Match': svg.headers().etag } })).status(), 304);
+    assert.equal(svg.headers().vary, 'Cookie');
+    const thumbnail = base + '/api/wallpapers/file?name=script.svg&v=fixture';
+    const head = await context.request.head(thumbnail, { timeout: 5000 });
+    assert.equal(head.status(), 200);
+    assert.equal(head.headers()['content-length'], svg.headers()['content-length']);
+    assert.equal(head.headers().vary, 'Cookie');
+    assert.match(head.headers()['cache-control'], /immutable/);
+    const revalidated = await context.request.get(thumbnail, { headers: { 'If-None-Match': svg.headers().etag } });
+    assert.equal(revalidated.status(), 304);
+    assert.equal(revalidated.headers().vary, 'Cookie');
     assert.equal((await context.request.get(base + '/api/wallpapers/file?name=..%2F..%2F..%2F.config%2Ftuxee%2Fsettings.json')).status(), 400);
     assert.equal((await api('/settings', 'PUT', { ...settings, wallpaper: 'file:../x.png' })).status(), 400);
     assert.equal((await api('/settings', 'PUT', { ...settings, uiTransparency: 101 })).status(), 400);
     const direct = await context.newPage();
     await direct.goto(base + '/api/wallpapers/file?name=script.svg'); await direct.waitForTimeout(300); await direct.close();
 
-    // Built-in wallpaper with glass on every surface, including the terminal and the drag landing marker.
+    // Built-in wallpaper with glass on windows and the terminal.
     await api('/settings', 'PUT', { ...settings, wallpaper: 'builtin:tide' });
     await page.reload(); await page.locator('.panel .xterm').first().waitFor();
     const glass = selector => page.locator(selector).first().evaluate(node => getComputedStyle(node).backdropFilter);
     assert.match(await page.evaluate(() => getComputedStyle(document.body).backgroundImage), /tide-.*\.svg/);
-    assert.match(await glass('.grid-stack-item-content.panel'), /blur/);
-    // The bar blurs through a layer behind it, so the dark logo's blend still reaches the desktop.
-    assert.match(await page.locator('.topbar').first().evaluate(node => getComputedStyle(node, '::before').backdropFilter), /blur/);
-    // The path field is part of its header, as without glass; unchecked checkboxes are outlines instead of an opaque fill.
+    const filePanel = page.locator('.panel:has(> .file-view)').first();
+    const panelBackdrop = node => getComputedStyle(node, '::before').backdropFilter;
+    assert.match(await filePanel.evaluate(panelBackdrop), /blur/);
+    assert.equal(await glass('.grid-stack-item-content.panel'), 'none');
+    const barBlur = () => page.locator('.topbar').evaluate(node => getComputedStyle(node, '::before').backdropFilter);
+    assert.match(await barBlur(), /blur/);
+    // The path field and unchecked checkboxes show the glass beneath them.
     assert.equal(await page.locator('.path-input').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
-    assert.equal(await page.locator('.file-footer input[type=checkbox], .file-status input[type=checkbox]').first().evaluate(node => getComputedStyle(node).appearance), 'none');
+    const hiddenCheckbox = page.locator('.file-footer input[type=checkbox], .file-status input[type=checkbox]').first();
+    assert.equal(await hiddenCheckbox.evaluate(node => getComputedStyle(node).appearance), 'none');
+    assert.equal(await hiddenCheckbox.evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
     // Terminal windows paint one glass layer (the terminal's), never the window's surface beneath it as well.
     assert.equal(await page.locator('.grid-stack-item-content.panel:has(> .terminal-view)').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
     assert.equal(await page.locator('.terminal-host .xterm-scrollable-element').first().evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(0, 0, 0, 0)');
     assert.match(await page.locator('.terminal-view').first().evaluate(node => getComputedStyle(node).backgroundColor), /\/ 0\.\d+\)/);
     await shot('desktop-glass');
+
+    const foreground = () => page.evaluate(() => {
+        const canvas = document.createElement('canvas').getContext('2d');
+        return ['.topbar .add-panel svg', '.panel-header .panel-title', '.panel-header .terminal-tab svg', '.file-footer-separator'].map(selector => {
+            const node = document.querySelector(selector);
+            const { color } = getComputedStyle(node);
+            canvas.clearRect(0, 0, 1, 1);
+            canvas.fillStyle = color;
+            canvas.fillRect(0, 0, 1, 1);
+            let opacity = 1;
+            for (let ancestor = node; ancestor; ancestor = ancestor.parentElement) {
+                opacity *= Number(getComputedStyle(ancestor).opacity);
+            }
+            return { selector, color, alpha: canvas.getImageData(0, 0, 1, 1).data[3], opacity };
+        });
+    });
+    dialog = await openSettings();
+    const slider = dialog.locator('input[name=uiTransparency]');
+    await slider.fill('0');
+    const solidForeground = await foreground();
+    await slider.fill('100');
+    assert.deepEqual(await foreground(), solidForeground);
+    for (const { selector, alpha, opacity } of solidForeground) {
+        assert.equal(alpha, 255, selector);
+        assert.equal(opacity, 1, selector);
+    }
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+
+    // Shadows stay within their frame and an inactive selection still shows the wallpaper.
+    assert.match(await page.locator('.panel').first().evaluate(node => getComputedStyle(node).boxShadow), /\binset\b/);
+    const terminal = page.locator('.terminal-host .xterm').first();
+    const screen = await terminal.locator('.xterm-screen').boundingBox();
+    await page.mouse.move(screen.x + 10, screen.y + 90); await page.mouse.down();
+    await page.mouse.move(screen.x + 110, screen.y + 90, { steps: 5 }); await page.mouse.up();
+    const selection = terminal.locator('.xterm-selection > div').first();
+    await selection.waitFor();
+    const panelClip = node => getComputedStyle(node).overflowClipMargin;
+    assert.equal(await filePanel.evaluate(panelClip), 'border-box');
+    await page.locator('.file-list').first().click({ position: { x: 80, y: 80 } });
+    assert.ok(await filePanel.evaluate(node => node.matches(':focus-within')));
+    assert.equal(await filePanel.evaluate(panelClip), 'border-box');
+    for (const action of ['home', 'refresh', 'mkdir']) {
+        await filePanel.locator(`.file-actions button[data-action="${action}"]`).hover();
+        assert.match(await filePanel.evaluate(panelBackdrop), /blur/);
+    }
+    assert.equal(await selection.evaluate(node => getComputedStyle(node).backgroundColor), 'rgba(88, 166, 255, 0.42)');
+
     // Phones skip the wallpaper and glass, and their Settings omit the Wallpaper section; restoring the size restores both.
     const desk = page.viewportSize();
     await page.setViewportSize({ width: 390, height: 844 }); await page.waitForFunction(() => document.documentElement.hasAttribute('data-compact'));
     assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundImage), 'none');
-    assert.equal(await page.locator('.topbar').first().evaluate(node => getComputedStyle(node).backdropFilter), 'none');
+    assert.equal(await barBlur(), 'none');
     await page.getByRole('button', { name: 'Tuxee menu', exact: true }).click(); await page.getByRole('menuitem', { name: 'Settings' }).click();
     await page.locator('.modal[open]').waitFor(); assert.equal(await page.locator('.modal[open] .wallpaper-field').count(), 0);
     await shot('phone-settings');
@@ -156,11 +273,8 @@ try {
     assert.match(await glass('.start-menu'), /blur/);
     await shot('menu-glass');
     await page.keyboard.press('Escape');
-    const header = await page.locator('.panel-header').nth(1).boundingBox();
-    await page.mouse.move(header.x + 150, header.y + 15); await page.mouse.down();
-    await page.mouse.move(1100, 700, { steps: 15 });
-    await page.locator('.dock-preview.visible').waitFor();
-    assert.match(await glass('.dock-preview'), /blur/);
+    const marker = await dragToCell(page);
+    assert.deepEqual(await marker.evaluate(markerStyle), defaultMarker);
     // The landing marker stays below the translucent dragged window outside fast mode.
     assert.ok(await page.evaluate(() => Number(getComputedStyle(document.querySelector('.dock-preview')).zIndex) < Number(getComputedStyle(document.querySelector('.panel-dragging')).zIndex)));
     await shot('drag-marker-glass');
@@ -172,8 +286,11 @@ try {
     // Fast mode shows the solid interface and says why in Settings; its opaque dragged window sits below the solid marker.
     const fast = await session({ fast: true });
     assert.equal(await fast.page.evaluate(() => getComputedStyle(document.body).backgroundImage), 'none');
-    assert.equal(await fast.page.evaluate(() => { const marker = document.createElement('div'); marker.className = 'dock-preview'; document.body.append(marker); const z = getComputedStyle(marker).zIndex; marker.remove(); return z; }), '120');
-    assert.equal(await fast.page.locator('.grid-stack-item-content.panel').first().evaluate(node => getComputedStyle(node).backdropFilter), 'none');
+    const fastMarker = await dragToCell(fast.page);
+    assert.deepEqual(await fastMarker.evaluate(markerStyle), { backgroundColor: 'rgb(48, 66, 123)', backdropFilter: 'none' });
+    assert.equal(await fastMarker.evaluate(node => getComputedStyle(node).zIndex), '120');
+    await fast.page.keyboard.press('Escape'); await fast.page.mouse.up();
+    assert.equal(await fast.page.locator('.grid-stack-item-content.panel').first().evaluate(panelBackdrop), 'none');
     await fast.page.getByRole('button', { name: 'Tuxee menu', exact: true }).click();
     await fast.page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
     await fast.page.locator('.wallpaper-fast-note').waitFor();
@@ -181,6 +298,54 @@ try {
     assert.deepEqual(fast.errors, []);
     await fast.context.close();
 
+    // Check both logo shapes and themes through the real panel placement settings.
+    let darkLogo;
+    for (const [panelPosition, theme] of [
+        ['top', 'dark'], ['top', 'light'], ['left', 'dark'], ['left', 'light'], ['right', 'dark'], ['right', 'light'],
+    ]) {
+        if (await page.locator('#app').getAttribute('data-panel-position') !== panelPosition) {
+            dialog = await openSettings();
+            await dialog.locator('[name=panelPosition]').selectOption(panelPosition);
+            await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+            await dialog.waitFor({ state: 'detached' });
+            await page.locator(`#app[data-panel-position=${panelPosition}]`).waitFor();
+        }
+        if (await page.locator('html').getAttribute('data-theme') !== theme) {
+            await page.locator('.visuals-toggle').click();
+            await page.locator('[data-visual=sunlight]').click();
+            await page.keyboard.press('Escape');
+        }
+        const brand = page.locator('.topbar .brand');
+        const logo = await brand.evaluate(async image => {
+            await image.decode();
+            const bitmap = document.createElement('canvas');
+            bitmap.width = image.naturalWidth;
+            bitmap.height = image.naturalHeight;
+            const canvas = bitmap.getContext('2d');
+            canvas.drawImage(image, 0, 0);
+            const pixels = canvas.getImageData(0, 0, bitmap.width, bitmap.height).data;
+            const alpha = pixels.filter((_, index) => index % 4 === 3);
+            const extent = image.getBoundingClientRect();
+            const button = image.parentElement.getBoundingClientRect();
+            return {
+                blend: getComputedStyle(image).mixBlendMode,
+                corners: [[0, 0], [bitmap.width - 1, bitmap.height - 1]].map(([x, y]) => canvas.getImageData(x, y, 1, 1).data[3]),
+                path: new URL(image.currentSrc).pathname,
+                geometry: {
+                    pixels: [bitmap.width, bitmap.height],
+                    alpha: Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', alpha))),
+                    box: [extent.x - button.x, extent.y - button.y, extent.width, extent.height],
+                },
+            };
+        });
+        const artwork = panelPosition === 'top' ? 'emblem' : 'horizontal';
+        const variant = artwork === 'horizontal' && theme === 'light' ? '-light' : '';
+        assert.match(logo.path, new RegExp(`/tuxee-logo-${artwork}${variant}-[^-]+[.]webp$`));
+        assert.equal(logo.blend, 'normal');
+        assert.deepEqual(logo.corners, [0, 0]);
+        if (theme === 'dark') darkLogo = logo.geometry;
+        else assert.deepEqual(logo.geometry, darkLogo, `${panelPosition} logo geometry must match across themes`);
+    }
     assert.deepEqual(errors, []);
     console.log('wallpaper checks passed');
 } finally {

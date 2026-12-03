@@ -9,7 +9,7 @@
 .wallpaper-option:hover .wallpaper-swatch { border-color: var(--muted); }
 .wallpaper-option:has(input:checked) .wallpaper-swatch { border-color: transparent; box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
 .wallpaper-option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 6px; }
-button.wallpaper-upload { width: 100%; height: auto; border: 1px dashed var(--line); background: transparent; color: var(--muted); }
+button.wallpaper-upload { width: 100%; height: auto; border: 1px solid var(--line); background: transparent; color: var(--muted); }
 button.wallpaper-upload svg { width: 20px; height: 20px; }
 button.wallpaper-upload:hover { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
 button.wallpaper-upload[aria-busy=true] { cursor: progress; }
@@ -28,7 +28,7 @@ button.wallpaper-folder svg { width: 14px; height: 14px; }
 :root[data-wallpaper]:not([data-fast], [data-compact]) body { background: var(--wallpaper) center / cover no-repeat; }
 
 /*
- * Glass: --glass (0–1, from UI transparency) applies one transparency to every color token, so all
+ * Glass: --glass (0–1, from UI transparency) applies one transparency to surface colors, so all
  * surfaces follow the slider equally. Top-level surfaces blur what lies behind them; parts of a window
  * that repeat its color become transparent so the window reads as one sheet. Fast mode and compact
  * layouts keep the solid interface.
@@ -42,7 +42,7 @@ button.wallpaper-folder svg { width: 14px; height: 14px; }
   --raised: color-mix(in srgb, #222d40 var(--glass-opacity), transparent);
   --line: color-mix(in srgb, #283142 var(--glass-opacity), transparent);
   --accent-bg: color-mix(in srgb, #30427b var(--glass-opacity), transparent);
-  --panel-shadow: 0 8px 24px rgb(0 0 0 / calc(.2 - var(--glass) * .1));
+  --panel-shadow: inset 0 0 12px rgb(0 0 0 / calc(.2 - var(--glass) * .1));
   --popover-shadow: 0 10px 30px rgb(0 0 0 / calc(.56 - var(--glass) * .3)), 0 2px 7px rgb(0 0 0 / calc(.38 - var(--glass) * .2));
 }
 /* Sunlight mode is for reading in bright light: transparency follows the slider's square root up to 28%,
@@ -57,18 +57,29 @@ button.wallpaper-folder svg { width: 14px; height: 14px; }
   --raised: color-mix(in srgb, #f3f5f9 var(--glass-opacity), transparent);
   --line: color-mix(in srgb, #dce2ed var(--glass-opacity), transparent);
   --accent-bg: color-mix(in srgb, #e0e7ff var(--glass-opacity), transparent);
-  --panel-shadow: 0 4px 14px rgb(0 0 0 / calc(.07 - var(--glass) * .03));
+  --panel-shadow: inset 0 0 8px rgb(0 0 0 / calc(.07 - var(--glass) * .03));
   --popover-shadow: 0 8px 32px rgb(0 0 0 / calc(.2 - var(--glass) * .1));
 }
 :root[data-glass]:not([data-fast], [data-compact]) :is(
-  .grid-stack-item-content.panel, .component-controls, .window-bar, .modal, .popover-menu, .toast, .transfer,
-  .shortcut-pending, .new-panel-drag, .file-drag-group, .file-drop-animation, .dock-preview, .tab-dragging
+  .component-controls, .window-bar, .modal, .popover-menu, .toast, .transfer,
+  .shortcut-pending, .new-panel-drag, .file-drag-group, .file-drop-animation, .dock-preview[data-edge=resize], .tab-dragging
 ) {
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
 }
-/* The bar blurs through a layer behind it: a backdrop filter on the bar itself would isolate the dark logo's
-   lighten blend and show its opaque square. */
+/* Keep the backdrop separate from the controls and focus edge that repaint above it. */
+:root[data-glass]:not([data-fast], [data-compact]) .grid-stack-item-content.panel { background: transparent; }
+:root[data-glass]:not([data-fast], [data-compact]) .grid-stack-item-content.panel::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--surface);
+  pointer-events: none;
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+}
 :root[data-glass]:not([data-fast], [data-compact]) .topbar { position: relative; }
 :root[data-glass]:not([data-fast], [data-compact]) .topbar::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); }
 /* Opacity would cut a dragged window off from the desktop it blurs; glass is see-through already. */
@@ -78,15 +89,17 @@ button.wallpaper-folder svg { width: 14px; height: 14px; }
 :root[data-glass]:not([data-fast], [data-compact]) :is(#app.side-panel .window-bar:not(.drop-overlay), .terminal-footer, .terminal-view > .display-controls, .file-inspector, .editor-search, .cm-editor .cm-panels, .cm-editor .cm-gutters, .terminal-view .terminal-text, .terminal-view .terminal-text pre) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
 /* The sticky process header hides scrolled rows by blurring them. */
 :root[data-glass]:not([data-fast], [data-compact]) .process-table th { background: transparent; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
-/* Native unchecked boxes paint an opaque fill; draw them as outlines on the field color. */
+/* Draw unchecked controls as outlines so checkboxes show the glass beneath them. */
 @media (forced-colors: none) {
-  :root[data-glass]:not([data-fast], [data-compact]) :is(input[type=checkbox]:not([role=switch], :checked, :indeterminate), input[type=radio]:not(:checked)) { appearance: none; width: 13px; height: 13px; padding: 0; background: var(--bg); border: 1px solid var(--muted); border-radius: 2px; }
-  :root[data-glass]:not([data-fast], [data-compact]) input[type=radio]:not(:checked) { border-radius: 50%; }
+  :root[data-glass]:not([data-fast], [data-compact]) :is(input[type=checkbox]:not([role=switch], :checked, :indeterminate), input[type=radio]:not(:checked)) { appearance: none; width: 13px; height: 13px; padding: 0; background: transparent; border: 1px solid var(--muted); border-radius: 2px; }
+  :root[data-glass]:not([data-fast], [data-compact]) input[type=radio]:not(:checked) { background: var(--bg); border-radius: 50%; }
 }
 
 /* Terminals paint their own current background, translucently, behind transparent xterm layers. */
-:root[data-glass]:not([data-fast], [data-compact]) .grid-stack-item-content.panel:has(> .terminal-view:not(.session-lost)) { background-color: transparent; }
+:root[data-glass]:not([data-fast], [data-compact]) .grid-stack-item-content.panel:has(> .terminal-view:not(.session-lost))::before { background-color: transparent; }
 :root[data-glass]:not([data-fast], [data-compact]) .grid-stack-item-content.panel:has(> .terminal-view:not(.session-lost)) > .panel-header { background: var(--surface); }
 :root[data-glass]:not([data-fast], [data-compact]) .terminal-view:not(.session-lost) { background: color-mix(in srgb, var(--terminal-background, #181f2e) var(--glass-opacity), transparent); }
 :root[data-glass]:not([data-fast], [data-compact]) .terminal-host :is(.xterm, .xterm-viewport, .xterm-screen, .xterm-rows, .xterm-scrollable-element) { background-color: transparent !important; }
+/* xterm blends its inactive selection against an opaque terminal background. */
+:root[data-glass]:not([data-fast], [data-compact]) .terminal-host .xterm:not(.focus) .xterm-selection > div { background-color: #58a6ff6b; }
 :root[data-glass]:not([data-fast], [data-compact]) .terminal-rendering { background-color: transparent !important; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }

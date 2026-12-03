@@ -76,6 +76,14 @@ func (s *Server) wallpapers(w http.ResponseWriter, r *http.Request, session *log
 		entry := process.Response.Entry
 		tag := fmt.Sprintf(`"%x-%x"`, entry.Size, entry.Modified.UnixNano())
 		w.Header().Set("ETag", tag)
+		w.Header().Set("Vary", "Cookie")
+		// Thumbnails add the file's size and modification time, so a replaced image gets a new URL;
+		// the applied wallpaper revalidates its ETag instead.
+		if r.URL.Query().Get("v") != "" {
+			w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "private, no-cache")
+		}
 		if r.Header.Get("If-None-Match") == tag {
 			w.WriteHeader(http.StatusNotModified)
 			return
@@ -87,17 +95,12 @@ func (s *Server) wallpapers(w http.ResponseWriter, r *http.Request, session *log
 		// directly, the sandbox still keeps an uploaded SVG inert.
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox")
 		w.Header().Set("Content-Disposition", "inline")
-		// Thumbnails add the file's size and modification time, so a replaced image gets a new URL;
-		// the applied wallpaper revalidates its ETag instead.
-		if r.URL.Query().Get("v") != "" {
-			w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
-		} else {
-			w.Header().Set("Cache-Control", "private, no-cache")
+		if r.Method == http.MethodHead {
+			return // The deferred cancellation stops the worker without consuming its body.
 		}
-		if r.Method == http.MethodGet {
-			_, _ = io.Copy(w, process.Reader)
+		if _, err := io.Copy(w, process.Reader); err == nil {
+			_ = process.Wait()
 		}
-		_ = process.Wait()
 	default:
 		failure(w, 404, i18n.New("backend.server.endpointNotFound"))
 	}

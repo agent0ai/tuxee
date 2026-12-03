@@ -16,6 +16,8 @@ full-resolution WebP when no PNG exists) under the base names of their
 optimized `web/howto-*.webp` copies.
 `readme/` keeps supplied README screenshot originals under the base names of
 their optimized copies in `.github/resources/screenshots/`.
+`06-prism-corner-answer-2.svg` is the supplied original for `web/wallpapers/prism.svg`. Preserve the earlier `06-prism-yellow-tips.svg` artwork here.
+`01-prism.svg`, `03-leaves.svg` and `12-arcs.svg` are the supplied originals for the Facets, Leaves and Arcs runtime wallpapers.
 `web/` owns optimized runtime copies; `.github/resources/` owns README copies.
 
 # Local Contracts

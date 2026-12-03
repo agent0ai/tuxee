@@ -43,7 +43,7 @@ export type Settings = {
     serverColor?: string;
     panelPosition?: 'top' | 'bottom' | 'left' | 'right';
     mobilePanelPosition?: 'top' | 'bottom';
-    // `builtin:<id>` or `file:<name>` in the account's wallpaper folder; absent means none.
+    // Absent uses the default, empty selects None, otherwise `builtin:<id>` or `file:<name>`.
     wallpaper?: string;
     // Percentage of see-through glass applied to the interface; absent means 0.
     uiTransparency?: number;
