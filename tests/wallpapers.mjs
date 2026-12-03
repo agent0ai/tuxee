@@ -31,6 +31,7 @@ const fixtures = await mkdtemp('/tmp/tuxee-wallpaper-fixtures-');
 await writeFile(fixtures + '/photo.png', Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgaPj/HwAFAwJ/l0kWqQAAAABJRU5ErkJggg==', 'base64'));
 await writeFile(fixtures + '/script.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 6"><!--${' '.repeat(256 * 1024)}--><rect width="10" height="6" fill="#0b6"/><script>alert(1)</script></svg>`);
 await writeFile(fixtures + '/notes.txt', 'not an image');
+await writeFile(fixtures + '/disguised.png', 'text named like an image');
 const server = spawn(state + '/tuxee', ['serve', '--http', '--bind', '127.0.0.1:0', '--state', state + '/state'], { stdio: ['ignore', 'pipe', 'pipe'] });
 const stopped = new Promise(resolve => server.once('exit', resolve));
 await mkdir('test-results/wallpapers', { recursive: true });
@@ -145,6 +146,11 @@ try {
     await dialog.locator('input[value="file:script.svg"]:checked').waitFor();
     await upload(dialog, fixtures + '/notes.txt');
     await dialog.locator('.wallpaper-error').waitFor();
+    // A file that only carries an image name is refused before it is stored.
+    const refused = page.waitForFunction(() => document.querySelector('.wallpaper-upload')?.getAttribute('aria-busy') === null);
+    await upload(dialog, fixtures + '/disguised.png');
+    await refused;
+    await dialog.locator('.wallpaper-error').waitFor();
     const listing = await (await api('/wallpapers')).json();
     assert.equal(listing.path, `${home}/.local/state/tuxee/wallpapers`);
     assert.deepEqual(listing.wallpapers.map(item => item.name).sort(), ['photo (1).png', 'photo.png', 'script.svg']);
@@ -182,6 +188,9 @@ try {
     assert.match(head.headers()['cache-control'], /immutable/);
     const revalidated = await context.request.get(thumbnail, { headers: { 'If-None-Match': svg.headers().etag } });
     assert.equal(revalidated.status(), 304);
+    // Browsers store a 304's headers over the cached response, so it repeats the sandbox policy.
+    assert.equal(revalidated.headers()['content-security-policy'], svg.headers()['content-security-policy']);
+    assert.equal(revalidated.headers()['x-content-type-options'], 'nosniff');
     assert.equal(revalidated.headers().vary, 'Cookie');
     assert.equal((await context.request.get(base + '/api/wallpapers/file?name=..%2F..%2F..%2F.config%2Ftuxee%2Fsettings.json')).status(), 400);
     assert.equal((await api('/settings', 'PUT', { ...settings, wallpaper: 'file:../x.png' })).status(), 400);

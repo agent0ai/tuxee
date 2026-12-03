@@ -354,12 +354,14 @@ function renderChrome() {
             clearTimeout(collapseTimer);
             collapseTimer = setTimeout(() => arrange.classList.remove('expanded'), 2000);
         };
-        const arrange = button(t("app.rearrangeWorkspace"), 'LayoutPanelTop', () => {
-            rearrangeWorkspace();
+        const arrange = button(t("app.rearrangeWorkspace"), 'LayoutPanelTop', rearrangeWorkspace, 'layout-cycle');
+        // Rearranging rebuilds this bar, so the new button reveals the layout name.
+        revealLayoutLabel = () => {
             clearTimeout(collapseTimer);
+            void arrange.offsetWidth;
             arrange.classList.add('expanded');
             if (!arrange.matches(':hover')) collapseLater();
-        }, 'layout-cycle');
+        };
         arrange.title = t("app.autoLayout");
         const label = el('span', 'layout-label');
         label.setAttribute('aria-hidden', 'true'); arrange.append(label);
@@ -937,8 +939,18 @@ function beginDrag(event: PointerEvent, kind: Kind, existing?: Panel, favorite?:
 function rearrangeWorkspace() {
     if (!mounted) return;
     cycleLayout(current(), mounted.gridEl.clientWidth, mounted.gridEl.clientHeight);
-    changed(); syncWorkspace(mounted); renderChrome(); updateLayoutButton(true);
+    const turn = root.querySelector<HTMLElement>('.layout-cycle')?.dataset.turn;
+    changed(); syncWorkspace(mounted); renderChrome();
+    const button = root.querySelector<HTMLElement>('.layout-cycle');
+    if (button && turn !== undefined) {
+        // Continue the icon's clockwise turn from the button this render replaced.
+        const svg = button.querySelector('svg')!;
+        button.dataset.turn = turn; svg.style.transform = `rotate(${Number(turn) * 90}deg)`;
+        void svg.getBoundingClientRect();
+    }
+    updateLayoutButton(true); revealLayoutLabel();
 }
+let revealLayoutLabel = () => {};
 function layoutNames() {
     return [t('app.custom'), t('app.balanced'), t('app.terminals'), t('common.files')];
 }
@@ -1895,7 +1907,7 @@ async function openSettings() {
     const fontField = el('fieldset', 'field terminal-font');
     fontField.append(el('legend', 'settings-label', t('settings.terminalFont')), fontControls);
     let markerColor = settings.serverColor || '';
-    const defaultColor = getComputedStyle(document.documentElement).getPropertyValue('--line').trim();
+    const defaultColor = getComputedStyle(document.documentElement).getPropertyValue('--line-solid').trim();
     const color = el('input');
     color.type = 'color'; color.id = 'server-color'; color.value = markerColor || defaultColor;
     const colorLabel = el('label', 'settings-label', t("app.colorMarker")); colorLabel.htmlFor = color.id;

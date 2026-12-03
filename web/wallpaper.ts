@@ -22,6 +22,7 @@ const builtins = [
 ] as const;
 type Listing = { path: string; wallpapers: { name: string; size: number; modified: string }[] };
 const uploadTypes = 'image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp,image/svg+xml,.svg';
+const uploadFormats = 'PNG, JPEG, WebP, GIF, AVIF, BMP, SVG';
 const defaultWallpaper = 'builtin:tide';
 
 export function wallpaperURL(value = defaultWallpaper): string | undefined {
@@ -81,6 +82,11 @@ export function wallpaperSettings(saved: { wallpaper?: string; transparency: num
         if (!file) return;
         error.hidden = true; add.disabled = true; add.setAttribute('aria-busy', 'true');
         try {
+            // A file named like an image must also decode as one.
+            const source = URL.createObjectURL(file);
+            const decodes = await new Promise<boolean>(resolve => { const image = new Image(); image.onload = () => resolve(true); image.onerror = () => resolve(false); image.src = source; });
+            URL.revokeObjectURL(source);
+            if (!decodes) throw t('backend.files.unsupportedWallpaperType', { formats: uploadFormats });
             const response = await fetch(`api/wallpapers?name=${encodeURIComponent(file.name)}`, { method: 'POST', headers: { ...requestHeaders(), 'X-Tuxee-Size': String(file.size) }, body: file });
             const result = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(errorText(result));

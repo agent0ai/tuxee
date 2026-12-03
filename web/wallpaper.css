@@ -35,7 +35,8 @@ button.wallpaper-folder svg { width: 14px; height: 14px; }
  */
 :root[data-glass]:not([data-fast], [data-compact]) {
   --glass-opacity: calc(100% - var(--glass) * 72%);
-  --glass-filter: blur(calc(4px + var(--glass) * 22px)) saturate(calc(100% + var(--glass) * 70%));
+  --glass-blur: blur(calc(4px + var(--glass) * 22px)) saturate(calc(100% + var(--glass) * 70%));
+  --glass-filter: var(--glass-blur);
   --bg: color-mix(in srgb, #0e1420 var(--glass-opacity), transparent);
   --surface: color-mix(in srgb, #181f2e var(--glass-opacity), transparent);
   --chrome: color-mix(in srgb, #111827 var(--glass-opacity), transparent);
@@ -67,6 +68,8 @@ button.wallpaper-folder svg { width: 14px; height: 14px; }
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
 }
+/* Menus also dim what they cover, so light text stays readable over a bright GUI window or wallpaper. */
+:root[data-glass]:not([data-fast], [data-compact], [data-theme=light]) .popover-menu { --glass-filter: var(--glass-blur) brightness(calc(100% - var(--glass) * 55%)); }
 /* Keep the backdrop separate from the controls and focus edge that repaint above it. */
 :root[data-glass]:not([data-fast], [data-compact]) .grid-stack-item-content.panel { background: transparent; }
 :root[data-glass]:not([data-fast], [data-compact]) .grid-stack-item-content.panel::before {
@@ -84,11 +87,14 @@ button.wallpaper-folder svg { width: 14px; height: 14px; }
 :root[data-glass]:not([data-fast], [data-compact]) .topbar::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; -webkit-backdrop-filter: var(--glass-filter); backdrop-filter: var(--glass-filter); }
 /* Opacity would cut a dragged window off from the desktop it blurs; glass is see-through already. */
 :root[data-glass]:not([data-fast], [data-compact]) :is(.panel-dragging, .tab-dragging) { opacity: 1; }
+/* A window dragged into the bar shows only its tab preview. */
+:root[data-glass]:not([data-fast], [data-compact]) .panel-dragging.panel-tab-preview { opacity: 0; }
 
 /* Parts that repeat their window's color. */
 :root[data-glass]:not([data-fast], [data-compact]) :is(#app.side-panel .window-bar:not(.drop-overlay), .terminal-footer, .terminal-view > .display-controls, .file-inspector, .editor-search, .cm-editor .cm-panels, .cm-editor .cm-gutters, .terminal-view .terminal-text, .terminal-view .terminal-text pre) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
-/* The sticky process header hides scrolled rows by blurring them. */
-:root[data-glass]:not([data-fast], [data-compact]) .process-table th { background: transparent; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+/* The sticky process header stays solid so scrolled rows never show through its labels. */
+:root[data-glass]:not([data-fast], [data-compact]) .process-table th { background: #181f2e; }
+:root[data-glass][data-theme=light]:not([data-fast], [data-compact]) .process-table th { background: #fff; }
 /* Draw unchecked controls as outlines so checkboxes show the glass beneath them. */
 @media (forced-colors: none) {
   :root[data-glass]:not([data-fast], [data-compact]) :is(input[type=checkbox]:not([role=switch], :checked, :indeterminate), input[type=radio]:not(:checked)) { appearance: none; width: 13px; height: 13px; padding: 0; background: transparent; border: 1px solid var(--muted); border-radius: 2px; }

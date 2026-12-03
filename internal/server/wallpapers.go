@@ -84,16 +84,17 @@ func (s *Server) wallpapers(w http.ResponseWriter, r *http.Request, session *log
 		} else {
 			w.Header().Set("Cache-Control", "private, no-cache")
 		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		// Images draw as CSS backgrounds, where SVG never runs scripts; opened
+		// directly, the sandbox still keeps an uploaded SVG inert. A 304 carries the
+		// same policy, because browsers store its headers over the cached response's.
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox")
 		if r.Header.Get("If-None-Match") == tag {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
 		w.Header().Set("Content-Type", contentType)
 		w.Header().Set("Content-Length", strconv.FormatInt(entry.Size, 10))
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		// Images draw as CSS backgrounds, where SVG never runs scripts; opened
-		// directly, the sandbox still keeps an uploaded SVG inert.
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox")
 		w.Header().Set("Content-Disposition", "inline")
 		if r.Method == http.MethodHead {
 			return // The deferred cancellation stops the worker without consuming its body.
