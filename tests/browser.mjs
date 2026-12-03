@@ -101,17 +101,19 @@ async function twoPanelFixture() {
 }
 async function checkGridDragLayers() {
     const layers = await page.locator('.grid-stack').evaluate(grid => {
-        const panels = [...grid.querySelectorAll(':scope > [data-panel]')];
+        const dragged = grid.querySelector(':scope > .panel-dragging');
+        const panels = [...grid.querySelectorAll(':scope > [data-panel]:not(.panel-dragging)')];
         const overlays = [...grid.querySelectorAll(':scope > .grid-vacancy, :scope > .dock-preview')];
+        const z = node => Number(getComputedStyle(node).zIndex) || 0;
         return {
             isolated: getComputedStyle(grid).isolation === 'isolate',
-            above: overlays.length > 0 && overlays.every(overlay => panels.every(panel =>
-                Number(getComputedStyle(overlay).zIndex) > (Number(getComputedStyle(panel).zIndex) || 0))),
-            opacity: Number(getComputedStyle(document.querySelector('.panel-dragging')).opacity),
-            neighborsOpaque: panels.filter(panel => !panel.classList.contains('panel-dragging')).every(panel => getComputedStyle(panel).opacity === '1'),
+            above: overlays.length > 0 && overlays.every(overlay => panels.every(panel => z(overlay) > z(panel))),
+            markerBelowDrag: overlays.filter(overlay => overlay.matches('.dock-preview')).every(marker => z(marker) < z(dragged)),
+            opacity: Number(getComputedStyle(dragged).opacity),
+            neighborsOpaque: panels.every(panel => getComputedStyle(panel).opacity === '1'),
         };
     });
-    assert.deepEqual(layers, { isolated: true, above: true, opacity: .8, neighborsOpaque: true }, 'grid overlays stay above every window and only the dragged window is translucent');
+    assert.deepEqual(layers, { isolated: true, above: true, markerBelowDrag: true, opacity: .4, neighborsOpaque: true }, 'the marker stays between stationary windows and the translucent dragged window');
 }
 async function checkAbout(source, screenshot) {
     const control = page.getByRole('button', { name: 'Tuxee menu', exact: true });

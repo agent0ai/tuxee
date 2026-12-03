@@ -125,6 +125,7 @@ try {
 
     const defaultMarker = await (await dragToCell(page)).evaluate(markerStyle);
     assert.deepEqual(defaultMarker, { backgroundColor: 'rgba(88, 119, 237, 0.2)', backdropFilter: 'blur(16px)' });
+    assert.equal(await page.locator('.panel-dragging').evaluate(node => getComputedStyle(node).opacity), '0.4');
     await page.keyboard.press('Escape'); await page.mouse.up();
 
     // Saving None stores an empty string so reloads never reapply the default.
@@ -284,6 +285,7 @@ try {
     await page.keyboard.press('Escape');
     const marker = await dragToCell(page);
     assert.deepEqual(await marker.evaluate(markerStyle), defaultMarker);
+    assert.equal(await page.locator('.panel-dragging').evaluate(node => getComputedStyle(node).opacity), '0.4');
     // The landing marker stays below the translucent dragged window outside fast mode.
     assert.ok(await page.evaluate(() => Number(getComputedStyle(document.querySelector('.dock-preview')).zIndex) < Number(getComputedStyle(document.querySelector('.panel-dragging')).zIndex)));
     await shot('drag-marker-glass');
@@ -292,13 +294,29 @@ try {
     assert.match(await glass('.modal[open]'), /blur/);
     await page.keyboard.press('Escape');
 
-    // Fast mode shows the solid interface and says why in Settings; its opaque dragged window sits below the solid marker.
+    // Fast mode sandwiches the dragged window between the solid fill and the outline.
     const fast = await session({ fast: true });
     assert.equal(await fast.page.evaluate(() => getComputedStyle(document.body).backgroundImage), 'none');
     const fastMarker = await dragToCell(fast.page);
-    assert.deepEqual(await fastMarker.evaluate(markerStyle), { backgroundColor: 'rgb(48, 66, 123)', backdropFilter: 'none' });
-    assert.equal(await fastMarker.evaluate(node => getComputedStyle(node).zIndex), '120');
+    assert.equal(await fast.page.locator('.panel-dragging').evaluate(node => getComputedStyle(node).opacity), '1');
+    const fill = fast.page.locator('.dock-preview-fill');
+    assert.deepEqual(await fastMarker.evaluate(markerStyle), { backgroundColor: 'rgba(0, 0, 0, 0)', backdropFilter: 'none' });
+    assert.deepEqual(await fill.evaluate(markerStyle), { backgroundColor: 'rgb(48, 66, 123)', backdropFilter: 'none' });
+    assert.deepEqual(await fastMarker.boundingBox(), await fill.boundingBox());
+    await fastMarker.evaluate(outline => {
+        const grid = outline.parentElement;
+        const z = node => Number(getComputedStyle(node).zIndex) || 0;
+        const fill = grid.querySelector('.dock-preview-fill');
+        const dragged = grid.querySelector(':scope > .panel-dragging');
+        const stationary = [...grid.querySelectorAll(':scope > .grid-stack-item:not(.panel-dragging)')];
+        if (!(stationary.length && stationary.every(node => Math.max(z(node), z(node.querySelector('.panel'))) < z(fill)) && z(fill) < z(dragged) && z(dragged) < z(outline))) {
+            throw Error('Fast-mode landing marker must stack above other windows and around the dragged window');
+        }
+    });
+    await fast.shot('drag-marker-fast');
     await fast.page.keyboard.press('Escape'); await fast.page.mouse.up();
+    await fastMarker.waitFor({ state: 'detached' });
+    await fill.waitFor({ state: 'detached' });
     assert.equal(await fast.page.locator('.grid-stack-item-content.panel').first().evaluate(panelBackdrop), 'none');
     await fast.page.getByRole('button', { name: 'Tuxee menu', exact: true }).click();
     await fast.page.getByRole('menuitem', { name: 'Settings', exact: true }).click();

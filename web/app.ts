@@ -77,6 +77,7 @@ let dragging = false, cancelDrag = () => {};
 let chromeDisposers: (() => void)[] = [];
 let workspaceTabs: HTMLElement[] = [];
 const preview = el('div', 'dock-preview');
+const previewFill = el('div', 'dock-preview-fill');
 let previewRemoval: ReturnType<typeof setTimeout> | undefined;
 type DropTarget = { layout: Panel[]; rect: Rect };
 const duration = (ms: number) => reducedMotion() ? 0 : ms;
@@ -85,12 +86,19 @@ function showPreview(parent: HTMLElement, rect: Rect, edge: string, invalid: boo
     const entering = !preview.isConnected || preview.parentElement !== parent || (!preview.classList.contains('visible') && getComputedStyle(preview).opacity === '0');
     if (entering) preview.style.transition = 'none';
     preview.dataset.edge = edge; preview.classList.toggle('invalid', invalid);
-    Object.assign(preview.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` });
+    const bounds = { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` };
+    Object.assign(preview.style, bounds);
+    if (edge !== 'resize' && document.documentElement.hasAttribute('data-fast')) {
+        Object.assign(previewFill.style, bounds);
+        previewFill.classList.toggle('invalid', invalid);
+        if (previewFill.parentElement !== parent) parent.append(previewFill);
+    } else previewFill.remove();
     if (preview.parentElement !== parent) parent.append(preview);
     if (entering) { void preview.offsetWidth; preview.style.transition = ''; }
     preview.classList.add('visible');
 }
 function hidePreview() {
+    previewFill.remove();
     if (!preview.isConnected || !preview.classList.contains('visible')) return;
     preview.classList.remove('visible');
     clearTimeout(previewRemoval);
@@ -867,7 +875,7 @@ function beginDrag(event: PointerEvent, kind: Kind, existing?: Panel, favorite?:
         const to = node.getBoundingClientRect(), transform = node.style.transform;
         morph = node.animate([
             { transformOrigin: 'top left', transform: `${transform} translate(${from.x - to.x}px, ${from.y - to.y}px) scale(${from.width / to.width}, ${from.height / to.height})`, opacity: 0 },
-            { transformOrigin: 'top left', transform, opacity: .8 }
+            { transformOrigin: 'top left', transform, opacity: getComputedStyle(node).opacity }
         ], { duration: duration(180), easing: 'cubic-bezier(.2,.7,.2,1)' });
     }
     cancelDrag = () => finish(true);
@@ -920,8 +928,9 @@ function beginDrag(event: PointerEvent, kind: Kind, existing?: Panel, favorite?:
                 if (revealBar && windowBar.hidden) showEmptyBar(top);
                 const source = sourceTab || componentTab(existing).group;
                 tabPreview = overflowTabDrop(host, source, move, node.getBoundingClientRect());
+                const opacity = getComputedStyle(node).opacity;
                 node.classList.add('panel-tab-preview');
-                morph?.cancel(); morph = node.animate([{ opacity: .8 }, { opacity: 0 }], { duration: duration(180) });
+                morph?.cancel(); morph = node.animate([{ opacity }, { opacity: 0 }], { duration: duration(180) });
             }
             if (tabPreview) {
                 const next = tab || inWorkspaceMenu ? undefined : tabPreview.move(move, inNavbar);
