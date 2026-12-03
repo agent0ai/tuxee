@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Autentificări active",
     "security.failedLoginsTitle": "Autentificări eșuate",
     "security.failedLogins": "Autentificări eșuate: {count}",
+    "security.loginExpiryDays": "Durata noilor sesiuni (zile)",
+    "security.loginNeverExpires": "Fără expirare",
     "security.failedLoginNotifications": "Primește notificări despre autentificările eșuate",
     "security.recentLogins": "Autentificări din ultimele {days} zile",
     "security.failedAttempts": "Încercări eșuate din ultimele {days} zile",

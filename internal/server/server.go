@@ -57,6 +57,41 @@ type login struct {
 	processMu                sync.Mutex
 	processSnapshot          *processSnapshot
 }
+
+func loginExpiry(created time.Time, days *int) time.Time {
+	const secondsPerDay = 86400
+	duration := 7
+	if days != nil && *days >= 0 {
+		duration = *days
+	}
+	if duration == 0 {
+		return time.Time{}
+	}
+	// Keep very large finite deadlines representable in Security's RFC 3339 response.
+	last := time.Date(9999, 12, 31, 23, 59, 59, 0, time.UTC)
+	if int64(duration) > (last.Unix()-created.Unix())/secondsPerDay {
+		return last
+	}
+	return time.Unix(created.Unix()+int64(duration)*secondsPerDay, int64(created.Nanosecond())).UTC()
+}
+
+func (session *login) expired(now time.Time) bool {
+	return !session.expires.IsZero() && !now.Before(session.expires)
+}
+
+func (s *Server) setLoginCookie(w http.ResponseWriter, r *http.Request, token string, expires time.Time) {
+	const browserLimit = 400 * 24 * time.Hour
+	lifetime := browserLimit
+	if !expires.IsZero() {
+		lifetime = min(browserLimit, time.Until(expires))
+	}
+	maxAge := -1
+	if lifetime > 0 {
+		maxAge = int((lifetime + time.Second - 1) / time.Second)
+	}
+	http.SetCookie(w, &http.Cookie{Name: s.cookieName, Value: token, Path: "/", HttpOnly: true, Secure: strings.HasPrefix(s.origin(r), "https:"), SameSite: http.SameSiteStrictMode, MaxAge: maxAge})
+}
+
 type Server struct {
 	factorChanges  sync.Map
 	Network        *security.NetworkStore
@@ -210,7 +245,7 @@ func (s *Server) Prune(ctx context.Context) {
 			s.pruneSecurity()
 			s.mu.Lock()
 			for key, session := range s.logins {
-				if time.Now().After(session.expires) {
+				if session.expired(time.Now()) {
 					session.cancel()
 					delete(s.logins, key)
 				}
@@ -686,18 +721,21 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 		s.beginSecondFactor(w, r, user, input.Language)
 		return
 	}
-	s.issueLogin(w, r, user, input.Language)
+	s.issueLogin(w, r, ctx, user, input.Language)
 }
 
-func (s *Server) issueLogin(w http.ResponseWriter, r *http.Request, user identity.User, language string) {
+func (s *Server) issueLogin(w http.ResponseWriter, r *http.Request, settingsCtx context.Context, user identity.User, language string) {
 	if s.Network != nil && !s.networkAdmission(w, r) {
 		return
 	}
 	s.Terminals.RegisterArchiveUser(user)
 	s.Terminals.RecoverHistory(user)
+	// Keep sign-in and /reset available when settings cannot be loaded.
+	settings, _ := LoadSettings(settingsCtx, user)
 	token := randomToken()
 	ctx, cancel := context.WithCancel(context.Background())
-	session := &login{id: randomToken(), user: user, csrf: randomToken(), created: time.Now(), expires: time.Now().Add(24 * time.Hour), ctx: ctx, cancel: cancel, clientIP: s.clientIP(r), agent: strings.ToValidUTF8(r.UserAgent(), "\uFFFD")}
+	now := time.Now()
+	session := &login{id: randomToken(), user: user, csrf: randomToken(), created: now, expires: loginExpiry(now, settings.LoginExpiryDays), ctx: ctx, cancel: cancel, clientIP: s.clientIP(r), agent: strings.ToValidUTF8(r.UserAgent(), "\uFFFD")}
 	if len(session.agent) > 256 {
 		session.agent = strings.ToValidUTF8(session.agent[:256], "")
 	}
@@ -726,7 +764,7 @@ func (s *Server) issueLogin(w http.ResponseWriter, r *http.Request, user identit
 	s.logins[sha256.Sum256([]byte(token))] = session
 	s.mu.Unlock()
 	s.audit(r, "login.succeeded", &user, "", "", "")
-	http.SetCookie(w, &http.Cookie{Name: s.cookieName, Value: token, Path: "/", HttpOnly: true, Secure: strings.HasPrefix(s.origin(r), "https:"), SameSite: http.SameSiteStrictMode, MaxAge: 86400})
+	s.setLoginCookie(w, r, token, session.expires)
 	jsonResponse(w, 200, map[string]any{"user": user, "csrf": session.csrf})
 }
 

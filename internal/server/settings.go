@@ -71,6 +71,7 @@ type Settings struct {
 	TwoFactorWarningDismissed  bool                  `json:"twoFactorWarningDismissed,omitempty"`
 	FailedLoginsSeen           *time.Time            `json:"failedLoginsSeen,omitempty"`
 	FailedLoginNotifications   *bool                 `json:"failedLoginNotifications,omitempty"`
+	LoginExpiryDays            *int                  `json:"loginExpiryDays,omitempty"`
 	Shortcuts                  map[string][][]string `json:"shortcuts,omitempty"`
 	ClosedTerminalHistoryHours *int                  `json:"closedTerminalHistoryHours,omitempty"`
 	ShellCommand               string                `json:"shellCommand,omitempty"`
@@ -126,6 +127,9 @@ func validateSettings(value *Settings) error {
 }
 
 func validateSettingsGrids(value *Settings, legacy bool) error {
+	if n := value.LoginExpiryDays; n != nil && *n < 0 {
+		return i18n.New("validation.invalid")
+	}
 	switch value.PanelPosition {
 	case "", "top", "bottom", "left", "right":
 	default:

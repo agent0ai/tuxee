@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "כניסות פעילות",
     "security.failedLoginsTitle": "כניסות שנכשלו",
     "security.failedLogins": "כניסות שנכשלו: {count}",
+    "security.loginExpiryDays": "תוקף כניסה חדשה (ימים)",
+    "security.loginNeverExpires": "ללא תפוגה",
     "security.failedLoginNotifications": "קבלת התראות על כניסות שנכשלו",
     "security.recentLogins": "כניסות ב־{days} הימים האחרונים",
     "security.failedAttempts": "ניסיונות שנכשלו ב־{days} הימים האחרונים",

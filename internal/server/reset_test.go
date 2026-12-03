@@ -30,6 +30,7 @@ func TestResetPageAndLoginReplacement(t *testing.T) {
 		return session
 	}
 	owner, sibling, other := add("owner", 1000), add("sibling", 1000), add("other", 1001)
+	owner.expires = time.Time{}
 	serve := func(method, path, token, csrf string) *httptest.ResponseRecorder {
 		request := httptest.NewRequest(method, "http://tuxee.test"+path, nil)
 		if token != "" {
@@ -77,6 +78,9 @@ func TestResetPageAndLoginReplacement(t *testing.T) {
 	for _, cookie := range response.Result().Cookies() {
 		if cookie.Name == s.cookieName {
 			token = cookie.Value
+			if cookie.MaxAge != 400*86400 {
+				t.Fatalf("reset replacement lost the unlimited login cookie: %v", cookie)
+			}
 		}
 	}
 	if token == "" || token == "owner" || owner.ctx.Err() == nil || sibling.ctx.Err() == nil || other.ctx.Err() != nil {

@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Connexions actives",
     "security.failedLoginsTitle": "Connexions échouées",
     "security.failedLogins": "Connexions échouées : {count}",
+    "security.loginExpiryDays": "Durée des nouvelles sessions (jours)",
+    "security.loginNeverExpires": "Sans expiration",
     "security.failedLoginNotifications": "Recevoir les notifications de connexions échouées",
     "security.recentLogins": "Connexions des {days} derniers jours",
     "security.failedAttempts": "Tentatives échouées des {days} derniers jours",

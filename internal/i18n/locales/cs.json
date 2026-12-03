@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Aktivní přihlášení",
     "security.failedLoginsTitle": "Neúspěšná přihlášení",
     "security.failedLogins": "Neúspěšná přihlášení: {count}",
+    "security.loginExpiryDays": "Platnost nového přihlášení (dny)",
+    "security.loginNeverExpires": "Bez omezení",
     "security.failedLoginNotifications": "Dostávat upozornění na neúspěšná přihlášení",
     "security.recentLogins": "Přihlášení za poslední dny: {days}",
     "security.failedAttempts": "Neúspěšné pokusy za poslední dny: {days}",

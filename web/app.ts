@@ -1527,6 +1527,12 @@ function securityDialog() {
             try { await save(); } catch (error) { value.failedLoginsSeen = previous; throw error; }
         },
         failureNotifications: () => settings.failedLoginNotifications !== false,
+        loginExpiryDays: () => settings.loginExpiryDays ?? 7,
+        setLoginExpiryDays: async days => {
+            const value = settings, previous = value.loginExpiryDays;
+            value.loginExpiryDays = days;
+            try { await save(); } catch (error) { value.loginExpiryDays = previous; throw error; }
+        },
         setFailureNotifications: async enabled => {
             const value = settings, previous = value.failedLoginNotifications;
             if (enabled) delete value.failedLoginNotifications; else value.failedLoginNotifications = false;

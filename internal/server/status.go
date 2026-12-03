@@ -9,7 +9,7 @@ func (s *Server) SignedInUsers() int {
 	users := make(map[uint32]bool)
 	now := time.Now()
 	for _, session := range s.logins {
-		if now.Before(session.expires) && session.ctx.Err() == nil {
+		if !session.expired(now) && session.ctx.Err() == nil {
 			users[session.user.UID] = true
 		}
 	}

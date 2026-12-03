@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Aktiva inloggningar",
     "security.failedLoginsTitle": "Misslyckade inloggningar",
     "security.failedLogins": "Misslyckade inloggningar: {count}",
+    "security.loginExpiryDays": "Giltighet för nya inloggningar (dagar)",
+    "security.loginNeverExpires": "Upphör aldrig",
     "security.failedLoginNotifications": "Ta emot aviseringar om misslyckade inloggningar",
     "security.recentLogins": "Inloggningar de senaste {days} dagarna",
     "security.failedAttempts": "Misslyckade försök de senaste {days} dagarna",
