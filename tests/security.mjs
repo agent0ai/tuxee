@@ -119,7 +119,7 @@ try {
     assert.equal(await loginsView.locator('.modal-footer button').count(), 0, 'no footer Close beside the header X');
     await loginsView.getByRole('button', { name: 'Close dialog', exact: true }).click();
     const expiry = dialog.locator('[name=loginExpiryDays]'), never = dialog.locator('[name=loginNeverExpires]');
-    const saveExpiry = dialog.getByRole('button', { name: 'Save', exact: true });
+    const saveExpiry = expiry.locator('xpath=ancestor::form').getByRole('button', { name: 'Save', exact: true });
     const expiryBrowser = await browser.newContext();
     const cookieAge = async () => {
         const response = await expiryBrowser.request.post(base + '/api/login', { data: { username: users[0].name, password: users[0].password }, headers: { 'X-Tuxee-Client': 'web' } });
@@ -157,6 +157,30 @@ try {
     const original = sessions.find(session => session.current);
     assert.equal(Date.parse(original.expires) - Date.parse(original.created), 7 * 86400 * 1000, 'saving changes only future logins');
     assert.equal((await expiryBrowser.request.post(base + '/api/logout', { headers: { 'X-Tuxee-CSRF': unlimited.csrf, 'X-Tuxee-Client': 'web' } })).status(), 200);
+    const idle = dialog.locator('[name=loginInactivityMinutes]');
+    const saveIdle = idle.locator('xpath=ancestor::form').getByRole('button', { name: 'Save', exact: true });
+    assert.equal(await idle.inputValue(), '0');
+    let activity = 0;
+    page.on('request', request => { if (new URL(request.url()).pathname === '/api/activity') activity++; });
+    await idle.fill('1');
+    assert.equal(activity, 0, 'activity reporting defaults to off');
+    await saveIdle.click();
+    await page.waitForFunction(() => document.querySelector('[name=loginInactivityMinutes]')?.disabled === false);
+    assert.equal((await (await api(0, '/connection')).json()).trackActivity, true);
+    assert.equal((await (await api(1, '/connection')).json()).trackActivity, undefined, 'other accounts keep their own policy');
+    const idleLogin = await cookieAge();
+    assert.equal((await (await expiryBrowser.request.get(base + '/api/connection')).json()).trackActivity, true, 'new sign-ins inherit the saved policy');
+    await idle.evaluate(input => input.click());
+    assert.equal(activity, 0, 'synthetic input does not report activity');
+    const report = page.waitForResponse(response => new URL(response.url()).pathname === '/api/activity');
+    await idle.click();
+    assert.equal((await report).status(), 200);
+    await idle.fill('0');
+    await saveIdle.click();
+    await page.waitForFunction(() => document.querySelector('[name=loginInactivityMinutes]')?.disabled === false);
+    assert.equal((await (await api(0, '/connection')).json()).trackActivity, undefined);
+    assert.equal((await (await expiryBrowser.request.get(base + '/api/connection')).json()).trackActivity, undefined, 'disabling updates other logins of the same account');
+    assert.equal((await expiryBrowser.request.post(base + '/api/logout', { headers: { 'X-Tuxee-CSRF': idleLogin.csrf, 'X-Tuxee-Client': 'web' } })).status(), 200);
     // A flood of wrong passwords cannot push out a wrong 2FA code: it comes first, and the list says how many it shows.
     const stamp = seconds => new Date(Date.now() - seconds * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
     const flood = [`${stamp(60)} login.failed user="${users[0].name}" ip="203.0.113.9" detail="second factor"`,
@@ -226,7 +250,7 @@ try {
     assert.equal(await dialog.getByRole('tab', { name: 'Global', exact: true }).count(), 0);
     await mkdir('test-results/security', { recursive: true });
     await dialog.screenshot({ path: 'test-results/security/user-disabled.png' });
-    assert.equal(await dialog.locator('input:not([role=switch]):not([name=loginExpiryDays])').count(), 0, 'no secrets or unexpected fields before enrollment');
+    assert.equal(await dialog.locator('input:not([role=switch]):not([type=number])').count(), 0, 'no secrets or text fields before enrollment');
     assert.equal(await dialog.locator('.security-status-row svg').count(), 1);
     await dialog.getByRole('button', { name: 'Enable 2FA', exact: true }).click();
     const enrollment = page.getByRole('dialog', { name: 'Enable 2FA', exact: true });

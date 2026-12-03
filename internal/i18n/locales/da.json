@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Aktive logins",
     "security.failedLoginsTitle": "Mislykkede logins",
     "security.failedLogins": "Mislykkede logins: {count}",
+    "security.inactivityMinutes": "Log ud ved inaktivitet (minutter)",
+    "security.inactivityOff": "{minutes} slår det fra",
     "security.loginExpiryDays": "Udløb for nye logins (dage)",
     "security.loginNeverExpires": "Udløber aldrig",
     "security.failedLoginNotifications": "Modtag notifikationer om mislykkede logins",

@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Logins ativos",
     "security.failedLoginsTitle": "Logins com falha",
     "security.failedLogins": "Logins com falha: {count}",
+    "security.inactivityMinutes": "Sair após inatividade (minutos)",
+    "security.inactivityOff": "{minutes} desativa a função",
     "security.loginExpiryDays": "Expiração das novas sessões (dias)",
     "security.loginNeverExpires": "Sem expiração",
     "security.failedLoginNotifications": "Receber notificações de logins com falha",

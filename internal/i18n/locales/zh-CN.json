@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "活动登录",
     "security.failedLoginsTitle": "失败的登录",
     "security.failedLogins": "失败的登录：{count}",
+    "security.inactivityMinutes": "无操作后退出登录（分钟）",
+    "security.inactivityOff": "设为 {minutes} 可关闭",
     "security.loginExpiryDays": "新登录会话有效期（天）",
     "security.loginNeverExpires": "永不过期",
     "security.failedLoginNotifications": "接收登录失败通知",

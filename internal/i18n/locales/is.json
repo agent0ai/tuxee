@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Virkar innskráningar",
     "security.failedLoginsTitle": "Misheppnaðar innskráningar",
     "security.failedLogins": "Misheppnaðar innskráningar: {count}",
+    "security.inactivityMinutes": "Útskráning eftir óvirkni (mínútur)",
+    "security.inactivityOff": "{minutes} slekkur á þessu",
     "security.loginExpiryDays": "Gildistími nýrrar innskráningar (dagar)",
     "security.loginNeverExpires": "Rennur aldrei út",
     "security.failedLoginNotifications": "Fá tilkynningar um misheppnaðar innskráningar",

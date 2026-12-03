@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Connexions actives",
     "security.failedLoginsTitle": "Connexions échouées",
     "security.failedLogins": "Connexions échouées : {count}",
+    "security.inactivityMinutes": "Déconnexion après inactivité (minutes)",
+    "security.inactivityOff": "{minutes} désactive l’option",
     "security.loginExpiryDays": "Durée des nouvelles sessions (jours)",
     "security.loginNeverExpires": "Sans expiration",
     "security.failedLoginNotifications": "Recevoir les notifications de connexions échouées",

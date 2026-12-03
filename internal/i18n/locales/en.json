@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Active logins",
     "security.failedLoginsTitle": "Failed logins",
     "security.failedLogins": "Failed logins: {count}",
+    "security.inactivityMinutes": "Log out after inactivity (minutes)",
+    "security.inactivityOff": "{minutes} turns this off",
     "security.loginExpiryDays": "New login expiry (days)",
     "security.loginNeverExpires": "Never expire",
     "security.failedLoginNotifications": "Receive failed login notifications",

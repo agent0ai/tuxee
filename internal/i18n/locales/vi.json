@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Phiên đăng nhập đang hoạt động",
     "security.failedLoginsTitle": "Đăng nhập thất bại",
     "security.failedLogins": "Đăng nhập thất bại: {count}",
+    "security.inactivityMinutes": "Đăng xuất khi không hoạt động (phút)",
+    "security.inactivityOff": "{minutes} để tắt",
     "security.loginExpiryDays": "Thời hạn đăng nhập mới (ngày)",
     "security.loginNeverExpires": "Không hết hạn",
     "security.failedLoginNotifications": "Nhận thông báo đăng nhập thất bại",

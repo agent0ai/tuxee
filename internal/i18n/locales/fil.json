@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Mga aktibong login",
     "security.failedLoginsTitle": "Mga nabigong login",
     "security.failedLogins": "Mga nabigong login: {count}",
+    "security.inactivityMinutes": "Mag-log out kapag hindi aktibo (minuto)",
+    "security.inactivityOff": "{minutes} para i-off",
     "security.loginExpiryDays": "Pag-expire ng bagong login (araw)",
     "security.loginNeverExpires": "Hindi mag-e-expire",
     "security.failedLoginNotifications": "Tumanggap ng mga abiso sa nabigong login",

@@ -16,6 +16,48 @@ import (
 	"tuxee/web"
 )
 
+func TestLoginInactivity(t *testing.T) {
+	s := New("inactivity-test", nil, nil, nil, "", web.Assets())
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	key := sha256.Sum256([]byte("session"))
+	initial := time.Now().Add(-30 * time.Second)
+	session := &login{ctx: ctx, cancel: cancel, csrf: "csrf", inactivityMinutes: 1, lastActivity: initial}
+	s.logins[key] = session
+	request := func(method, path, csrf string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, "http://tuxee.test"+path, nil)
+		r.AddCookie(&http.Cookie{Name: s.cookieName, Value: "session"})
+		r.Header.Set("X-Tuxee-CSRF", csrf)
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		return w
+	}
+	if w := request("GET", "/api/connection", ""); w.Code != 200 || !session.lastActivity.Equal(initial) {
+		t.Fatal("connection polling must leave the idle timer alone")
+	}
+	if w := request("POST", "/api/activity", ""); w.Code != 403 || !session.lastActivity.Equal(initial) {
+		t.Fatal("activity requires session CSRF")
+	}
+	if w := request("POST", "/api/activity", "csrf"); w.Code != 200 || !session.lastActivity.After(initial) {
+		t.Fatal("browser activity did not extend the idle deadline")
+	}
+	session.lastActivity = time.Now().Add(-time.Minute)
+	if w := request("POST", "/api/activity", "csrf"); w.Code != 401 || ctx.Err() == nil || s.logins[key] != nil {
+		t.Fatal("late activity revived a login or left its transports attached")
+	}
+	pruneCtx, stopPrune := context.WithCancel(context.Background())
+	defer stopPrune()
+	idle, disconnect := context.WithCancel(pruneCtx)
+	defer disconnect()
+	s.logins[key] = &login{ctx: idle, cancel: disconnect, inactivityMinutes: 1, lastActivity: session.lastActivity}
+	go s.Prune(pruneCtx)
+	select {
+	case <-idle.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("pruning did not revoke the silent login")
+	}
+}
+
 func TestNetworkAdmissionAndRevocation(t *testing.T) {
 	s := New("network-test", nil, nil, nil, "", web.Assets())
 	s.Network = &security.NetworkStore{Directory: t.TempDir()}

@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Aktiivsed sisselogimised",
     "security.failedLoginsTitle": "Ebaõnnestunud sisselogimised",
     "security.failedLogins": "Ebaõnnestunud sisselogimised: {count}",
+    "security.inactivityMinutes": "Logi tegevusetuse järel välja (minutites)",
+    "security.inactivityOff": "{minutes} lülitab selle välja",
     "security.loginExpiryDays": "Uue sisselogimise kehtivus (päevades)",
     "security.loginNeverExpires": "Ei aegu",
     "security.failedLoginNotifications": "Saa teavitusi ebaõnnestunud sisselogimistest",

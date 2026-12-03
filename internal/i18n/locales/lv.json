@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Aktīvās pieteikšanās",
     "security.failedLoginsTitle": "Neizdevušās pieteikšanās",
     "security.failedLogins": "Neizdevušās pieteikšanās: {count}",
+    "security.inactivityMinutes": "Izrakstīties pēc neaktivitātes (minūtes)",
+    "security.inactivityOff": "{minutes} izslēdz funkciju",
     "security.loginExpiryDays": "Jaunas sesijas derīgums (dienas)",
     "security.loginNeverExpires": "Bez termiņa",
     "security.failedLoginNotifications": "Saņemt paziņojumus par neizdevušām pieteikšanās reizēm",

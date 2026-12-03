@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Login aktif",
     "security.failedLoginsTitle": "Login gagal",
     "security.failedLogins": "Login gagal: {count}",
+    "security.inactivityMinutes": "Keluar saat tidak aktif (menit)",
+    "security.inactivityOff": "{minutes} menonaktifkannya",
     "security.loginExpiryDays": "Masa berlaku login baru (hari)",
     "security.loginNeverExpires": "Tidak pernah kedaluwarsa",
     "security.failedLoginNotifications": "Terima notifikasi login gagal",

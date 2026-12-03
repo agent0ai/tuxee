@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Aktiiviset kirjautumiset",
     "security.failedLoginsTitle": "Epäonnistuneet kirjautumiset",
     "security.failedLogins": "Epäonnistuneet kirjautumiset: {count}",
+    "security.inactivityMinutes": "Kirjaudu ulos toimettomuuden jälkeen (min)",
+    "security.inactivityOff": "{minutes} poistaa käytöstä",
     "security.loginExpiryDays": "Uuden kirjautumisen kesto (päivää)",
     "security.loginNeverExpires": "Ei vanhene",
     "security.failedLoginNotifications": "Vastaanota ilmoituksia epäonnistuneista kirjautumisista",

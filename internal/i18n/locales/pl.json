@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Aktywne logowania",
     "security.failedLoginsTitle": "Nieudane logowania",
     "security.failedLogins": "Nieudane logowania: {count}",
+    "security.inactivityMinutes": "Wyloguj po bezczynności (minuty)",
+    "security.inactivityOff": "{minutes} wyłącza tę funkcję",
     "security.loginExpiryDays": "Ważność nowego logowania (dni)",
     "security.loginNeverExpires": "Bez wygaśnięcia",
     "security.failedLoginNotifications": "Otrzymuj powiadomienia o nieudanych logowaniach",

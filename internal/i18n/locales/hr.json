@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Aktivne prijave",
     "security.failedLoginsTitle": "Neuspjele prijave",
     "security.failedLogins": "Neuspjele prijave: {count}",
+    "security.inactivityMinutes": "Odjava nakon neaktivnosti (minute)",
+    "security.inactivityOff": "{minutes} isključuje odjavu",
     "security.loginExpiryDays": "Trajanje nove prijave (dani)",
     "security.loginNeverExpires": "Bez isteka",
     "security.failedLoginNotifications": "Primaj obavijesti o neuspjelim prijavama",

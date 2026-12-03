@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Активные входы",
     "security.failedLoginsTitle": "Неудачные входы",
     "security.failedLogins": "Неудачные входы: {count}",
+    "security.inactivityMinutes": "Выход при бездействии (минуты)",
+    "security.inactivityOff": "{minutes} отключает выход",
     "security.loginExpiryDays": "Срок нового сеанса (дни)",
     "security.loginNeverExpires": "Без истечения",
     "security.failedLoginNotifications": "Получать уведомления о неудачных входах",

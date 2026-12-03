@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Sessions actives",
     "security.failedLoginsTitle": "Inicis de sessió fallits",
     "security.failedLogins": "Inicis de sessió fallits: {count}",
+    "security.inactivityMinutes": "Tanca la sessió per inactivitat (minuts)",
+    "security.inactivityOff": "{minutes} ho desactiva",
     "security.loginExpiryDays": "Caducitat de noves sessions (dies)",
     "security.loginNeverExpires": "No caduca",
     "security.failedLoginNotifications": "Rep notificacions d'inicis de sessió fallits",

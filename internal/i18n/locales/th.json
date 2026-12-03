@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "การเข้าสู่ระบบที่ใช้งานอยู่",
     "security.failedLoginsTitle": "การเข้าสู่ระบบที่ล้มเหลว",
     "security.failedLogins": "การเข้าสู่ระบบที่ล้มเหลว: {count}",
+    "security.inactivityMinutes": "ออกจากระบบเมื่อไม่ได้ใช้งาน (นาที)",
+    "security.inactivityOff": "{minutes} เพื่อปิดใช้งาน",
     "security.loginExpiryDays": "อายุการเข้าสู่ระบบใหม่ (วัน)",
     "security.loginNeverExpires": "ไม่หมดอายุ",
     "security.failedLoginNotifications": "รับการแจ้งเตือนการเข้าสู่ระบบที่ล้มเหลว",

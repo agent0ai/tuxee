@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Aktiva inloggningar",
     "security.failedLoginsTitle": "Misslyckade inloggningar",
     "security.failedLogins": "Misslyckade inloggningar: {count}",
+    "security.inactivityMinutes": "Logga ut vid inaktivitet (minuter)",
+    "security.inactivityOff": "{minutes} stänger av funktionen",
     "security.loginExpiryDays": "Giltighet för nya inloggningar (dagar)",
     "security.loginNeverExpires": "Upphör aldrig",
     "security.failedLoginNotifications": "Ta emot aviseringar om misslyckade inloggningar",

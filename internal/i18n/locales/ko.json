@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "활성 로그인",
     "security.failedLoginsTitle": "실패한 로그인",
     "security.failedLogins": "실패한 로그인: {count}개",
+    "security.inactivityMinutes": "미사용 시 로그아웃(분)",
+    "security.inactivityOff": "{minutes}이면 끄기",
     "security.loginExpiryDays": "새 로그인 유효 기간(일)",
     "security.loginNeverExpires": "만료 없음",
     "security.failedLoginNotifications": "로그인 실패 알림 받기",

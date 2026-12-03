@@ -75,24 +75,24 @@ type Response struct {
 	Security *SecurityStatus `json:"security,omitempty"`
 	// SecurityHistory is the account's recent history from its security log.
 	SecurityHistory *security.History `json:"securityHistory,omitempty"`
-	Results        []Response       `json:"results,omitempty"`
-	Editor         *EditorState     `json:"editor,omitempty"`
-	Original       *string          `json:"original,omitempty"`
-	Draft          *TerminalDraft   `json:"draft,omitempty"`
-	Terminals      []TerminalRecord `json:"terminals,omitempty"`
-	Archive        json.RawMessage  `json:"archive,omitempty"`
-	History        []string         `json:"history,omitempty"`
-	Text           *i18n.Message    `json:"text,omitempty"`
-	Content        string           `json:"content"`
-	Version        string           `json:"version,omitempty"`
-	Page           *TextPage        `json:"page,omitempty"`
-	Formats        []ArchiveFormat  `json:"formats,omitempty"`
-	Error          string           `json:"error,omitempty"`
-	Path           string           `json:"path,omitempty"`
-	Entries        []Entry          `json:"entries,omitempty"`
-	Entry          *Entry           `json:"entry,omitempty"`
-	Truncated      bool             `json:"truncated,omitempty"`
-	Settings       json.RawMessage  `json:"settings,omitempty"`
+	Results         []Response        `json:"results,omitempty"`
+	Editor          *EditorState      `json:"editor,omitempty"`
+	Original        *string           `json:"original,omitempty"`
+	Draft           *TerminalDraft    `json:"draft,omitempty"`
+	Terminals       []TerminalRecord  `json:"terminals,omitempty"`
+	Archive         json.RawMessage   `json:"archive,omitempty"`
+	History         []string          `json:"history,omitempty"`
+	Text            *i18n.Message     `json:"text,omitempty"`
+	Content         string            `json:"content"`
+	Version         string            `json:"version,omitempty"`
+	Page            *TextPage         `json:"page,omitempty"`
+	Formats         []ArchiveFormat   `json:"formats,omitempty"`
+	Error           string            `json:"error,omitempty"`
+	Path            string            `json:"path,omitempty"`
+	Entries         []Entry           `json:"entries,omitempty"`
+	Entry           *Entry            `json:"entry,omitempty"`
+	Truncated       bool              `json:"truncated,omitempty"`
+	Settings        json.RawMessage   `json:"settings,omitempty"`
 
 	Inbox *NotificationFeed `json:"inbox,omitempty"`
 }
@@ -224,13 +224,16 @@ func execute(ctx context.Context, r Request, body io.Reader) (Response, *os.File
 		response, err := resetConfiguration(ctx)
 		return response, nil, err
 	}
-	if r.Operation == "settings-load" || r.Operation == "settings-save" {
+	if r.Operation == "settings-load" || r.Operation == "settings-save" || r.Operation == "login-inactivity-load" || r.Operation == "login-inactivity-save" {
 		home, err := os.UserHomeDir()
 		if err != nil {
 			return response, nil, err
 		}
 		path := filepath.Join(home, ".config", "tuxee", "settings.json")
-		if r.Operation == "settings-load" {
+		if strings.HasPrefix(r.Operation, "login-inactivity-") {
+			path = filepath.Join(filepath.Dir(path), "login-inactivity.json")
+		}
+		if strings.HasSuffix(r.Operation, "-load") {
 			data, err := os.ReadFile(path)
 			if errors.Is(err, os.ErrNotExist) {
 				return Response{Settings: json.RawMessage(`{}`)}, nil, nil

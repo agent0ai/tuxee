@@ -15,12 +15,13 @@ type Warning = {
     setFailureNotifications: (enabled: boolean) => Promise<void>;
     loginExpiryDays: () => number;
     setLoginExpiryDays: (days: number) => Promise<void>;
+    inactivityChanged: (minutes: number) => void;
 };
 type ActiveLogin = { id: string; created: string; expires?: string; ip: string; agent: string; current: boolean };
 type LoginEvent = { time: string; name: string; ip?: string; agent?: string; detail?: string };
 type History = { history?: LoginEvent[]; historyDays?: number; historyTotals?: Record<string, number>; historyTruncated?: boolean; historyVersion?: string };
 type Logins = History & { logins?: ActiveLogin[]; logs?: string };
-type Status = { user: Factor; canAdmin: boolean; clientIP: string; network?: Network; networkRecoveryCommand?: string; logs?: string; globalLogs?: string; logins?: ActiveLogin[] } & History;
+type Status = { user: Factor; canAdmin: boolean; clientIP: string; network?: Network; networkRecoveryCommand?: string; logs?: string; globalLogs?: string; logins?: ActiveLogin[]; inactivityMinutes: number } & History;
 
 // A short product and system name; the full user agent stays in the tooltip.
 function browserName(agent: string) {
@@ -274,7 +275,7 @@ export async function openSecurity(warning: Warning, resume = true) {
         days.value = saved ? String(saved) : '';
         const neverLabel = el('label', 'settings-switch');
         neverLabel.append(never, el('span', '', t('security.loginNeverExpires')));
-        const actions = el('div', 'security-actions security-expiry-actions');
+        const actions = el('div', 'security-actions security-setting-actions');
         actions.append(neverLabel, save);
         const refresh = () => {
             days.disabled = never.checked;
@@ -291,6 +292,37 @@ export async function openSecurity(warning: Warning, resume = true) {
             try { await warning.setLoginExpiryDays(value); saved = value; }
             catch (error) { notify(error, form); }
             finally { never.disabled = false; refresh(); }
+        };
+        return form;
+    }
+    function loginInactivityForm() {
+        const form = el('form', 'security-form'), minutes = el('input');
+        const save = button(t('common.save'), undefined, undefined, 'primary');
+        const off = 0;
+        minutes.type = 'number'; minutes.name = 'loginInactivityMinutes'; minutes.min = String(off);
+        minutes.max = String(Number.MAX_SAFE_INTEGER); minutes.step = '1'; minutes.required = true;
+        minutes.value = String(status.inactivityMinutes);
+        save.type = 'submit';
+        const help = el('span', 'muted', t('security.inactivityOff', { minutes: off }));
+        help.id = 'security-inactivity-off';
+        minutes.setAttribute('aria-describedby', help.id);
+        const actions = el('div', 'security-actions security-setting-actions');
+        actions.append(help, save);
+        form.append(field('security.inactivityMinutes', minutes), actions);
+        const refresh = () => { save.disabled = minutes.valueAsNumber === status.inactivityMinutes; };
+        minutes.oninput = refresh;
+        refresh();
+        form.onsubmit = async event => {
+            event.preventDefault();
+            if (save.disabled) return;
+            minutes.disabled = save.disabled = true;
+            try {
+                const result = await api<{ minutes: number }>('/security/inactivity', 'PUT', { minutes: minutes.valueAsNumber }, controller.signal);
+                status.inactivityMinutes = result.minutes;
+                warning.inactivityChanged(result.minutes);
+            } catch (error) {
+                if (!controller.signal.aborted) notify(error, form);
+            } finally { minutes.disabled = false; refresh(); }
         };
         return form;
     }
@@ -321,7 +353,7 @@ export async function openSecurity(warning: Warning, resume = true) {
                 catch (error) { toggle.checked = !toggle.checked; notify(error, notifyLabel); }
                 finally { toggle.disabled = false; }
             };
-            panel.append(section(t('security.logins'), buttons, notifyLabel, loginExpiryForm()));
+            panel.append(section(t('security.logins'), buttons, notifyLabel, loginExpiryForm(), loginInactivityForm()));
             updateLoginsButtons();
         }
         if (status.logs) panel.append(logsSection(status.logs));

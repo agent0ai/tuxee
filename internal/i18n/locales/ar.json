@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "الجلسات النشطة",
     "security.failedLoginsTitle": "محاولات الدخول الفاشلة",
     "security.failedLogins": "محاولات الدخول الفاشلة: {count}",
+    "security.inactivityMinutes": "تسجيل الخروج عند الخمول (بالدقائق)",
+    "security.inactivityOff": "{minutes} للتعطيل",
     "security.loginExpiryDays": "انتهاء الدخول الجديد (بالأيام)",
     "security.loginNeverExpires": "بلا انتهاء",
     "security.failedLoginNotifications": "تلقي إشعارات محاولات الدخول الفاشلة",

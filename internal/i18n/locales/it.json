@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Accessi attivi",
     "security.failedLoginsTitle": "Accessi non riusciti",
     "security.failedLogins": "Accessi non riusciti: {count}",
+    "security.inactivityMinutes": "Disconnetti per inattività (minuti)",
+    "security.inactivityOff": "{minutes} disattiva la funzione",
     "security.loginExpiryDays": "Scadenza delle nuove sessioni (giorni)",
     "security.loginNeverExpires": "Nessuna scadenza",
     "security.failedLoginNotifications": "Ricevi notifiche degli accessi non riusciti",

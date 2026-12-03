@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Aktive Anmeldungen",
     "security.failedLoginsTitle": "Fehlgeschlagene Anmeldungen",
     "security.failedLogins": "Fehlgeschlagene Anmeldungen: {count}",
+    "security.inactivityMinutes": "Abmelden bei Inaktivität (Minuten)",
+    "security.inactivityOff": "{minutes} deaktiviert die Funktion",
     "security.loginExpiryDays": "Neue Anmeldungen gültig für (Tage)",
     "security.loginNeverExpires": "Läuft nie ab",
     "security.failedLoginNotifications": "Benachrichtigungen über fehlgeschlagene Anmeldungen erhalten",

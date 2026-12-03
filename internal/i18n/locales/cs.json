@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Aktivní přihlášení",
     "security.failedLoginsTitle": "Neúspěšná přihlášení",
     "security.failedLogins": "Neúspěšná přihlášení: {count}",
+    "security.inactivityMinutes": "Odhlásit po nečinnosti (minuty)",
+    "security.inactivityOff": "{minutes} vypne odhlašování",
     "security.loginExpiryDays": "Platnost nového přihlášení (dny)",
     "security.loginNeverExpires": "Bez omezení",
     "security.failedLoginNotifications": "Dostávat upozornění na neúspěšná přihlášení",

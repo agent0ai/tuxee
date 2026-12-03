@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Ενεργές συνδέσεις",
     "security.failedLoginsTitle": "Αποτυχημένες συνδέσεις",
     "security.failedLogins": "Αποτυχημένες συνδέσεις: {count}",
+    "security.inactivityMinutes": "Αποσύνδεση λόγω αδράνειας (λεπτά)",
+    "security.inactivityOff": "Το {minutes} το απενεργοποιεί",
     "security.loginExpiryDays": "Λήξη νέων συνδέσεων (ημέρες)",
     "security.loginNeverExpires": "Χωρίς λήξη",
     "security.failedLoginNotifications": "Λήψη ειδοποιήσεων για αποτυχημένες συνδέσεις",

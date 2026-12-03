@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Активні входи",
     "security.failedLoginsTitle": "Невдалі входи",
     "security.failedLogins": "Невдалі входи: {count}",
+    "security.inactivityMinutes": "Вихід після бездіяльності (хвилини)",
+    "security.inactivityOff": "{minutes} вимикає цю функцію",
     "security.loginExpiryDays": "Тривалість нового сеансу (дні)",
     "security.loginNeverExpires": "Без обмежень",
     "security.failedLoginNotifications": "Отримувати сповіщення про невдалі входи",

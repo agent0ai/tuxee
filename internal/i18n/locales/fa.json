@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "ورودهای فعال",
     "security.failedLoginsTitle": "ورودهای ناموفق",
     "security.failedLogins": "ورودهای ناموفق: {count}",
+    "security.inactivityMinutes": "خروج پس از بی‌فعالیتی (دقیقه)",
+    "security.inactivityOff": "{minutes} این گزینه را خاموش می‌کند",
     "security.loginExpiryDays": "انقضای ورود جدید (روز)",
     "security.loginNeverExpires": "بدون انقضا",
     "security.failedLoginNotifications": "دریافت اعلان ورودهای ناموفق",

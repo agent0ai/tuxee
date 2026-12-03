@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Sesiones activas",
     "security.failedLoginsTitle": "Inicios de sesión fallidos",
     "security.failedLogins": "Inicios de sesión fallidos: {count}",
+    "security.inactivityMinutes": "Cerrar sesión por inactividad (minutos)",
+    "security.inactivityOff": "{minutes} lo desactiva",
     "security.loginExpiryDays": "Caducidad de nuevas sesiones (días)",
     "security.loginNeverExpires": "Sin caducidad",
     "security.failedLoginNotifications": "Recibir notificaciones de inicios de sesión fallidos",

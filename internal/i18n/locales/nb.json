@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Aktive pålogginger",
     "security.failedLoginsTitle": "Mislykkede pålogginger",
     "security.failedLogins": "Mislykkede pålogginger: {count}",
+    "security.inactivityMinutes": "Logg ut ved inaktivitet (minutter)",
+    "security.inactivityOff": "{minutes} slår av funksjonen",
     "security.loginExpiryDays": "Utløp for nye innlogginger (dager)",
     "security.loginNeverExpires": "Utløper aldri",
     "security.failedLoginNotifications": "Motta varsler om mislykkede pålogginger",

@@ -1048,6 +1048,8 @@
     "security.activeLoginsTitle": "Aktyvūs prisijungimai",
     "security.failedLoginsTitle": "Nepavykę prisijungimai",
     "security.failedLogins": "Nepavykę prisijungimai: {count}",
+    "security.inactivityMinutes": "Atsijungti po neveiklumo (minutės)",
+    "security.inactivityOff": "{minutes} išjungia funkciją",
     "security.loginExpiryDays": "Naujo prisijungimo trukmė (dienos)",
     "security.loginNeverExpires": "Galioja neribotai",
     "security.failedLoginNotifications": "Gauti pranešimus apie nepavykusius prisijungimus",
