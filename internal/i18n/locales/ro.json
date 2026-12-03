@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Deconectează",
     "security.networkFilterEnabled": "Filtrul de rețea este activat",
     "security.networkFilterDisabled": "Filtrul de rețea este dezactivat",
-    "login.verificationCode": "Cod de verificare / recuperare"
+    "login.verificationCode": "Cod de verificare / recuperare",
+    "backend.files.invalidWallpaperName": "Nume de imagine de fundal nevalid",
+    "backend.files.wallpaperTooLarge": "Imaginile de fundal pot avea cel mult {maxMiB} MiB.",
+    "settings.invalidWallpaper": "Imagine de fundal nevalidă",
+    "settings.invalidTransparency": "Transparența trebuie să fie între {min} și {max}.",
+    "settings.wallpaper": "Imagine de fundal",
+    "settings.noWallpaper": "Fără imagine de fundal",
+    "settings.uploadWallpaper": "Încarcă imagine de fundal",
+    "settings.openWallpapersFolder": "Deschide dosarul imaginilor de fundal",
+    "settings.uiTransparency": "Transparența interfeței",
+    "settings.fastModeDisablesWallpaper": "Modul rapid dezactivează imaginea de fundal și transparența.",
+    "wallpaper.tide": "Maree",
+    "wallpaper.prism": "Prismă",
+    "wallpaper.hexHalftone": "Raster hexagonal",
+    "wallpaper.lines": "Linii",
+    "wallpaper.marble": "Marmură",
+    "wallpaper.shards": "Cioburi",
+    "wallpaper.dusk": "Amurg",
+    "wallpaper.pinwheel": "Morișcă",
+    "backend.files.unsupportedWallpaperType": "Tip de imagine neacceptat. Folosește {formats}."
   }
 }

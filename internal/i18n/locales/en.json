@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Log out",
     "security.networkFilterEnabled": "Network filter is enabled",
     "security.networkFilterDisabled": "Network filter is disabled",
-    "login.verificationCode": "Verification / recovery code"
+    "login.verificationCode": "Verification / recovery code",
+    "backend.files.invalidWallpaperName": "Invalid wallpaper name",
+    "backend.files.wallpaperTooLarge": "Wallpaper images can be at most {maxMiB} MiB.",
+    "settings.invalidWallpaper": "Invalid wallpaper",
+    "settings.invalidTransparency": "UI transparency must be between {min} and {max}.",
+    "settings.wallpaper": "Wallpaper",
+    "settings.noWallpaper": "No wallpaper",
+    "settings.uploadWallpaper": "Upload wallpaper",
+    "settings.openWallpapersFolder": "Open wallpapers folder",
+    "settings.uiTransparency": "UI transparency",
+    "settings.fastModeDisablesWallpaper": "Fast mode turns off the wallpaper and transparency.",
+    "wallpaper.tide": "Tide",
+    "wallpaper.prism": "Prism",
+    "wallpaper.hexHalftone": "Hex halftone",
+    "wallpaper.lines": "Lines",
+    "wallpaper.marble": "Marble",
+    "wallpaper.shards": "Shards",
+    "wallpaper.dusk": "Dusk",
+    "wallpaper.pinwheel": "Pinwheel",
+    "backend.files.unsupportedWallpaperType": "Unsupported image type. Use {formats}."
   }
 }

@@ -142,6 +142,10 @@ export class TerminalView implements View {
             event.preventDefault(); event.stopImmediatePropagation();
         }, { signal: this.events.signal });
         this.term.open(this.host);
+        // Glass mode paints the current default background (settings or OSC 11) translucently behind transparent xterm layers.
+        const theme = (this.term as any)._core._themeService;
+        const syncBackground = () => root.style.setProperty('--terminal-background', theme.colors.background.css);
+        theme.onChangeColors(syncBackground); syncBackground();
         installTerminalLinks(this.term, target => { void this.openLink(target); }, this.events.signal, this.hostname);
         installTerminalView(this.term);
         installTerminalMetrics(this.term);

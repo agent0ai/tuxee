@@ -1062,6 +1062,25 @@
     "security.logOutSession": "خروج",
     "security.networkFilterEnabled": "فیلتر شبکه فعال است",
     "security.networkFilterDisabled": "فیلتر شبکه غیرفعال است",
-    "login.verificationCode": "کد تأیید / بازیابی"
+    "login.verificationCode": "کد تأیید / بازیابی",
+    "backend.files.invalidWallpaperName": "نام کاغذ دیواری نامعتبر است",
+    "backend.files.wallpaperTooLarge": "حجم کاغذ دیواری حداکثر {maxMiB} مبی‌بایت است.",
+    "settings.invalidWallpaper": "کاغذ دیواری نامعتبر است",
+    "settings.invalidTransparency": "شفافیت باید بین {min} و {max} باشد.",
+    "settings.wallpaper": "کاغذ دیواری",
+    "settings.noWallpaper": "بدون کاغذ دیواری",
+    "settings.uploadWallpaper": "آپلود کاغذ دیواری",
+    "settings.openWallpapersFolder": "باز کردن پوشهٔ کاغذ دیواری‌ها",
+    "settings.uiTransparency": "شفافیت رابط",
+    "settings.fastModeDisablesWallpaper": "حالت سریع کاغذ دیواری و شفافیت را خاموش می‌کند.",
+    "wallpaper.tide": "جزر و مد",
+    "wallpaper.prism": "منشور",
+    "wallpaper.hexHalftone": "شش‌ضلعی‌ها",
+    "wallpaper.lines": "خطوط",
+    "wallpaper.marble": "مرمر",
+    "wallpaper.shards": "تکه‌ها",
+    "wallpaper.dusk": "غروب",
+    "wallpaper.pinwheel": "فرفره",
+    "backend.files.unsupportedWallpaperType": "نوع تصویر پشتیبانی نمی‌شود. از {formats} استفاده کنید."
   }
 }

@@ -521,6 +521,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.fileOperation(w, r, session)
 	case r.URL.Path == "/api/file-size" && r.Method == "POST":
 		s.fileSize(w, r, session)
+	case r.URL.Path == "/api/wallpapers" || r.URL.Path == "/api/wallpapers/file":
+		s.wallpapers(w, r, session)
 	case r.URL.Path == "/api/upload" && r.Method == "POST":
 		s.upload(w, r, session)
 	case strings.HasPrefix(r.URL.Path, "/api/preview/") && (r.Method == "GET" || r.Method == "HEAD"):

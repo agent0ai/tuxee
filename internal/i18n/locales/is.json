@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Skrá út",
     "security.networkFilterEnabled": "Netsía er virk",
     "security.networkFilterDisabled": "Netsía er óvirk",
-    "login.verificationCode": "Staðfestingar- / endurheimtarkóði"
+    "login.verificationCode": "Staðfestingar- / endurheimtarkóði",
+    "backend.files.invalidWallpaperName": "Ógilt heiti bakgrunnsmyndar",
+    "backend.files.wallpaperTooLarge": "Bakgrunnsmyndir mega vera að hámarki {maxMiB} MiB.",
+    "settings.invalidWallpaper": "Ógild bakgrunnsmynd",
+    "settings.invalidTransparency": "Gegnsæi verður að vera á bilinu {min} til {max}.",
+    "settings.wallpaper": "Bakgrunnsmynd",
+    "settings.noWallpaper": "Engin bakgrunnsmynd",
+    "settings.uploadWallpaper": "Hlaða upp bakgrunnsmynd",
+    "settings.openWallpapersFolder": "Opna möppu bakgrunnsmynda",
+    "settings.uiTransparency": "Gegnsæi viðmóts",
+    "settings.fastModeDisablesWallpaper": "Hraðstilling slekkur á bakgrunnsmynd og gegnsæi.",
+    "wallpaper.tide": "Sjávarföll",
+    "wallpaper.prism": "Strendingur",
+    "wallpaper.hexHalftone": "Sexhyrningar",
+    "wallpaper.lines": "Línur",
+    "wallpaper.marble": "Marmari",
+    "wallpaper.shards": "Brot",
+    "wallpaper.dusk": "Rökkur",
+    "wallpaper.pinwheel": "Vindmylla",
+    "backend.files.unsupportedWallpaperType": "Myndgerð er ekki studd. Notaðu {formats}."
   }
 }

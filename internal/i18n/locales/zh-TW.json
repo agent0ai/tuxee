@@ -1062,6 +1062,25 @@
     "security.logOutSession": "登出",
     "security.networkFilterEnabled": "網路篩選已啟用",
     "security.networkFilterDisabled": "網路篩選已停用",
-    "login.verificationCode": "驗證碼 / 復原碼"
+    "login.verificationCode": "驗證碼 / 復原碼",
+    "backend.files.invalidWallpaperName": "桌布名稱無效",
+    "backend.files.wallpaperTooLarge": "桌布不能超過 {maxMiB} MiB。",
+    "settings.invalidWallpaper": "桌布無效",
+    "settings.invalidTransparency": "透明度必須介於 {min} 到 {max} 之間。",
+    "settings.wallpaper": "桌布",
+    "settings.noWallpaper": "無桌布",
+    "settings.uploadWallpaper": "上傳桌布",
+    "settings.openWallpapersFolder": "開啟桌布資料夾",
+    "settings.uiTransparency": "介面透明度",
+    "settings.fastModeDisablesWallpaper": "極速模式會關閉桌布和透明效果。",
+    "wallpaper.tide": "潮汐",
+    "wallpaper.prism": "稜鏡",
+    "wallpaper.hexHalftone": "六邊形網點",
+    "wallpaper.lines": "線條",
+    "wallpaper.marble": "大理石",
+    "wallpaper.shards": "碎片",
+    "wallpaper.dusk": "黃昏",
+    "wallpaper.pinwheel": "風車",
+    "backend.files.unsupportedWallpaperType": "不支援的圖片類型。請使用 {formats}。"
   }
 }

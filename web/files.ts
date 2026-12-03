@@ -7,7 +7,7 @@ import type { EditorSession } from './editor-page';
 import { fittingHeaderItemCount } from './overflow';
 import { folderSize } from './file-size';
 import { compactSize } from './monitor-values';
-import { registerFileDrop, registerUploadInput, setDropFeedback, animateFileDrop, startFileDrag, type DraggedFile } from './file-drag';
+import { registerFileDrop, registerUploadInput, setDropFeedback, animateFileDrop, startFileDrag, suppressReleaseClick, type DraggedFile } from './file-drag';
 import { copyFiles, readFileClipboard, pasteFiles, readDeviceClipboard, clearFileCut, isFileCut } from './file-clipboard';
 type Entry = {
     name: string;
@@ -536,15 +536,7 @@ export class FileView implements View {
             events.abort(); cancelAnimationFrame(frame); this.cancelSelection = undefined;
             if (target.hasPointerCapture(event.pointerId)) target.releasePointerCapture(event.pointerId);
             if (cancel) { this.selected = previous; this.selectionAnchor = anchor; this.paintSelection(); }
-            if (dragging || cancel) {
-                // Escape can precede release indefinitely; a new pointer gesture ends suppression.
-                const release = new AbortController(), signal = release.signal;
-                document.addEventListener('click', click => {
-                    if (!click.detail) return;
-                    click.preventDefault(); click.stopImmediatePropagation(); release.abort();
-                }, { capture: true, signal });
-                window.addEventListener('pointerdown', () => release.abort(), { capture: true, once: true, signal });
-            }
+            if (dragging || cancel) suppressReleaseClick();
         };
         const cancel = this.cancelSelection = () => finish(true);
         target.addEventListener('pointermove', move => {
@@ -599,11 +591,7 @@ export class FileView implements View {
             events.abort(); cancelAnimationFrame(frame); box.remove(); this.cancelSelection = undefined;
             if (capture.hasPointerCapture(event.pointerId)) capture.releasePointerCapture(event.pointerId);
             if (cancel) { this.selected = previous; this.selectionAnchor = anchor; this.focusedPath = focused; this.paintSelection(); }
-            if (dragging) {
-                const suppress = (e: Event) => { e.preventDefault(); e.stopImmediatePropagation(); };
-                document.addEventListener('click', suppress, { capture: true, once: true });
-                setTimeout(() => document.removeEventListener('click', suppress, true), 0);
-            }
+            if (dragging) suppressReleaseClick();
         };
         const cancel = this.cancelSelection = () => finish(true);
         list.addEventListener('pointermove', move => {

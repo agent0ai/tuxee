@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Abmelden",
     "security.networkFilterEnabled": "Netzwerkfilter ist aktiviert",
     "security.networkFilterDisabled": "Netzwerkfilter ist deaktiviert",
-    "login.verificationCode": "Prüf- / Wiederherstellungscode"
+    "login.verificationCode": "Prüf- / Wiederherstellungscode",
+    "backend.files.invalidWallpaperName": "Ungültiger Hintergrundbildname",
+    "backend.files.wallpaperTooLarge": "Hintergrundbilder dürfen höchstens {maxMiB} MiB groß sein.",
+    "settings.invalidWallpaper": "Ungültiges Hintergrundbild",
+    "settings.invalidTransparency": "Die Transparenz muss zwischen {min} und {max} liegen.",
+    "settings.wallpaper": "Hintergrundbild",
+    "settings.noWallpaper": "Kein Hintergrundbild",
+    "settings.uploadWallpaper": "Hintergrundbild hochladen",
+    "settings.openWallpapersFolder": "Ordner der Hintergrundbilder öffnen",
+    "settings.uiTransparency": "UI-Transparenz",
+    "settings.fastModeDisablesWallpaper": "Der Schnellmodus schaltet Hintergrundbild und Transparenz aus.",
+    "wallpaper.tide": "Gezeiten",
+    "wallpaper.prism": "Prisma",
+    "wallpaper.hexHalftone": "Hex-Raster",
+    "wallpaper.lines": "Linien",
+    "wallpaper.marble": "Marmor",
+    "wallpaper.shards": "Scherben",
+    "wallpaper.dusk": "Dämmerung",
+    "wallpaper.pinwheel": "Windrad",
+    "backend.files.unsupportedWallpaperType": "Nicht unterstützter Bildtyp. Erlaubt: {formats}."
   }
 }

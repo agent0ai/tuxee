@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Отключить",
     "security.networkFilterEnabled": "Сетевой фильтр включён",
     "security.networkFilterDisabled": "Сетевой фильтр отключён",
-    "login.verificationCode": "Проверочный / резервный код"
+    "login.verificationCode": "Проверочный / резервный код",
+    "backend.files.invalidWallpaperName": "Недопустимое имя обоев",
+    "backend.files.wallpaperTooLarge": "Размер обоев не должен превышать {maxMiB} МиБ.",
+    "settings.invalidWallpaper": "Недопустимые обои",
+    "settings.invalidTransparency": "Прозрачность должна быть от {min} до {max}.",
+    "settings.wallpaper": "Обои",
+    "settings.noWallpaper": "Без обоев",
+    "settings.uploadWallpaper": "Загрузить обои",
+    "settings.openWallpapersFolder": "Открыть папку обоев",
+    "settings.uiTransparency": "Прозрачность интерфейса",
+    "settings.fastModeDisablesWallpaper": "Быстрый режим отключает обои и прозрачность.",
+    "wallpaper.tide": "Прилив",
+    "wallpaper.prism": "Призма",
+    "wallpaper.hexHalftone": "Шестиугольники",
+    "wallpaper.lines": "Линии",
+    "wallpaper.marble": "Мрамор",
+    "wallpaper.shards": "Осколки",
+    "wallpaper.dusk": "Сумерки",
+    "wallpaper.pinwheel": "Вертушка",
+    "backend.files.unsupportedWallpaperType": "Неподдерживаемый тип изображения. Используйте {formats}."
   }
 }

@@ -140,6 +140,10 @@ Terminal WebSockets also accept unsequenced `{type:"ping", nonce}` control messa
 
 Terminal WebSockets accept an optional `viewer` query parameter containing exactly 32 lowercase hexadecimal characters. Pass it to the owned terminal attachment to replace that view's stale transport; omitted IDs retain legacy attachment behavior. Authentication and origin checks remain required.
 
+## Wallpapers
+
+Authenticated GET `/api/wallpapers` returns `{path, wallpapers:[{name,size,modified}]}` through the file worker. CSRF-protected POST `/api/wallpapers?name=` streams one image with a required `X-Tuxee-Size` (64 MiB limit, shared file slots) and returns the stored unique name. GET/HEAD `/api/wallpapers/file?name=` serves one plain name with its mapped content type, `nosniff`, a size/mtime ETag (304 on match) and CSP `default-src 'none'; img-src data:; style-src 'unsafe-inline'; sandbox`, so an uploaded SVG opened directly stays inert. Requests with a `v` version are immutable; others revalidate. Settings accepts `wallpaper` only as empty, a known `builtin:` ID or `file:` with a valid name, and `uiTransparency` from 0 to 100.
+
 ## Notification inbox
 
 Authenticated GET `/api/notifications` returns only the session account’s records and count through the file worker. CSRF-protected DELETE `/api/notifications/{id}` dismisses an opaque record ID in that same account. CSRF-protected DELETE `/api/notifications` dismisses the full inbox for the same account. Pass the running instance version to the file worker for listing and dismissal; browser clients cannot publish notices. Authenticated same-origin /api/events sends typed notifications.changed invalidations to every connected tab for the UID, including after watch registration. Share one event-driven directory watch per connected UID and release it with the final subscriber. Terminal, GUI and audio keep their dedicated transports.

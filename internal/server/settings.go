@@ -80,6 +80,8 @@ type Settings struct {
 	ServerColor                string                `json:"serverColor,omitempty"`
 	PanelPosition              string                `json:"panelPosition,omitempty"`
 	MobilePanelPosition        string                `json:"mobilePanelPosition,omitempty"`
+	Wallpaper                  string                `json:"wallpaper,omitempty"`
+	UITransparency             *int                  `json:"uiTransparency,omitempty"`
 	TerminalBackground         string                `json:"terminalBackground,omitempty"`
 	TerminalBackgroundLight    string                `json:"terminalBackgroundLight,omitempty"`
 	TerminalFontSize           *int                  `json:"terminalFontSize,omitempty"`
@@ -131,6 +133,9 @@ func validateSettingsGrids(value *Settings, legacy bool) error {
 	}
 	if value.MobilePanelPosition != "" && value.MobilePanelPosition != "top" && value.MobilePanelPosition != "bottom" {
 		return i18n.New("settings.invalidPanelPosition")
+	}
+	if err := validateWallpaper(value.Wallpaper, value.UITransparency); err != nil {
+		return err
 	}
 	if len(value.CommandShortcuts) > 64 {
 		return i18n.New("commandShortcuts.invalid")
@@ -434,3 +439,23 @@ func (s Settings) terminalColors() (string, string) {
 	}
 	return s.TerminalBackground, "#e6edf3"
 }
+
+// builtinWallpapers names the wallpapers bundled with the frontend.
+var builtinWallpapers = map[string]bool{"tide": true, "prism": true, "hex-halftone": true, "lines": true, "marble": true, "shards": true, "dusk": true, "pinwheel": true}
+
+// validateWallpaper accepts no wallpaper, a built-in one or an image name in the
+// account's wallpaper folder, and a UI transparency percentage.
+func validateWallpaper(wallpaper string, transparency *int) error {
+	file, isFile := strings.CutPrefix(wallpaper, "file:")
+	builtin, isBuiltin := strings.CutPrefix(wallpaper, "builtin:")
+	if wallpaper != "" && !(isFile && files.WallpaperName(file)) && !(isBuiltin && builtinWallpapers[builtin]) {
+		return i18n.New("settings.invalidWallpaper")
+	}
+	if transparency != nil && (*transparency < 0 || *transparency > maxUITransparency) {
+		return i18n.New("settings.invalidTransparency", i18n.Vars{"min": 0, "max": maxUITransparency})
+	}
+	return nil
+}
+
+// maxUITransparency bounds the UI transparency percentage.
+const maxUITransparency = 100

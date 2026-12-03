@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Odjavi",
     "security.networkFilterEnabled": "Mrežni filter je uključen",
     "security.networkFilterDisabled": "Mrežni filter je isključen",
-    "login.verificationCode": "Kod za proveru / oporavak"
+    "login.verificationCode": "Kod za proveru / oporavak",
+    "backend.files.invalidWallpaperName": "Neispravan naziv pozadine",
+    "backend.files.wallpaperTooLarge": "Slika pozadine može imati najviše {maxMiB} MiB.",
+    "settings.invalidWallpaper": "Neispravna pozadina",
+    "settings.invalidTransparency": "Providnost mora biti od {min} do {max}.",
+    "settings.wallpaper": "Pozadina",
+    "settings.noWallpaper": "Bez pozadine",
+    "settings.uploadWallpaper": "Otpremi pozadinu",
+    "settings.openWallpapersFolder": "Otvori fasciklu pozadina",
+    "settings.uiTransparency": "Providnost interfejsa",
+    "settings.fastModeDisablesWallpaper": "Brzi režim isključuje pozadinu i providnost.",
+    "wallpaper.tide": "Plima",
+    "wallpaper.prism": "Prizma",
+    "wallpaper.hexHalftone": "Heksagonalni raster",
+    "wallpaper.lines": "Linije",
+    "wallpaper.marble": "Mermer",
+    "wallpaper.shards": "Krhotine",
+    "wallpaper.dusk": "Sumrak",
+    "wallpaper.pinwheel": "Vetrenjača",
+    "backend.files.unsupportedWallpaperType": "Nepodržan tip slike. Koristite {formats}."
   }
 }

@@ -5,6 +5,8 @@ import { spawnSync } from 'node:child_process';
 import { chown, mkdir, writeFile, readFile, readdir, rm, stat, utimes } from 'node:fs/promises';
 import { chromium } from 'playwright';
 import './editor-page.mjs';
+// Sunlight mode in the visuals popover is the light/dark theme switch.
+const toggleTheme=async page=>{const before=await page.locator('html').getAttribute('data-theme');await page.getByRole('button',{name:'Visuals',exact:true}).click();await page.locator('[data-visual=sunlight]').click();await page.keyboard.press('Escape');await page.waitForFunction(before=>document.documentElement.dataset.theme!==before,before);};
 const user=process.env.TUXEE_TEST_USER||'tuxee-poc-a',fields=spawnSync('getent',['passwd',user],{encoding:'utf8'}).stdout.trim().split(':');
 assert.equal(fields[4],'Tuxee prototype test');
 const password=randomBytes(24).toString('base64url');assert.equal(spawnSync('chpasswd',[],{input:`${user}:${password}\n`}).status,0);
@@ -50,7 +52,10 @@ async function processStopped(pid) {
  assert.fail(`terminal process ${pid} is still alive`);
 }
 async function refresh(){await file.getByRole('button',{name:'Refresh files',exact:true}).click();await page.waitForTimeout(100);}
+// Window toasts and transfer cards float over the top rows until they expire; presses and drops there must wait for them.
+async function noticesGone(){await page.waitForFunction(()=>!document.querySelector('.component-notification-stack :is(.toast,.transfer)'),null,{timeout:20000});}
 async function dragFiles(source,target,modifierTiming='during',modifier='Control'){
+ await noticesGone();
  await source.scrollIntoViewIfNeeded();const a=await source.boundingBox(),b=await target.boundingBox();
  await page.mouse.move(a.x+Math.min(60,a.width/2),a.y+a.height/2);if(['before','released'].includes(modifierTiming))await page.keyboard.down(modifier);
  await page.mouse.down();await page.mouse.move(a.x+Math.min(60,a.width/2)+20,a.y+a.height/2+4,{steps:4});
@@ -66,7 +71,7 @@ try{
  assert.equal(await page.locator('.panel-header > svg, .panel-header .terminal-tab > svg').count(),5);
  await page.waitForFunction(()=>{const spans=[...document.querySelector('[data-panel=terminal-0] .xterm-rows').querySelectorAll('span')];const green=spans.find(s=>s.textContent.includes('~'));return green&&getComputedStyle(green).color==='rgb(54, 207, 167)'&&spans.some(s=>s.textContent.includes('❯'))});check('Tuxee shell prompt renders a green path and prompt marker');
  const plus=await page.getByRole('button',{name:'New desktop',exact:true}).boundingBox(),tab=await page.locator('.workspace-tab-item.active').boundingBox();assert.ok(plus.x-tab.x-tab.width<15);
- const add=await page.getByRole('button',{name:'Add file browser',exact:true}).boundingBox(),monitor=await page.locator('.topbar .monitor-summary').boundingBox(),theme=await page.getByRole('button',{name:'Toggle light or dark theme',exact:true}).boundingBox();assert.ok(add.x>plus.x+plus.width&&add.x+add.width<monitor.x&&monitor.x+monitor.width<theme.x);check('workspace plus follows tabs; component tools precede the monitor and theme control');
+ const add=await page.getByRole('button',{name:'Add file browser',exact:true}).boundingBox(),monitor=await page.locator('.topbar .monitor-summary').boundingBox(),theme=await page.getByRole('button',{name:'Visuals',exact:true}).boundingBox();assert.ok(add.x>plus.x+plus.width&&add.x+add.width<monitor.x&&monitor.x+monitor.width<theme.x);check('workspace plus follows tabs; component tools precede the monitor and theme control');
  await row('alpha.txt').locator('.file-name').click();await page.keyboard.type('brav');await page.waitForFunction(()=>document.querySelectorAll('.file-view .file-entry').length===1);assert.equal(await file.locator('.file-entry .file-name span').textContent(),'bravo.txt');assert.equal(await file.getByRole('searchbox',{name:'Filter files'}).inputValue(),'brav');assert.ok(await file.getByRole('searchbox',{name:'Filter files'}).evaluate(node=>node===document.activeElement));await page.keyboard.press('Escape');await row('alpha.txt').waitFor();
  await row('alpha.txt').locator('.file-name').click();await page.keyboard.press('Shift+ArrowDown');assert.equal(await file.locator('.file-entry[aria-selected=true]').count(),2);await page.keyboard.press('Shift+ArrowDown');assert.equal(await file.locator('.file-entry[aria-selected=true]').count(),3);await page.keyboard.press('Shift+ArrowUp');assert.equal(await file.locator('.file-entry[aria-selected=true]').count(),2);check('type-to-filter and extending/shrinking Shift-arrow selection');
  const list=file.locator('.file-list'),filter=file.getByRole('searchbox',{name:'Filter files'}),filterButton=file.getByRole('button',{name:'Filter files',exact:true});
@@ -90,7 +95,7 @@ try{
  await page.mouse.click(bounds.x+10,bounds.y+200,{button:'right'});assert.deepEqual(await page.getByRole('menuitem').allTextContents(),['New file','New folder','Paste','Desktop default','Properties']);
  await page.getByRole('menuitem',{name:'New file',exact:true}).click();await page.getByLabel('File name',{exact:true}).fill('created.txt');await page.getByRole('button',{name:'Continue',exact:true}).click();await row('created.txt').waitFor();assert.equal((await stat(controls+'/created.txt')).size,0);assert.equal((await stat(controls+'/created.txt')).uid,Number(fields[2]));
  await page.mouse.click(bounds.x+10,bounds.y+240,{button:'right'});await page.getByRole('menuitem',{name:'New folder',exact:true}).click();await page.getByLabel('Folder name',{exact:true}).fill('created-folder');await page.getByRole('button',{name:'Continue',exact:true}).click();await row('created-folder').waitFor();assert.ok((await stat(controls+'/created-folder')).isDirectory());
- await file.getByRole('button',{name:'New file',exact:true}).click();await page.getByLabel('File name',{exact:true}).fill('a.txt');const collision=page.waitForResponse(r=>r.url().includes('/api/upload?'));await page.getByRole('button',{name:'Continue',exact:true}).click();assert.equal((await collision).status(),400);assert.equal(await readFile(controls+'/a.txt','utf8'),'a');
+ await file.getByRole('button',{name:'New file',exact:true}).click();await page.getByLabel('File name',{exact:true}).fill('a.txt');const collision=page.waitForResponse(r=>r.url().includes('/api/upload?'));await page.getByRole('button',{name:'Continue',exact:true}).click();assert.equal((await collision).status(),400);assert.equal(await readFile(controls+'/a.txt','utf8'),'a');const collisionToast=page.locator('.grid-stack-item-content.panel',{has:file}).locator('.component-notification-stack .toast');await collisionToast.waitFor();await collisionToast.getByRole('button').click();await collisionToast.waitFor({state:'detached'});
  await row('a.txt').locator('.file-name').click({button:'right'});assert.equal(await page.getByRole('menuitem',{name:'New file',exact:true}).count(),0);assert.equal(await page.getByRole('menuitem',{name:'New folder',exact:true}).count(),0);await page.keyboard.press('Escape');
  check('background menus create real empty files/folders as the signed-in user; existing files remain intact');
  const properties=page.getByRole('dialog',{name:'Properties',exact:true}),property=name=>properties.locator('dt').filter({hasText:new RegExp('^'+name+'$')}).evaluate(node=>node.nextElementSibling.textContent);
@@ -104,7 +109,7 @@ try{
  // Selected rows drag their group anywhere; unselected stats and margins start rectangles.
  const aBox=await row('a.txt').boundingBox(),bBox=await row('b.txt').boundingBox(),cBox=await row('c.txt').boundingBox(),aName=await row('a.txt').locator('.file-name').boundingBox();
  assert.equal(aName.y,aBox.y);assert.equal(aName.height,aBox.height);assert.equal(aBox.y+aBox.height,bBox.y);
- await page.mouse.move(aName.x+10,aName.y+1);await page.mouse.down();assert.deepEqual(await selected(),[]);await page.mouse.up();assert.deepEqual(await selected(),['a.txt']);
+ await noticesGone();await page.mouse.move(aName.x+10,aName.y+1);await page.mouse.down();assert.deepEqual(await selected(),[]);await page.mouse.up();assert.deepEqual(await selected(),['a.txt']);
  await row('c.txt').locator('.file-name').click({modifiers:['Control']});
  await page.mouse.move(aName.x+10,aBox.y+aBox.height-1);await page.mouse.down();await page.mouse.move(aName.x+30,aBox.y+aBox.height+10,{steps:4});
  assert.equal(await page.locator('.file-drag-label').textContent(),'2 files');assert.equal(await file.locator('.file-selection-box').count(),0);await page.keyboard.press('Escape');await page.mouse.up();
@@ -131,7 +136,8 @@ try{
  await row('created.txt').locator('.file-name').click();await page.keyboard.down('Control');await page.mouse.move(aBox.x+aBox.width-10,aBox.y+2);await page.mouse.down();await page.mouse.move(cBox.x+cBox.width-20,cBox.y+cBox.height-2,{steps:12});await page.mouse.up();await page.keyboard.up('Control');assert.deepEqual(await selected(),['a.txt','b.txt','c.txt','created.txt']);
  await page.mouse.move(bounds.x+10,bounds.y+2);await page.mouse.down();await page.mouse.move(aBox.x+30,aBox.y+20,{steps:8});await page.keyboard.press('Escape');await page.mouse.up();assert.deepEqual(await selected(),['a.txt','b.txt','c.txt','created.txt']);assert.equal(await file.locator('.file-selection-box').count(),0);
  const stats=await row('a.txt').locator('.file-size').boundingBox();await page.mouse.move(stats.x+stats.width/2,stats.y+stats.height/2);await page.mouse.down();assert.deepEqual(await selected(),['a.txt','b.txt','c.txt','created.txt']);await page.mouse.up();assert.deepEqual(await selected(),['a.txt']);
- await navigate(controls+'/z-rows');const firstBox=await row('row-00.txt').boundingBox(),scrollBounds=await list.boundingBox();
+ await navigate(controls+'/z-rows');// The press below targets the first row's right edge, where the window's toasts and transfer cards float.
+ await noticesGone();const firstBox=await row('row-00.txt').boundingBox(),scrollBounds=await list.boundingBox();
  await page.mouse.move(firstBox.x+firstBox.width-10,firstBox.y+2);await page.mouse.down();await page.mouse.move(scrollBounds.x+30,scrollBounds.y+scrollBounds.height+35,{steps:15});
  await page.waitForFunction(()=>document.querySelector('.file-list').scrollTop>200);assert.ok(await file.locator('.file-entry[aria-selected=true]').count()>20);const scrolled=await list.evaluate(node=>node.scrollTop);
  await page.mouse.move(scrollBounds.x+30,scrollBounds.y-25,{steps:8});await page.waitForFunction(before=>document.querySelector('.file-list').scrollTop<before,scrolled);await page.mouse.up();const stopped=await list.evaluate(node=>node.scrollTop);await page.waitForTimeout(100);assert.equal(await list.evaluate(node=>node.scrollTop),stopped);assert.equal(await file.locator('.file-selection-box').count(),0);
@@ -197,7 +203,7 @@ try{
  await dragFiles(row('charlie.txt'),row('destination'),'before');assert.equal((await copyResponse).status(),200);assert.equal(await readFile(`${dir}/destination/charlie.txt`,'utf8'),'charlie');check('same-browser moves do nothing; Ctrl-drop onto a folder copies');
  await row('charlie.txt').locator('.file-name').click();await dragFiles(row('charlie.txt'),row('charlie.txt'),'during');await row('charlie (copy).txt').waitFor();check('drag away and back onto the source row also copies');
  for(const [modifier,timing] of [['Control','before'],['Control','during']]) {
-  const beforeNames=new Set(await readdir(dir));await row('bravo.txt').locator('.file-name').click();const response=page.waitForResponse(r=>r.url().endsWith('/api/files')&&r.request().postDataJSON()?.operation==='copy'&&r.request().postDataJSON()?.path===`${dir}/bravo.txt`);await dragFiles(row('bravo.txt'),file.locator('.file-columns'),timing,modifier);assert.equal((await response).status(),200);const created=(await readdir(dir)).filter(name=>!beforeNames.has(name));assert.equal(created.length,1);assert.equal(await readFile(`${dir}/${created[0]}`,'utf8'),'bravo');await row(created[0]).waitFor();assert.equal(await readFile(`${dir}/bravo.txt`,'utf8'),'bravo');
+  const beforeNames=new Set(await readdir(dir));await row('bravo.txt').locator('.file-name').click();const response=page.waitForResponse(r=>r.url().endsWith('/api/files')&&r.request().postDataJSON()?.operation==='copy'&&r.request().postDataJSON()?.paths?.includes(`${dir}/bravo.txt`));await dragFiles(row('bravo.txt'),file.locator('.file-columns'),timing,modifier);assert.equal((await response).status(),200);const created=(await readdir(dir)).filter(name=>!beforeNames.has(name));assert.equal(created.length,1);assert.equal(await readFile(`${dir}/${created[0]}`,'utf8'),'bravo');await row(created[0]).waitFor();assert.equal(await readFile(`${dir}/bravo.txt`,'utf8'),'bravo');
  }
  for(const [modifier,timing] of [['Control','released'],['Meta','before'],['Meta','during'],['Alt','before'],['Alt','during']]) {
   await page.evaluate(()=>window.fileOperations=[]);const names=await readdir(dir);
@@ -236,7 +242,7 @@ try{
  await row('syntax.md').locator('.file-name').dblclick();await file.locator('.code-heading').first().waitFor();assert.equal(await file.getByRole('combobox',{name:'Syntax'}).inputValue(),'markdown');
  const syntax=file.getByRole('combobox',{name:'Syntax'}),content=file.locator('.cm-content');
  for(const theme of ['dark','light']){
-  if(await page.locator('html').getAttribute('data-theme')!==theme)await page.getByRole('button',{name:'Toggle light or dark theme',exact:true}).click();
+  if(await page.locator('html').getAttribute('data-theme')!==theme)await toggleTheme(page);
   for(const [kind,text] of [['heading','Heading'],['heading','Subheading'],['markup','List item'],['markup','Ordered item'],['monospace','inline code'],['monospace','const fenced = 1;'],['link','Link'],['quote','Quote'],['strong','Bold'],['emphasis','italic'],['strikethrough','removed']]){
    const token=content.locator('.code-'+kind).filter({hasText:text}).first();await token.waitFor();
    if(['heading','markup','monospace','link','quote'].includes(kind))assert.ok(await token.evaluate(node=>getComputedStyle(node).color!==getComputedStyle(node.closest('.cm-content')).color),`${kind} needs visible color in ${theme}`);
@@ -245,11 +251,11 @@ try{
  await syntax.selectOption('text');await page.waitForFunction(()=>!document.querySelector('.cm-content [class*="code-"]'));
  await syntax.selectOption('markdown');await content.locator('.code-heading').first().waitFor();
  assert.ok(await file.getByRole('button',{name:'Save file',exact:true}).isDisabled());assert.equal(await readFile(`${dir}/syntax.md`,'utf8'),markdown);
- await file.getByRole('button',{name:'Back to files',exact:true}).click();await page.getByRole('button',{name:'Toggle light or dark theme',exact:true}).click();
+ await file.getByRole('button',{name:'Back to files',exact:true}).click();await toggleTheme(page);
  check('Markdown headings, lists, inline/fenced code, links and emphasis are styled in both themes and after syntax switching');
  await row('syntax.xml').locator('.file-name').dblclick();await content.locator('.code-type').first().waitFor();assert.equal(await syntax.inputValue(),'xml');
  for(const theme of ['dark','light']){
-  if(await page.locator('html').getAttribute('data-theme')!==theme)await page.getByRole('button',{name:'Toggle light or dark theme',exact:true}).click();
+  if(await page.locator('html').getAttribute('data-theme')!==theme)await toggleTheme(page);
   for(const [kind,text] of [['type','app:item'],['comment','configuration'],['string','true']]){
    const token=content.locator('.code-'+kind).filter({hasText:text}).first();await token.waitFor();
    assert.ok(await token.evaluate(node=>getComputedStyle(node).color!==getComputedStyle(node.closest('.cm-content')).color),`XML ${kind} needs visible color in ${theme}`);
@@ -258,7 +264,7 @@ try{
  await syntax.selectOption('text');await page.waitForFunction(()=>!document.querySelector('.cm-content [class*="code-"]'));
  await syntax.selectOption('xml');await content.locator('.code-type').first().waitFor();
  assert.ok(await file.getByRole('button',{name:'Save file',exact:true}).isDisabled());assert.equal(await readFile(`${dir}/syntax.xml`,'utf8'),xml);
- await file.getByRole('button',{name:'Back to files',exact:true}).click();await page.getByRole('button',{name:'Toggle light or dark theme',exact:true}).click();
+ await file.getByRole('button',{name:'Back to files',exact:true}).click();await toggleTheme(page);
  check('XML auto-detection, namespace tags, comments, attribute values and manual syntax selection in both themes preserve file contents');
  await row('script.js').locator('.file-name').dblclick();await file.locator('.cm-content').waitFor();await page.keyboard.press('Control+a');await page.keyboard.insertText('unsaved');await file.getByRole('button',{name:'Back to files',exact:true}).click();await page.locator('dialog').getByRole('button',{name:'Cancel',exact:true}).click();assert.equal(await file.locator('.file-inspector').count(),1);await file.getByRole('button',{name:'Back to files',exact:true}).click();await page.keyboard.press('Enter');await file.locator('.file-inspector').waitFor({state:'detached'});assert.equal(await readFile(`${dir}/script.js`,'utf8'),'const edited = 42;\n');check('unsaved changes require explicit discard');
  await row('binary.dat').locator('.file-name').dblclick();await file.getByText('binary or non-UTF-8 file; download it to view',{exact:true}).waitFor();assert.equal(await file.locator('.cm-editor').count(),0);await file.getByRole('button',{name:'Back to files',exact:true}).click();
@@ -349,7 +355,7 @@ try{
   assert.ok(await toolbar.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
   assert.ok(await toolbar.getByRole('button',{name:'Back to files',exact:true}).isVisible());if(await toolbar.getByRole('button',{name:'File tools',exact:true}).isVisible()){await toolbar.getByRole('button',{name:'File tools',exact:true}).click();assert.ok(await page.getByRole('dialog',{name:'File tools',exact:true}).getByRole('button',{name:'Download file',exact:true}).isVisible());await page.keyboard.press('Escape');}
   await page.screenshot({path:`test-results/features-image-toolbar-${width}.png`});
-  if(width===320){await page.getByRole('button',{name:'Toggle light or dark theme',exact:true}).click();await page.waitForTimeout(200);await page.screenshot({path:'test-results/features-image-toolbar-light.png'});await page.getByRole('button',{name:'Toggle light or dark theme',exact:true}).click();}
+  if(width===320){await toggleTheme(page);await page.waitForTimeout(200);await page.screenshot({path:'test-results/features-image-toolbar-light.png'});await toggleTheme(page);}
  }
  await page.setViewportSize(desktop);await page.waitForTimeout(300);
  await file.getByRole('button',{name:'Previous file',exact:true}).click();assert.equal(await openedName(),'photo-b.png');

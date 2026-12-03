@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Tanca la sessió",
     "security.networkFilterEnabled": "Filtre de xarxa activat",
     "security.networkFilterDisabled": "Filtre de xarxa desactivat",
-    "login.verificationCode": "Codi de verificació / recuperació"
+    "login.verificationCode": "Codi de verificació / recuperació",
+    "backend.files.invalidWallpaperName": "Nom de fons de pantalla no vàlid",
+    "backend.files.wallpaperTooLarge": "Els fons de pantalla poden ocupar com a màxim {maxMiB} MiB.",
+    "settings.invalidWallpaper": "Fons de pantalla no vàlid",
+    "settings.invalidTransparency": "La transparència ha d'estar entre {min} i {max}.",
+    "settings.wallpaper": "Fons de pantalla",
+    "settings.noWallpaper": "Sense fons",
+    "settings.uploadWallpaper": "Puja un fons de pantalla",
+    "settings.openWallpapersFolder": "Obre la carpeta de fons",
+    "settings.uiTransparency": "Transparència de la interfície",
+    "settings.fastModeDisablesWallpaper": "El mode ràpid desactiva el fons i la transparència.",
+    "wallpaper.tide": "Marea",
+    "wallpaper.prism": "Prisma",
+    "wallpaper.hexHalftone": "Trama hexagonal",
+    "wallpaper.lines": "Línies",
+    "wallpaper.marble": "Marbre",
+    "wallpaper.shards": "Estelles",
+    "wallpaper.dusk": "Capvespre",
+    "wallpaper.pinwheel": "Molinet",
+    "backend.files.unsupportedWallpaperType": "Tipus d'imatge no admès. Feu servir {formats}."
   }
 }

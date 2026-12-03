@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Logi välja",
     "security.networkFilterEnabled": "Võrgufilter on lubatud",
     "security.networkFilterDisabled": "Võrgufilter on keelatud",
-    "login.verificationCode": "Kinnitus- / taastekood"
+    "login.verificationCode": "Kinnitus- / taastekood",
+    "backend.files.invalidWallpaperName": "Vigane taustapildi nimi",
+    "backend.files.wallpaperTooLarge": "Taustapilt võib olla kuni {maxMiB} MiB.",
+    "settings.invalidWallpaper": "Vigane taustapilt",
+    "settings.invalidTransparency": "Läbipaistvus peab olema vahemikus {min}–{max}.",
+    "settings.wallpaper": "Taustapilt",
+    "settings.noWallpaper": "Taustapilt puudub",
+    "settings.uploadWallpaper": "Laadi taustapilt üles",
+    "settings.openWallpapersFolder": "Ava taustapiltide kaust",
+    "settings.uiTransparency": "Liidese läbipaistvus",
+    "settings.fastModeDisablesWallpaper": "Kiire režiim lülitab taustapildi ja läbipaistvuse välja.",
+    "wallpaper.tide": "Tõus",
+    "wallpaper.prism": "Prisma",
+    "wallpaper.hexHalftone": "Kuusnurgad",
+    "wallpaper.lines": "Jooned",
+    "wallpaper.marble": "Marmor",
+    "wallpaper.shards": "Killud",
+    "wallpaper.dusk": "Hämarik",
+    "wallpaper.pinwheel": "Tuuleveski",
+    "backend.files.unsupportedWallpaperType": "Pildivormingut ei toetata. Kasuta {formats}."
   }
 }

@@ -1062,6 +1062,25 @@
     "security.logOutSession": "लॉग आउट करें",
     "security.networkFilterEnabled": "नेटवर्क फ़िल्टर चालू है",
     "security.networkFilterDisabled": "नेटवर्क फ़िल्टर बंद है",
-    "login.verificationCode": "सत्यापन / रिकवरी कोड"
+    "login.verificationCode": "सत्यापन / रिकवरी कोड",
+    "backend.files.invalidWallpaperName": "वॉलपेपर का नाम अमान्य है",
+    "backend.files.wallpaperTooLarge": "वॉलपेपर अधिकतम {maxMiB} MiB का हो सकता है।",
+    "settings.invalidWallpaper": "अमान्य वॉलपेपर",
+    "settings.invalidTransparency": "पारदर्शिता {min} से {max} के बीच होनी चाहिए।",
+    "settings.wallpaper": "वॉलपेपर",
+    "settings.noWallpaper": "कोई वॉलपेपर नहीं",
+    "settings.uploadWallpaper": "वॉलपेपर अपलोड करें",
+    "settings.openWallpapersFolder": "वॉलपेपर फ़ोल्डर खोलें",
+    "settings.uiTransparency": "UI पारदर्शिता",
+    "settings.fastModeDisablesWallpaper": "तेज़ मोड वॉलपेपर और पारदर्शिता बंद कर देता है।",
+    "wallpaper.tide": "ज्वार",
+    "wallpaper.prism": "प्रिज़्म",
+    "wallpaper.hexHalftone": "षट्भुज",
+    "wallpaper.lines": "रेखाएँ",
+    "wallpaper.marble": "संगमरमर",
+    "wallpaper.shards": "टुकड़े",
+    "wallpaper.dusk": "सांझ",
+    "wallpaper.pinwheel": "फिरकी",
+    "backend.files.unsupportedWallpaperType": "यह छवि प्रकार समर्थित नहीं है। {formats} का उपयोग करें।"
   }
 }

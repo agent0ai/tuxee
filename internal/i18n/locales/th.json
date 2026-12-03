@@ -1062,6 +1062,25 @@
     "security.logOutSession": "ออกจากระบบ",
     "security.networkFilterEnabled": "เปิดตัวกรองเครือข่ายอยู่",
     "security.networkFilterDisabled": "ปิดตัวกรองเครือข่ายอยู่",
-    "login.verificationCode": "รหัสยืนยัน / รหัสกู้คืน"
+    "login.verificationCode": "รหัสยืนยัน / รหัสกู้คืน",
+    "backend.files.invalidWallpaperName": "ชื่อวอลเปเปอร์ไม่ถูกต้อง",
+    "backend.files.wallpaperTooLarge": "วอลเปเปอร์มีขนาดได้ไม่เกิน {maxMiB} MiB",
+    "settings.invalidWallpaper": "วอลเปเปอร์ไม่ถูกต้อง",
+    "settings.invalidTransparency": "ความโปร่งใสต้องอยู่ระหว่าง {min} ถึง {max}",
+    "settings.wallpaper": "วอลเปเปอร์",
+    "settings.noWallpaper": "ไม่มีวอลเปเปอร์",
+    "settings.uploadWallpaper": "อัปโหลดวอลเปเปอร์",
+    "settings.openWallpapersFolder": "เปิดโฟลเดอร์วอลเปเปอร์",
+    "settings.uiTransparency": "ความโปร่งใสของ UI",
+    "settings.fastModeDisablesWallpaper": "โหมดเร็วจะปิดวอลเปเปอร์และความโปร่งใส",
+    "wallpaper.tide": "กระแสน้ำ",
+    "wallpaper.prism": "ปริซึม",
+    "wallpaper.hexHalftone": "หกเหลี่ยม",
+    "wallpaper.lines": "เส้น",
+    "wallpaper.marble": "หินอ่อน",
+    "wallpaper.shards": "เศษ",
+    "wallpaper.dusk": "ยามเย็น",
+    "wallpaper.pinwheel": "กังหัน",
+    "backend.files.unsupportedWallpaperType": "ไม่รองรับชนิดรูปภาพนี้ ใช้ {formats}"
   }
 }

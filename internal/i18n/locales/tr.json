@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Oturumu kapat",
     "security.networkFilterEnabled": "Ağ filtresi açık",
     "security.networkFilterDisabled": "Ağ filtresi kapalı",
-    "login.verificationCode": "Doğrulama / kurtarma kodu"
+    "login.verificationCode": "Doğrulama / kurtarma kodu",
+    "backend.files.invalidWallpaperName": "Geçersiz duvar kâğıdı adı",
+    "backend.files.wallpaperTooLarge": "Duvar kâğıdı en fazla {maxMiB} MiB olabilir.",
+    "settings.invalidWallpaper": "Geçersiz duvar kâğıdı",
+    "settings.invalidTransparency": "Saydamlık {min} ile {max} arasında olmalıdır.",
+    "settings.wallpaper": "Duvar kâğıdı",
+    "settings.noWallpaper": "Duvar kâğıdı yok",
+    "settings.uploadWallpaper": "Duvar kâğıdı yükle",
+    "settings.openWallpapersFolder": "Duvar kâğıdı klasörünü aç",
+    "settings.uiTransparency": "Arayüz saydamlığı",
+    "settings.fastModeDisablesWallpaper": "Hızlı mod duvar kâğıdını ve saydamlığı kapatır.",
+    "wallpaper.tide": "Gelgit",
+    "wallpaper.prism": "Prizma",
+    "wallpaper.hexHalftone": "Altıgen raster",
+    "wallpaper.lines": "Çizgiler",
+    "wallpaper.marble": "Mermer",
+    "wallpaper.shards": "Kırıklar",
+    "wallpaper.dusk": "Alacakaranlık",
+    "wallpaper.pinwheel": "Fırıldak",
+    "backend.files.unsupportedWallpaperType": "Desteklenmeyen görsel türü. {formats} kullanın."
   }
 }

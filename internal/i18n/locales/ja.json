@@ -1062,6 +1062,25 @@
     "security.logOutSession": "ログアウト",
     "security.networkFilterEnabled": "ネットワークフィルターは有効です",
     "security.networkFilterDisabled": "ネットワークフィルターは無効です",
-    "login.verificationCode": "確認コード / リカバリーコード"
+    "login.verificationCode": "確認コード / リカバリーコード",
+    "backend.files.invalidWallpaperName": "壁紙の名前が無効です",
+    "backend.files.wallpaperTooLarge": "壁紙は{maxMiB} MiB以下にしてください。",
+    "settings.invalidWallpaper": "壁紙が無効です",
+    "settings.invalidTransparency": "透明度は{min}～{max}で指定してください。",
+    "settings.wallpaper": "壁紙",
+    "settings.noWallpaper": "壁紙なし",
+    "settings.uploadWallpaper": "壁紙をアップロード",
+    "settings.openWallpapersFolder": "壁紙フォルダーを開く",
+    "settings.uiTransparency": "UIの透明度",
+    "settings.fastModeDisablesWallpaper": "高速モードでは壁紙と透明度がオフになります。",
+    "wallpaper.tide": "潮",
+    "wallpaper.prism": "プリズム",
+    "wallpaper.hexHalftone": "六角ハーフトーン",
+    "wallpaper.lines": "ライン",
+    "wallpaper.marble": "大理石",
+    "wallpaper.shards": "破片",
+    "wallpaper.dusk": "夕暮れ",
+    "wallpaper.pinwheel": "風車",
+    "backend.files.unsupportedWallpaperType": "対応していない画像形式です。{formats} を使用してください。"
   }
 }

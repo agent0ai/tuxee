@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Atjungti",
     "security.networkFilterEnabled": "Tinklo filtras įjungtas",
     "security.networkFilterDisabled": "Tinklo filtras išjungtas",
-    "login.verificationCode": "Patvirtinimo / atkūrimo kodas"
+    "login.verificationCode": "Patvirtinimo / atkūrimo kodas",
+    "backend.files.invalidWallpaperName": "Netinkamas fono paveikslėlio pavadinimas",
+    "backend.files.wallpaperTooLarge": "Fono paveikslėlis gali būti ne didesnis nei {maxMiB} MiB.",
+    "settings.invalidWallpaper": "Netinkamas fono paveikslėlis",
+    "settings.invalidTransparency": "Skaidrumas turi būti nuo {min} iki {max}.",
+    "settings.wallpaper": "Fono paveikslėlis",
+    "settings.noWallpaper": "Be fono paveikslėlio",
+    "settings.uploadWallpaper": "Įkelti fono paveikslėlį",
+    "settings.openWallpapersFolder": "Atverti fono paveikslėlių aplanką",
+    "settings.uiTransparency": "Sąsajos skaidrumas",
+    "settings.fastModeDisablesWallpaper": "Spartusis režimas išjungia fono paveikslėlį ir skaidrumą.",
+    "wallpaper.tide": "Potvynis",
+    "wallpaper.prism": "Prizmė",
+    "wallpaper.hexHalftone": "Šešiakampiai",
+    "wallpaper.lines": "Linijos",
+    "wallpaper.marble": "Marmuras",
+    "wallpaper.shards": "Šukės",
+    "wallpaper.dusk": "Prieblanda",
+    "wallpaper.pinwheel": "Malūnėlis",
+    "backend.files.unsupportedWallpaperType": "Nepalaikomas paveikslėlio tipas. Naudokite {formats}."
   }
 }

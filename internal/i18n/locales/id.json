@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Keluarkan",
     "security.networkFilterEnabled": "Filter jaringan aktif",
     "security.networkFilterDisabled": "Filter jaringan nonaktif",
-    "login.verificationCode": "Kode verifikasi / pemulihan"
+    "login.verificationCode": "Kode verifikasi / pemulihan",
+    "backend.files.invalidWallpaperName": "Nama wallpaper tidak valid",
+    "backend.files.wallpaperTooLarge": "Wallpaper maksimal {maxMiB} MiB.",
+    "settings.invalidWallpaper": "Wallpaper tidak valid",
+    "settings.invalidTransparency": "Transparansi harus antara {min} dan {max}.",
+    "settings.wallpaper": "Wallpaper",
+    "settings.noWallpaper": "Tanpa wallpaper",
+    "settings.uploadWallpaper": "Unggah wallpaper",
+    "settings.openWallpapersFolder": "Buka folder wallpaper",
+    "settings.uiTransparency": "Transparansi antarmuka",
+    "settings.fastModeDisablesWallpaper": "Mode cepat mematikan wallpaper dan transparansi.",
+    "wallpaper.tide": "Pasang",
+    "wallpaper.prism": "Prisma",
+    "wallpaper.hexHalftone": "Raster heksagon",
+    "wallpaper.lines": "Garis",
+    "wallpaper.marble": "Marmer",
+    "wallpaper.shards": "Pecahan",
+    "wallpaper.dusk": "Senja",
+    "wallpaper.pinwheel": "Kincir",
+    "backend.files.unsupportedWallpaperType": "Jenis gambar tidak didukung. Gunakan {formats}."
   }
 }

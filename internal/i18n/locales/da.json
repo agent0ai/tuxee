@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Log ud",
     "security.networkFilterEnabled": "Netværksfilter er aktiveret",
     "security.networkFilterDisabled": "Netværksfilter er deaktiveret",
-    "login.verificationCode": "Bekræftelses- / gendannelseskode"
+    "login.verificationCode": "Bekræftelses- / gendannelseskode",
+    "backend.files.invalidWallpaperName": "Ugyldigt navn på baggrund",
+    "backend.files.wallpaperTooLarge": "Baggrundsbilleder må højst fylde {maxMiB} MiB.",
+    "settings.invalidWallpaper": "Ugyldig baggrund",
+    "settings.invalidTransparency": "Gennemsigtighed skal være mellem {min} og {max}.",
+    "settings.wallpaper": "Baggrund",
+    "settings.noWallpaper": "Ingen baggrund",
+    "settings.uploadWallpaper": "Upload baggrund",
+    "settings.openWallpapersFolder": "Åbn mappen med baggrunde",
+    "settings.uiTransparency": "Gennemsigtighed",
+    "settings.fastModeDisablesWallpaper": "Hurtig tilstand slår baggrund og gennemsigtighed fra.",
+    "wallpaper.tide": "Tidevand",
+    "wallpaper.prism": "Prisme",
+    "wallpaper.hexHalftone": "Hex-raster",
+    "wallpaper.lines": "Linjer",
+    "wallpaper.marble": "Marmor",
+    "wallpaper.shards": "Skår",
+    "wallpaper.dusk": "Skumring",
+    "wallpaper.pinwheel": "Mølle",
+    "backend.files.unsupportedWallpaperType": "Billedtypen understøttes ikke. Brug {formats}."
   }
 }

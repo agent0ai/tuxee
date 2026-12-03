@@ -1062,6 +1062,25 @@
     "security.logOutSession": "로그아웃",
     "security.networkFilterEnabled": "네트워크 필터가 켜져 있습니다",
     "security.networkFilterDisabled": "네트워크 필터가 꺼져 있습니다",
-    "login.verificationCode": "인증 / 복구 코드"
+    "login.verificationCode": "인증 / 복구 코드",
+    "backend.files.invalidWallpaperName": "배경화면 이름이 올바르지 않습니다",
+    "backend.files.wallpaperTooLarge": "배경화면은 최대 {maxMiB} MiB까지 가능합니다.",
+    "settings.invalidWallpaper": "배경화면이 올바르지 않습니다",
+    "settings.invalidTransparency": "투명도는 {min}~{max} 사이여야 합니다.",
+    "settings.wallpaper": "배경화면",
+    "settings.noWallpaper": "배경화면 없음",
+    "settings.uploadWallpaper": "배경화면 업로드",
+    "settings.openWallpapersFolder": "배경화면 폴더 열기",
+    "settings.uiTransparency": "UI 투명도",
+    "settings.fastModeDisablesWallpaper": "빠른 모드에서는 배경화면과 투명도가 꺼집니다.",
+    "wallpaper.tide": "물결",
+    "wallpaper.prism": "프리즘",
+    "wallpaper.hexHalftone": "육각 하프톤",
+    "wallpaper.lines": "선",
+    "wallpaper.marble": "대리석",
+    "wallpaper.shards": "조각",
+    "wallpaper.dusk": "황혼",
+    "wallpaper.pinwheel": "바람개비",
+    "backend.files.unsupportedWallpaperType": "지원하지 않는 이미지 형식입니다. {formats}을(를) 사용하세요."
   }
 }

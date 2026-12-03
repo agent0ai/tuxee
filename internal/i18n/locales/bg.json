@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Изход",
     "security.networkFilterEnabled": "Мрежовият филтър е включен",
     "security.networkFilterDisabled": "Мрежовият филтър е изключен",
-    "login.verificationCode": "Код за проверка / възстановяване"
+    "login.verificationCode": "Код за проверка / възстановяване",
+    "backend.files.invalidWallpaperName": "Невалидно име на тапет",
+    "backend.files.wallpaperTooLarge": "Тапетът може да е най-много {maxMiB} MiB.",
+    "settings.invalidWallpaper": "Невалиден тапет",
+    "settings.invalidTransparency": "Прозрачността трябва да е от {min} до {max}.",
+    "settings.wallpaper": "Тапет",
+    "settings.noWallpaper": "Без тапет",
+    "settings.uploadWallpaper": "Качване на тапет",
+    "settings.openWallpapersFolder": "Отваряне на папката с тапети",
+    "settings.uiTransparency": "Прозрачност на интерфейса",
+    "settings.fastModeDisablesWallpaper": "Бързият режим изключва тапета и прозрачността.",
+    "wallpaper.tide": "Прилив",
+    "wallpaper.prism": "Призма",
+    "wallpaper.hexHalftone": "Шестоъгълници",
+    "wallpaper.lines": "Линии",
+    "wallpaper.marble": "Мрамор",
+    "wallpaper.shards": "Отломки",
+    "wallpaper.dusk": "Здрач",
+    "wallpaper.pinwheel": "Въртележка",
+    "backend.files.unsupportedWallpaperType": "Неподдържан тип изображение. Използвайте {formats}."
   }
 }

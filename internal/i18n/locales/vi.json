@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Đăng xuất",
     "security.networkFilterEnabled": "Bộ lọc mạng đang bật",
     "security.networkFilterDisabled": "Bộ lọc mạng đang tắt",
-    "login.verificationCode": "Mã xác minh / khôi phục"
+    "login.verificationCode": "Mã xác minh / khôi phục",
+    "backend.files.invalidWallpaperName": "Tên hình nền không hợp lệ",
+    "backend.files.wallpaperTooLarge": "Hình nền có thể tối đa {maxMiB} MiB.",
+    "settings.invalidWallpaper": "Hình nền không hợp lệ",
+    "settings.invalidTransparency": "Độ trong suốt phải từ {min} đến {max}.",
+    "settings.wallpaper": "Hình nền",
+    "settings.noWallpaper": "Không có hình nền",
+    "settings.uploadWallpaper": "Tải lên hình nền",
+    "settings.openWallpapersFolder": "Mở thư mục hình nền",
+    "settings.uiTransparency": "Độ trong suốt giao diện",
+    "settings.fastModeDisablesWallpaper": "Chế độ nhanh tắt hình nền và độ trong suốt.",
+    "wallpaper.tide": "Thủy triều",
+    "wallpaper.prism": "Lăng kính",
+    "wallpaper.hexHalftone": "Lục giác",
+    "wallpaper.lines": "Đường kẻ",
+    "wallpaper.marble": "Cẩm thạch",
+    "wallpaper.shards": "Mảnh vỡ",
+    "wallpaper.dusk": "Hoàng hôn",
+    "wallpaper.pinwheel": "Chong chóng",
+    "backend.files.unsupportedWallpaperType": "Loại ảnh không được hỗ trợ. Hãy dùng {formats}."
   }
 }

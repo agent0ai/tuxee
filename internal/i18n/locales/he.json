@@ -1062,6 +1062,25 @@
     "security.logOutSession": "ניתוק",
     "security.networkFilterEnabled": "מסנן הרשת פעיל",
     "security.networkFilterDisabled": "מסנן הרשת כבוי",
-    "login.verificationCode": "קוד אימות / שחזור"
+    "login.verificationCode": "קוד אימות / שחזור",
+    "backend.files.invalidWallpaperName": "שם טפט לא חוקי",
+    "backend.files.wallpaperTooLarge": "גודל הטפט יכול להיות עד {maxMiB} MiB.",
+    "settings.invalidWallpaper": "טפט לא חוקי",
+    "settings.invalidTransparency": "השקיפות חייבת להיות בין {min} ל-{max}.",
+    "settings.wallpaper": "טפט",
+    "settings.noWallpaper": "ללא טפט",
+    "settings.uploadWallpaper": "העלאת טפט",
+    "settings.openWallpapersFolder": "פתיחת תיקיית הטפטים",
+    "settings.uiTransparency": "שקיפות הממשק",
+    "settings.fastModeDisablesWallpaper": "מצב מהיר מכבה את הטפט ואת השקיפות.",
+    "wallpaper.tide": "גאות",
+    "wallpaper.prism": "מנסרה",
+    "wallpaper.hexHalftone": "רשת משושים",
+    "wallpaper.lines": "קווים",
+    "wallpaper.marble": "שיש",
+    "wallpaper.shards": "רסיסים",
+    "wallpaper.dusk": "דמדומים",
+    "wallpaper.pinwheel": "שבשבת",
+    "backend.files.unsupportedWallpaperType": "סוג התמונה אינו נתמך. השתמשו ב־{formats}."
   }
 }

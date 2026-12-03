@@ -1062,6 +1062,25 @@
     "security.logOutSession": "تسجيل الخروج",
     "security.networkFilterEnabled": "مرشح الشبكة مفعّل",
     "security.networkFilterDisabled": "مرشح الشبكة معطّل",
-    "login.verificationCode": "رمز التحقق / الاسترداد"
+    "login.verificationCode": "رمز التحقق / الاسترداد",
+    "backend.files.invalidWallpaperName": "اسم الخلفية غير صالح",
+    "backend.files.wallpaperTooLarge": "يجب ألا يتجاوز حجم الخلفية {maxMiB} ميبيبايت.",
+    "settings.invalidWallpaper": "خلفية غير صالحة",
+    "settings.invalidTransparency": "يجب أن تكون الشفافية بين {min} و{max}.",
+    "settings.wallpaper": "الخلفية",
+    "settings.noWallpaper": "بلا خلفية",
+    "settings.uploadWallpaper": "تحميل خلفية",
+    "settings.openWallpapersFolder": "فتح مجلد الخلفيات",
+    "settings.uiTransparency": "شفافية الواجهة",
+    "settings.fastModeDisablesWallpaper": "يوقف الوضع السريع الخلفية والشفافية.",
+    "wallpaper.tide": "المدّ",
+    "wallpaper.prism": "موشور",
+    "wallpaper.hexHalftone": "شبكة سداسية",
+    "wallpaper.lines": "خطوط",
+    "wallpaper.marble": "رخام",
+    "wallpaper.shards": "شظايا",
+    "wallpaper.dusk": "غسق",
+    "wallpaper.pinwheel": "دوّارة",
+    "backend.files.unsupportedWallpaperType": "نوع الصورة غير مدعوم. استخدم {formats}."
   }
 }

@@ -2,6 +2,8 @@ import { GridStack } from 'gridstack';
 import '@xterm/xterm/css/xterm.css';
 import 'gridstack/dist/gridstack.css';
 import './style.css';
+import './wallpaper.css';
+import { applyVisuals, wallpaperSettings } from './wallpaper';
 import emblemLogo from './tuxee-logo-emblem.webp';
 import verticalLogo from './tuxee-logo-vertical.webp';
 import emblemLogoLight from './tuxee-logo-emblem-light.webp';
@@ -146,6 +148,7 @@ function showLogin() {
     loggedIn = false;
     updateTitle();
     setColorMarker();
+    applyVisuals();
     setCSRF('');
     clearTimeout(saveTimer);
     disposeViews();
@@ -179,6 +182,7 @@ async function load(signal?: AbortSignal) {
     audio.available(value.audio);
     updateTitle();
     setColorMarker(settings.serverColor);
+    applyVisuals(settings.wallpaper, settings.uiTransparency);
     monitoring?.dispose();
     monitoring = new Monitoring(settings.monitoring, async preferences => {
         const previous = settings.monitoring;
@@ -290,6 +294,8 @@ function renderChrome() {
     root.querySelector('.component-controls')?.remove();
     const ws = current(), compact = isCompact();
     root.classList.toggle('compact', compact);
+    // Phones and small screens skip the wallpaper and glass; see wallpaper.css.
+    document.documentElement.toggleAttribute('data-compact', compact);
     const preferred = settings.panelPosition || 'top';
     const position = compact ? settings.mobilePanelPosition || (preferred === 'bottom' ? 'bottom' : 'top') : preferred;
     const vertical = position === 'left' || position === 'right';
@@ -1916,6 +1922,7 @@ async function openSettings() {
     };
     updatePositionOptions();
     const positionLabel = el('label', 'field'); positionLabel.append(el('span', 'settings-label', t('settings.panelPosition')), panelPosition);
+    const visuals = wallpaperSettings({ wallpaper: settings.wallpaper, transparency: settings.uiTransparency ?? 0 }, path => { dialog.close(); return mounted && openFileBrowser(mounted, path); });
     const terminalColors = { terminalBackground: settings.terminalBackground || '', terminalBackgroundLight: settings.terminalBackgroundLight || '' };
     const backgroundField = el('fieldset', 'field terminal-colors');
     backgroundField.append(el('legend', 'settings-label', t("app.terminalBackground")));
@@ -1968,11 +1975,11 @@ async function openSettings() {
     const submit = button(t("common.save"));
     submit.type = 'submit'; submit.className = 'primary';
     const actions = el('div', 'actions'); actions.append(submit);
-    content.append(label, marker, positionLabel, el('hr'), shellLabel, promptLabel, fontField, backgroundField, directoryLabel, retentionLabel, el('hr'), uploadsLabel, el('hr'), details, el('hr'), factoryReset);
+    content.append(label, marker, positionLabel, ...(isCompact() ? [] : [el('hr'), visuals.field]), el('hr'), shellLabel, promptLabel, fontField, backgroundField, directoryLabel, retentionLabel, el('hr'), uploadsLabel, el('hr'), details, el('hr'), factoryReset);
     const dialog = modal(t("app.settings"), content);
     dialog.setFooter(actions);
     window.addEventListener('resize', updatePositionOptions);
-    dialog.dialog.addEventListener('close', () => { setColorMarker(settings.serverColor); window.removeEventListener('resize', updatePositionOptions); }, { once: true });
+    dialog.dialog.addEventListener('close', () => { setColorMarker(settings.serverColor); applyVisuals(settings.wallpaper, settings.uiTransparency); window.removeEventListener('resize', updatePositionOptions); }, { once: true });
     content.onsubmit = async event => {
         event.preventDefault();
         if (submit.disabled) return;
@@ -1989,6 +1996,7 @@ async function openSettings() {
         const previousFontFamily = settings.terminalFontFamily;
         const previousDirectory = settings.defaultDirectory;
         const previousShell = settings.shellCommand, previousPrompt = settings.useTuxeePrompt;
+        const previousWallpaper = settings.wallpaper, previousTransparency = settings.uiTransparency;
         settings.serverName = serverName.value.trim();
         settings.serverColor = markerColor;
         settings.panelPosition = positionDraft;
@@ -2000,6 +2008,8 @@ async function openSettings() {
         settings.defaultDirectory = directory.value || '~';
         settings.shellCommand = shell.value.trim() || 'bash'; settings.useTuxeePrompt = prompt.checked;
         Object.assign(settings, terminalColors);
+        const draft = visuals.values();
+        settings.wallpaper = draft.wallpaper; settings.uiTransparency = draft.transparency || undefined;
         serverName.value = settings.serverName;
         try {
             await save();
@@ -2009,7 +2019,7 @@ async function openSettings() {
             setUploadConcurrency(settings.uploadConcurrency); updateTitle(); dialog.close();
             if (settings.panelPosition !== previousPosition || settings.mobilePanelPosition !== previousMobilePosition) renderChrome();
         }
-        catch (error) { settings.serverName = previous; settings.serverColor = previousColor; settings.panelPosition = previousPosition; settings.mobilePanelPosition = previousMobilePosition; settings.uploadConcurrency = previousUploads; settings.closedTerminalHistoryHours = previousRetention; settings.terminalBackground = previousBackground; settings.terminalBackgroundLight = previousLightBackground; settings.terminalFontSize = previousFontSize; settings.terminalFontFamily = previousFontFamily; settings.defaultDirectory = previousDirectory; settings.shellCommand = previousShell; settings.useTuxeePrompt = previousPrompt; notify(error, content); }
+        catch (error) { settings.serverName = previous; settings.serverColor = previousColor; settings.panelPosition = previousPosition; settings.mobilePanelPosition = previousMobilePosition; settings.uploadConcurrency = previousUploads; settings.closedTerminalHistoryHours = previousRetention; settings.terminalBackground = previousBackground; settings.terminalBackgroundLight = previousLightBackground; settings.terminalFontSize = previousFontSize; settings.terminalFontFamily = previousFontFamily; settings.defaultDirectory = previousDirectory; settings.shellCommand = previousShell; settings.useTuxeePrompt = previousPrompt; settings.wallpaper = previousWallpaper; settings.uiTransparency = previousTransparency; notify(error, content); }
         finally { submit.disabled = false; }
     };
 }

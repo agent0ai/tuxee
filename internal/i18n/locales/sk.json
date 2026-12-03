@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Odhlásiť",
     "security.networkFilterEnabled": "Sieťový filter je zapnutý",
     "security.networkFilterDisabled": "Sieťový filter je vypnutý",
-    "login.verificationCode": "Overovací / záložný kód"
+    "login.verificationCode": "Overovací / záložný kód",
+    "backend.files.invalidWallpaperName": "Neplatný názov tapety",
+    "backend.files.wallpaperTooLarge": "Obrázok tapety môže mať najviac {maxMiB} MiB.",
+    "settings.invalidWallpaper": "Neplatná tapeta",
+    "settings.invalidTransparency": "Priehľadnosť rozhrania musí byť od {min} do {max}.",
+    "settings.wallpaper": "Tapeta",
+    "settings.noWallpaper": "Bez tapety",
+    "settings.uploadWallpaper": "Nahrať tapetu",
+    "settings.openWallpapersFolder": "Otvoriť priečinok tapiet",
+    "settings.uiTransparency": "Priehľadnosť rozhrania",
+    "settings.fastModeDisablesWallpaper": "Rýchly režim vypína tapetu aj priehľadnosť.",
+    "wallpaper.tide": "Príliv",
+    "wallpaper.prism": "Hranol",
+    "wallpaper.hexHalftone": "Šesťuholníky",
+    "wallpaper.lines": "Linky",
+    "wallpaper.marble": "Mramor",
+    "wallpaper.shards": "Črepy",
+    "wallpaper.dusk": "Súmrak",
+    "wallpaper.pinwheel": "Veternik",
+    "backend.files.unsupportedWallpaperType": "Nepodporovaný typ obrázka. Použite {formats}."
   }
 }

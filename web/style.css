@@ -450,7 +450,7 @@ h3 {
 
 .dock-preview {
   position: absolute;
-  z-index: 120;
+  z-index: 99;
   inset: auto;
   display: flex;
   align-items: center;
@@ -1318,7 +1318,7 @@ h3 {
 .panel-dragging { pointer-events: none; opacity: .8; will-change: transform; }
 .panel-dragging .panel { box-shadow: 0 12px 40px #0005; }
 .new-panel-drag { display: grid; place-content: center; background: var(--surface); border: 1px solid var(--accent); border-radius: 8px; }
-.component-notification-stack { position: absolute; right: 8px; top: 43px; width: min(360px, calc(100% - 16px)); max-height: 50%; gap: 6px; z-index: 60; }
+.component-notification-stack { position: absolute; right: 8px; top: 43px; width: min(360px, calc(100% - 16px)); max-height: 50%; gap: 6px; z-index: 310; /* above the editor's sticky search panels (300) */ }
 .component-notification-stack > div { gap: inherit; }
 .compact-board .component-notification-stack { top: 8px; }
 .panel:has(> .file-view) > .component-notification-stack { top: 6.5em; }
@@ -1803,7 +1803,7 @@ pre, code, .process-label small {
 :root[data-fast] .panel-dragging { will-change: auto; }
 :root[data-fast] .panel-dragging.panel-tab-preview { opacity: 0; }
 /* The drop target is a solid area under the dragged window; a resize target stays an outline above its own window. */
-:root[data-fast] .dock-preview { z-index: 99; background: var(--accent-bg); }
+:root[data-fast] .dock-preview { z-index: 120; background: var(--accent-bg); }
 :root[data-fast] .dock-preview.invalid { background: color-mix(in srgb, var(--danger) 25%, var(--surface)); }
 :root[data-fast] .dock-preview[data-edge=resize] { z-index: 120; background: none; }
 :root[data-fast] .grid-vacancy { display: none; }

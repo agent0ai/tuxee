@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Kijelentkeztetés",
     "security.networkFilterEnabled": "A hálózati szűrő be van kapcsolva",
     "security.networkFilterDisabled": "A hálózati szűrő ki van kapcsolva",
-    "login.verificationCode": "Ellenőrző / helyreállítási kód"
+    "login.verificationCode": "Ellenőrző / helyreállítási kód",
+    "backend.files.invalidWallpaperName": "Érvénytelen háttérképnév",
+    "backend.files.wallpaperTooLarge": "A háttérkép legfeljebb {maxMiB} MiB lehet.",
+    "settings.invalidWallpaper": "Érvénytelen háttérkép",
+    "settings.invalidTransparency": "Az átlátszóságnak {min} és {max} között kell lennie.",
+    "settings.wallpaper": "Háttérkép",
+    "settings.noWallpaper": "Nincs háttérkép",
+    "settings.uploadWallpaper": "Háttérkép feltöltése",
+    "settings.openWallpapersFolder": "Háttérképmappa megnyitása",
+    "settings.uiTransparency": "Felület átlátszósága",
+    "settings.fastModeDisablesWallpaper": "A gyors mód kikapcsolja a háttérképet és az átlátszóságot.",
+    "wallpaper.tide": "Dagály",
+    "wallpaper.prism": "Prizma",
+    "wallpaper.hexHalftone": "Hatszögraszter",
+    "wallpaper.lines": "Vonalak",
+    "wallpaper.marble": "Márvány",
+    "wallpaper.shards": "Szilánkok",
+    "wallpaper.dusk": "Alkony",
+    "wallpaper.pinwheel": "Szélforgó",
+    "backend.files.unsupportedWallpaperType": "Nem támogatott képtípus. Használható: {formats}."
   }
 }

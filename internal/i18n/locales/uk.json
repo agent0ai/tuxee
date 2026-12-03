@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Відключити",
     "security.networkFilterEnabled": "Мережевий фільтр увімкнено",
     "security.networkFilterDisabled": "Мережевий фільтр вимкнено",
-    "login.verificationCode": "Код перевірки / відновлення"
+    "login.verificationCode": "Код перевірки / відновлення",
+    "backend.files.invalidWallpaperName": "Неприпустима назва шпалер",
+    "backend.files.wallpaperTooLarge": "Розмір шпалер не може перевищувати {maxMiB} МіБ.",
+    "settings.invalidWallpaper": "Неприпустимі шпалери",
+    "settings.invalidTransparency": "Прозорість має бути від {min} до {max}.",
+    "settings.wallpaper": "Шпалери",
+    "settings.noWallpaper": "Без шпалер",
+    "settings.uploadWallpaper": "Завантажити шпалери",
+    "settings.openWallpapersFolder": "Відкрити теку шпалер",
+    "settings.uiTransparency": "Прозорість інтерфейсу",
+    "settings.fastModeDisablesWallpaper": "Швидкий режим вимикає шпалери та прозорість.",
+    "wallpaper.tide": "Приплив",
+    "wallpaper.prism": "Призма",
+    "wallpaper.hexHalftone": "Шестикутники",
+    "wallpaper.lines": "Лінії",
+    "wallpaper.marble": "Мармур",
+    "wallpaper.shards": "Уламки",
+    "wallpaper.dusk": "Сутінки",
+    "wallpaper.pinwheel": "Вітрячок",
+    "backend.files.unsupportedWallpaperType": "Непідтримуваний тип зображення. Використовуйте {formats}."
   }
 }

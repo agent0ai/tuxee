@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Uitloggen",
     "security.networkFilterEnabled": "Netwerkfilter is ingeschakeld",
     "security.networkFilterDisabled": "Netwerkfilter is uitgeschakeld",
-    "login.verificationCode": "Verificatie- / herstelcode"
+    "login.verificationCode": "Verificatie- / herstelcode",
+    "backend.files.invalidWallpaperName": "Ongeldige naam voor achtergrond",
+    "backend.files.wallpaperTooLarge": "Achtergronden mogen maximaal {maxMiB} MiB zijn.",
+    "settings.invalidWallpaper": "Ongeldige achtergrond",
+    "settings.invalidTransparency": "Transparantie moet tussen {min} en {max} liggen.",
+    "settings.wallpaper": "Achtergrond",
+    "settings.noWallpaper": "Geen achtergrond",
+    "settings.uploadWallpaper": "Achtergrond uploaden",
+    "settings.openWallpapersFolder": "Map met achtergronden openen",
+    "settings.uiTransparency": "Transparantie van interface",
+    "settings.fastModeDisablesWallpaper": "Snelle modus schakelt achtergrond en transparantie uit.",
+    "wallpaper.tide": "Getij",
+    "wallpaper.prism": "Prisma",
+    "wallpaper.hexHalftone": "Hexraster",
+    "wallpaper.lines": "Lijnen",
+    "wallpaper.marble": "Marmer",
+    "wallpaper.shards": "Scherven",
+    "wallpaper.dusk": "Schemer",
+    "wallpaper.pinwheel": "Windmolentje",
+    "backend.files.unsupportedWallpaperType": "Afbeeldingstype niet ondersteund. Gebruik {formats}."
   }
 }

@@ -1062,6 +1062,25 @@
     "security.logOutSession": "注销",
     "security.networkFilterEnabled": "网络过滤已启用",
     "security.networkFilterDisabled": "网络过滤已停用",
-    "login.verificationCode": "验证码 / 恢复码"
+    "login.verificationCode": "验证码 / 恢复码",
+    "backend.files.invalidWallpaperName": "壁纸名称无效",
+    "backend.files.wallpaperTooLarge": "壁纸不能超过 {maxMiB} MiB。",
+    "settings.invalidWallpaper": "壁纸无效",
+    "settings.invalidTransparency": "透明度必须在 {min} 到 {max} 之间。",
+    "settings.wallpaper": "壁纸",
+    "settings.noWallpaper": "无壁纸",
+    "settings.uploadWallpaper": "上传壁纸",
+    "settings.openWallpapersFolder": "打开壁纸文件夹",
+    "settings.uiTransparency": "界面透明度",
+    "settings.fastModeDisablesWallpaper": "极速模式会关闭壁纸和透明效果。",
+    "wallpaper.tide": "潮汐",
+    "wallpaper.prism": "棱镜",
+    "wallpaper.hexHalftone": "六边形网点",
+    "wallpaper.lines": "线条",
+    "wallpaper.marble": "大理石",
+    "wallpaper.shards": "碎片",
+    "wallpaper.dusk": "黄昏",
+    "wallpaper.pinwheel": "风车",
+    "backend.files.unsupportedWallpaperType": "不支持的图片类型。请使用 {formats}。"
   }
 }

@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Log keluar",
     "security.networkFilterEnabled": "Penapis rangkaian diaktifkan",
     "security.networkFilterDisabled": "Penapis rangkaian dinyahaktifkan",
-    "login.verificationCode": "Kod pengesahan / pemulihan"
+    "login.verificationCode": "Kod pengesahan / pemulihan",
+    "backend.files.invalidWallpaperName": "Nama kertas dinding tidak sah",
+    "backend.files.wallpaperTooLarge": "Kertas dinding boleh bersaiz paling banyak {maxMiB} MiB.",
+    "settings.invalidWallpaper": "Kertas dinding tidak sah",
+    "settings.invalidTransparency": "Ketelusan mesti antara {min} dan {max}.",
+    "settings.wallpaper": "Kertas dinding",
+    "settings.noWallpaper": "Tiada kertas dinding",
+    "settings.uploadWallpaper": "Muat naik kertas dinding",
+    "settings.openWallpapersFolder": "Buka folder kertas dinding",
+    "settings.uiTransparency": "Ketelusan antara muka",
+    "settings.fastModeDisablesWallpaper": "Mod pantas mematikan kertas dinding dan ketelusan.",
+    "wallpaper.tide": "Pasang surut",
+    "wallpaper.prism": "Prisma",
+    "wallpaper.hexHalftone": "Heksagon",
+    "wallpaper.lines": "Garisan",
+    "wallpaper.marble": "Marmar",
+    "wallpaper.shards": "Serpihan",
+    "wallpaper.dusk": "Senja",
+    "wallpaper.pinwheel": "Kincir",
+    "backend.files.unsupportedWallpaperType": "Jenis imej tidak disokong. Gunakan {formats}."
   }
 }

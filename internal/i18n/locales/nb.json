@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Logg ut",
     "security.networkFilterEnabled": "Nettverksfilter er aktivert",
     "security.networkFilterDisabled": "Nettverksfilter er deaktivert",
-    "login.verificationCode": "Bekreftelses- / gjenopprettingskode"
+    "login.verificationCode": "Bekreftelses- / gjenopprettingskode",
+    "backend.files.invalidWallpaperName": "Ugyldig navn på bakgrunnsbilde",
+    "backend.files.wallpaperTooLarge": "Bakgrunnsbilder kan være på høyst {maxMiB} MiB.",
+    "settings.invalidWallpaper": "Ugyldig bakgrunnsbilde",
+    "settings.invalidTransparency": "Gjennomsiktighet må være mellom {min} og {max}.",
+    "settings.wallpaper": "Bakgrunnsbilde",
+    "settings.noWallpaper": "Ingen bakgrunn",
+    "settings.uploadWallpaper": "Last opp bakgrunnsbilde",
+    "settings.openWallpapersFolder": "Åpne mappen med bakgrunnsbilder",
+    "settings.uiTransparency": "Gjennomsiktighet",
+    "settings.fastModeDisablesWallpaper": "Rask modus slår av bakgrunnsbilde og gjennomsiktighet.",
+    "wallpaper.tide": "Tidevann",
+    "wallpaper.prism": "Prisme",
+    "wallpaper.hexHalftone": "Hex-raster",
+    "wallpaper.lines": "Linjer",
+    "wallpaper.marble": "Marmor",
+    "wallpaper.shards": "Skår",
+    "wallpaper.dusk": "Skumring",
+    "wallpaper.pinwheel": "Vindmølle",
+    "backend.files.unsupportedWallpaperType": "Bildetypen støttes ikke. Bruk {formats}."
   }
 }

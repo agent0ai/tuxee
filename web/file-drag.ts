@@ -7,6 +7,16 @@ export type DraggedFile = { path: string; name: string; directory?: boolean };
 export type FileDrop = { source: string; files: DraggedFile[]; copy: boolean; target: Element; clientX: number; clientY: number };
 type DropTarget = { over: (drop: FileDrop) => boolean; leave: () => void; drop: (drop: FileDrop) => void };
 const targets = new WeakMap<Element, DropTarget>();
+/** Swallows the click that the release of a finished or cancelled drag produces. Escape can precede the release
+ * indefinitely, so suppression lasts until that click or a new pointer gesture, never only a tick. */
+export function suppressReleaseClick() {
+    const release = new AbortController(), signal = release.signal;
+    document.addEventListener('click', click => {
+        if (!click.detail) return;
+        click.preventDefault(); click.stopImmediatePropagation(); release.abort();
+    }, { capture: true, signal });
+    window.addEventListener('pointerdown', () => release.abort(), { capture: true, once: true, signal });
+}
 export function setDropFeedback(node: HTMLElement, label?: string, hint = '') {
     // Retain the text while the component-bound overlay fades out.
     if (label) { node.dataset.dropLabel = node.dataset.drop = label; node.dataset.dropHint = hint; }
@@ -114,11 +124,7 @@ export function startFileDrag(event: PointerEvent, source: string, selection: ()
         events.abort(); lifetime.removeEventListener('abort', cancel);
         receiver?.leave(); group.remove();
         if (trigger.hasPointerCapture(event.pointerId)) trigger.releasePointerCapture(event.pointerId);
-        if (files) {
-            const suppress = (event: Event) => { event.preventDefault(); event.stopImmediatePropagation(); };
-            document.addEventListener('click', suppress, { capture: true, once: true });
-            setTimeout(() => document.removeEventListener('click', suppress, true), 0);
-        }
+        if (files) suppressReleaseClick();
         if (commit && accepted && drop) receiver?.drop(drop);
     }
     const cancel = () => finish();

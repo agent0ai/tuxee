@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Izrakstīt",
     "security.networkFilterEnabled": "Tīkla filtrs ir ieslēgts",
     "security.networkFilterDisabled": "Tīkla filtrs ir izslēgts",
-    "login.verificationCode": "Verifikācijas / atkopšanas kods"
+    "login.verificationCode": "Verifikācijas / atkopšanas kods",
+    "backend.files.invalidWallpaperName": "Nederīgs fona attēla nosaukums",
+    "backend.files.wallpaperTooLarge": "Fona attēls var būt ne lielāks par {maxMiB} MiB.",
+    "settings.invalidWallpaper": "Nederīgs fona attēls",
+    "settings.invalidTransparency": "Caurspīdīgumam jābūt no {min} līdz {max}.",
+    "settings.wallpaper": "Fona attēls",
+    "settings.noWallpaper": "Bez fona attēla",
+    "settings.uploadWallpaper": "Augšupielādēt fona attēlu",
+    "settings.openWallpapersFolder": "Atvērt fona attēlu mapi",
+    "settings.uiTransparency": "Saskarnes caurspīdīgums",
+    "settings.fastModeDisablesWallpaper": "Ātrais režīms izslēdz fona attēlu un caurspīdīgumu.",
+    "wallpaper.tide": "Paisums",
+    "wallpaper.prism": "Prizma",
+    "wallpaper.hexHalftone": "Sešstūri",
+    "wallpaper.lines": "Līnijas",
+    "wallpaper.marble": "Marmors",
+    "wallpaper.shards": "Lauskas",
+    "wallpaper.dusk": "Krēsla",
+    "wallpaper.pinwheel": "Vējdzirnaviņas",
+    "backend.files.unsupportedWallpaperType": "Neatbalstīts attēla tips. Izmantojiet {formats}."
   }
 }

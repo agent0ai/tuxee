@@ -43,6 +43,10 @@ export type Settings = {
     serverColor?: string;
     panelPosition?: 'top' | 'bottom' | 'left' | 'right';
     mobilePanelPosition?: 'top' | 'bottom';
+    // `builtin:<id>` or `file:<name>` in the account's wallpaper folder; absent means none.
+    wallpaper?: string;
+    // Percentage of see-through glass applied to the interface; absent means 0.
+    uiTransparency?: number;
     terminalBackground?: string;
     terminalBackgroundLight?: string;
     terminalFontSize?: number;

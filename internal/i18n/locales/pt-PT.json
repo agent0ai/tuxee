@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Terminar sessão",
     "security.networkFilterEnabled": "Filtro de rede ativado",
     "security.networkFilterDisabled": "Filtro de rede desativado",
-    "login.verificationCode": "Código de verificação / recuperação"
+    "login.verificationCode": "Código de verificação / recuperação",
+    "backend.files.invalidWallpaperName": "Nome de imagem de fundo inválido",
+    "backend.files.wallpaperTooLarge": "As imagens de fundo podem ter no máximo {maxMiB} MiB.",
+    "settings.invalidWallpaper": "Imagem de fundo inválida",
+    "settings.invalidTransparency": "A transparência tem de estar entre {min} e {max}.",
+    "settings.wallpaper": "Imagem de fundo",
+    "settings.noWallpaper": "Sem imagem de fundo",
+    "settings.uploadWallpaper": "Carregar imagem de fundo",
+    "settings.openWallpapersFolder": "Abrir pasta de imagens de fundo",
+    "settings.uiTransparency": "Transparência da interface",
+    "settings.fastModeDisablesWallpaper": "O modo rápido desativa a imagem de fundo e a transparência.",
+    "wallpaper.tide": "Maré",
+    "wallpaper.prism": "Prisma",
+    "wallpaper.hexHalftone": "Retícula hexagonal",
+    "wallpaper.lines": "Linhas",
+    "wallpaper.marble": "Mármore",
+    "wallpaper.shards": "Estilhaços",
+    "wallpaper.dusk": "Crepúsculo",
+    "wallpaper.pinwheel": "Cata-vento",
+    "backend.files.unsupportedWallpaperType": "Tipo de imagem não suportado. Utilize {formats}."
   }
 }

@@ -1062,6 +1062,25 @@
     "security.logOutSession": "I-sign out",
     "security.networkFilterEnabled": "Naka-enable ang filter ng network",
     "security.networkFilterDisabled": "Naka-disable ang filter ng network",
-    "login.verificationCode": "Verification / recovery code"
+    "login.verificationCode": "Verification / recovery code",
+    "backend.files.invalidWallpaperName": "Di-wastong pangalan ng wallpaper",
+    "backend.files.wallpaperTooLarge": "Hanggang {maxMiB} MiB lang ang wallpaper.",
+    "settings.invalidWallpaper": "Di-wastong wallpaper",
+    "settings.invalidTransparency": "Dapat nasa pagitan ng {min} at {max} ang transparency.",
+    "settings.wallpaper": "Wallpaper",
+    "settings.noWallpaper": "Walang wallpaper",
+    "settings.uploadWallpaper": "Mag-upload ng wallpaper",
+    "settings.openWallpapersFolder": "Buksan ang folder ng wallpaper",
+    "settings.uiTransparency": "Transparency ng UI",
+    "settings.fastModeDisablesWallpaper": "Pinapatay ng mabilis na mode ang wallpaper at transparency.",
+    "wallpaper.tide": "Taog",
+    "wallpaper.prism": "Prisma",
+    "wallpaper.hexHalftone": "Heksagon",
+    "wallpaper.lines": "Mga linya",
+    "wallpaper.marble": "Marmol",
+    "wallpaper.shards": "Piraso",
+    "wallpaper.dusk": "Takipsilim",
+    "wallpaper.pinwheel": "Rehilete",
+    "backend.files.unsupportedWallpaperType": "Hindi suportado ang uri ng larawan. Gamitin ang {formats}."
   }
 }

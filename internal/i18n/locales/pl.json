@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Wyloguj",
     "security.networkFilterEnabled": "Filtr sieciowy jest włączony",
     "security.networkFilterDisabled": "Filtr sieciowy jest wyłączony",
-    "login.verificationCode": "Kod weryfikacji / odzyskiwania"
+    "login.verificationCode": "Kod weryfikacji / odzyskiwania",
+    "backend.files.invalidWallpaperName": "Nieprawidłowa nazwa tapety",
+    "backend.files.wallpaperTooLarge": "Tapeta może mieć najwyżej {maxMiB} MiB.",
+    "settings.invalidWallpaper": "Nieprawidłowa tapeta",
+    "settings.invalidTransparency": "Przezroczystość musi mieścić się w zakresie {min}–{max}.",
+    "settings.wallpaper": "Tapeta",
+    "settings.noWallpaper": "Bez tapety",
+    "settings.uploadWallpaper": "Prześlij tapetę",
+    "settings.openWallpapersFolder": "Otwórz folder tapet",
+    "settings.uiTransparency": "Przezroczystość interfejsu",
+    "settings.fastModeDisablesWallpaper": "Tryb szybki wyłącza tapetę i przezroczystość.",
+    "wallpaper.tide": "Przypływ",
+    "wallpaper.prism": "Pryzmat",
+    "wallpaper.hexHalftone": "Raster heksagonalny",
+    "wallpaper.lines": "Linie",
+    "wallpaper.marble": "Marmur",
+    "wallpaper.shards": "Odłamki",
+    "wallpaper.dusk": "Zmierzch",
+    "wallpaper.pinwheel": "Wiatraczek",
+    "backend.files.unsupportedWallpaperType": "Nieobsługiwany typ obrazu. Użyj {formats}."
   }
 }

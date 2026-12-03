@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Kirjaa ulos",
     "security.networkFilterEnabled": "Verkkosuodatin on käytössä",
     "security.networkFilterDisabled": "Verkkosuodatin ei ole käytössä",
-    "login.verificationCode": "Vahvistus- / palautuskoodi"
+    "login.verificationCode": "Vahvistus- / palautuskoodi",
+    "backend.files.invalidWallpaperName": "Virheellinen taustakuvan nimi",
+    "backend.files.wallpaperTooLarge": "Taustakuva voi olla enintään {maxMiB} MiB.",
+    "settings.invalidWallpaper": "Virheellinen taustakuva",
+    "settings.invalidTransparency": "Läpinäkyvyyden on oltava välillä {min}–{max}.",
+    "settings.wallpaper": "Taustakuva",
+    "settings.noWallpaper": "Ei taustakuvaa",
+    "settings.uploadWallpaper": "Lataa taustakuva",
+    "settings.openWallpapersFolder": "Avaa taustakuvakansio",
+    "settings.uiTransparency": "Käyttöliittymän läpinäkyvyys",
+    "settings.fastModeDisablesWallpaper": "Nopea tila poistaa taustakuvan ja läpinäkyvyyden käytöstä.",
+    "wallpaper.tide": "Vuorovesi",
+    "wallpaper.prism": "Prisma",
+    "wallpaper.hexHalftone": "Kuusikulmiot",
+    "wallpaper.lines": "Viivat",
+    "wallpaper.marble": "Marmori",
+    "wallpaper.shards": "Sirpaleet",
+    "wallpaper.dusk": "Hämärä",
+    "wallpaper.pinwheel": "Tuulimylly",
+    "backend.files.unsupportedWallpaperType": "Kuvatyyppiä ei tueta. Käytä muotoa {formats}."
   }
 }

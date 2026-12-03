@@ -1062,6 +1062,25 @@
     "security.logOutSession": "Αποσύνδεση",
     "security.networkFilterEnabled": "Το φίλτρο δικτύου είναι ενεργό",
     "security.networkFilterDisabled": "Το φίλτρο δικτύου είναι ανενεργό",
-    "login.verificationCode": "Κωδικός επαλήθευσης / ανάκτησης"
+    "login.verificationCode": "Κωδικός επαλήθευσης / ανάκτησης",
+    "backend.files.invalidWallpaperName": "Μη έγκυρο όνομα ταπετσαρίας",
+    "backend.files.wallpaperTooLarge": "Η ταπετσαρία μπορεί να είναι έως {maxMiB} MiB.",
+    "settings.invalidWallpaper": "Μη έγκυρη ταπετσαρία",
+    "settings.invalidTransparency": "Η διαφάνεια πρέπει να είναι από {min} έως {max}.",
+    "settings.wallpaper": "Ταπετσαρία",
+    "settings.noWallpaper": "Χωρίς ταπετσαρία",
+    "settings.uploadWallpaper": "Μεταφόρτωση ταπετσαρίας",
+    "settings.openWallpapersFolder": "Άνοιγμα φακέλου ταπετσαριών",
+    "settings.uiTransparency": "Διαφάνεια διεπαφής",
+    "settings.fastModeDisablesWallpaper": "Η γρήγορη λειτουργία απενεργοποιεί ταπετσαρία και διαφάνεια.",
+    "wallpaper.tide": "Παλίρροια",
+    "wallpaper.prism": "Πρίσμα",
+    "wallpaper.hexHalftone": "Εξάγωνα",
+    "wallpaper.lines": "Γραμμές",
+    "wallpaper.marble": "Μάρμαρο",
+    "wallpaper.shards": "Θραύσματα",
+    "wallpaper.dusk": "Σούρουπο",
+    "wallpaper.pinwheel": "Ανεμόμυλος",
+    "backend.files.unsupportedWallpaperType": "Μη υποστηριζόμενος τύπος εικόνας. Χρησιμοποιήστε {formats}."
   }
 }

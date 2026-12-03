@@ -41,6 +41,7 @@ type Request struct {
 	Limit       int64           `json:"limit,omitempty"`
 	Operation   string          `json:"operation"`
 	Path        string          `json:"path,omitempty"`
+	Name        string          `json:"name,omitempty"`
 	Destination string          `json:"destination,omitempty"`
 	Mode        string          `json:"mode,omitempty"`
 	Access      *AccessChange   `json:"access,omitempty"`
@@ -219,6 +220,9 @@ func execute(ctx context.Context, r Request, body io.Reader) (Response, *os.File
 	if strings.HasPrefix(r.Operation, "notification-") {
 		response, err := notificationOperation(ctx, r)
 		return response, nil, err
+	}
+	if strings.HasPrefix(r.Operation, "wallpaper-") {
+		return wallpaperOperation(ctx, r, body)
 	}
 	if r.Operation == "config-reset" {
 		response, err := resetConfiguration(ctx)

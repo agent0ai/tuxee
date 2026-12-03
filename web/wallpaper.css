@@ -1,0 +1,144 @@
+/* Settings › Wallpaper: thumbnail picker, folder link and UI transparency. */
+.wallpaper-field { border: 0; padding: 0; margin: 0; min-width: 0; }
+.wallpaper-field legend { padding: 0; margin-bottom: 10px; }
+.wallpaper-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 10px; padding: 4px; margin: -4px; }
+.wallpaper-option { position: relative; display: block; aspect-ratio: 16 / 10; min-height: 0; padding: 0; border-radius: 8px; cursor: pointer; }
+.wallpaper-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.wallpaper-swatch { display: grid; place-items: center; width: 100%; height: 100%; border: 1px solid var(--line); border-radius: inherit; background: var(--bg) center / cover no-repeat; color: var(--muted); pointer-events: none; transition: box-shadow .12s; }
+.wallpaper-swatch svg { width: 20px; height: 20px; opacity: .7; }
+.wallpaper-option:hover .wallpaper-swatch { border-color: var(--muted); }
+.wallpaper-option:has(input:checked) .wallpaper-swatch { border-color: transparent; box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent); }
+.wallpaper-option:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 6px; }
+button.wallpaper-upload { width: 100%; height: auto; border: 1px dashed var(--line); background: transparent; color: var(--muted); }
+button.wallpaper-upload svg { width: 20px; height: 20px; }
+button.wallpaper-upload:hover { border-color: var(--accent); background: var(--accent-bg); color: var(--accent); }
+button.wallpaper-upload[aria-busy=true] { cursor: progress; }
+.wallpaper-error { color: var(--danger); font-size: 12px; overflow-wrap: anywhere; }
+button.wallpaper-folder { align-self: flex-start; min-height: 0; margin-top: 2px; padding: 2px 0; gap: 6px; color: var(--accent); font-size: 12px; }
+button.wallpaper-folder:hover { background: none; text-decoration: underline; }
+button.wallpaper-folder svg { width: 14px; height: 14px; }
+.wallpaper-transparency { display: grid; grid-template-columns: minmax(0, 1fr) 4.5ch; align-items: center; gap: 10px 12px; margin-top: 8px; }
+.wallpaper-transparency > .settings-label { grid-column: 1 / -1; }
+.wallpaper-transparency input { width: 100%; min-height: 24px; padding: 0; border: 0; background: none; accent-color: var(--accent); cursor: pointer; }
+.wallpaper-transparency-value { color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; text-align: end; }
+.wallpaper-fast-note { display: none; margin-top: 2px; font-size: 12px; }
+:root[data-fast] .wallpaper-fast-note { display: block; }
+
+/* The wallpaper fills the desktop behind every window and bar. */
+:root[data-wallpaper]:not([data-fast], [data-compact]) body { background: var(--wallpaper) center / cover no-repeat; }
+
+/*
+ * Glass: --glass (0–1, from UI transparency) turns every surface translucent over a blurred
+ * backdrop. Top-level surfaces blur what lies behind them; nested surfaces only tint, so a
+ * window header or footer reads as part of its window. Fast mode keeps the solid interface.
+ */
+:root[data-glass]:not([data-fast], [data-compact]) {
+  --glass-opacity: calc(100% - var(--glass) * 72%);
+  --glass-filter: blur(calc(4px + var(--glass) * 22px)) saturate(calc(100% + var(--glass) * 70%));
+  --glass-sheen: linear-gradient(180deg, rgb(255 255 255 / calc(var(--glass) * .07)), transparent 45%);
+  --glass-edge: rgb(255 255 255 / calc(.04 + var(--glass) * .12));
+  --bg: color-mix(in srgb, #0e1420 var(--glass-opacity), transparent);
+  --surface: color-mix(in srgb, #181f2e var(--glass-opacity), transparent);
+  --chrome: color-mix(in srgb, #111827 var(--glass-opacity), transparent);
+  /* Raised items sit on glass already: a light veil, not another opaque tint. */
+  --raised: rgb(130 150 230 / calc(.13 - var(--glass) * .05));
+  --panel-border: var(--glass-edge);
+  --field: rgb(6 10 30 / calc(.3 - var(--glass) * .25));
+  --line: rgb(255 255 255 / calc(.13 - var(--glass) * .03));
+  --accent-bg: color-mix(in srgb, #30427b calc(var(--glass-opacity) + 20%), transparent);
+  --panel-divider: rgb(255 255 255 / calc(.03 + var(--glass) * .04));
+  --panel-shadow: 0 10px 30px rgb(0 0 0 / calc(.2 - var(--glass) * .08)), inset 0 1px 0 rgb(255 255 255 / calc(var(--glass) * .1));
+  --popover-shadow: 0 14px 40px rgb(0 0 0 / calc(.5 - var(--glass) * .22)), 0 2px 8px rgb(0 0 0 / calc(.3 - var(--glass) * .15)), inset 0 1px 0 rgb(255 255 255 / calc(var(--glass) * .1));
+}
+:root[data-glass][data-theme=light]:not([data-fast], [data-compact]) {
+  /* Light glass follows the slider's square root and never drops below 72% opacity, so dark wallpapers cannot pull it dark. */
+  --glass-opacity: calc(100% - var(--glass-sqrt) * 28%);
+  /* Sunlight mode exists for reading in bright light: glass never lowers text contrast. */
+  --text: #0b1220;
+  --muted: #364357;
+  --glass-sheen: linear-gradient(180deg, rgb(255 255 255 / calc(var(--glass) * .35)), transparent 45%);
+  --glass-edge: rgb(255 255 255 / calc(.2 + var(--glass) * .4));
+  --bg: color-mix(in srgb, #edf0f6 var(--glass-opacity), transparent);
+  --surface: color-mix(in srgb, #fff var(--glass-opacity), transparent);
+  --chrome: color-mix(in srgb, #fff var(--glass-opacity), transparent);
+  --raised: rgb(255 255 255 / calc(.6 - var(--glass) * .25));
+  --panel-divider: rgb(36 51 74 / calc(.04 + var(--glass) * .03));
+  --field: rgb(36 51 74 / calc(.07 - var(--glass) * .02));
+  --line: rgb(36 51 74 / calc(.16 - var(--glass) * .02));
+  --accent-bg: color-mix(in srgb, #e0e7ff calc(var(--glass-opacity) + 20%), transparent);
+  --panel-shadow: 0 8px 26px rgb(20 30 60 / calc(.1 - var(--glass) * .03)), inset 0 1px 0 rgb(255 255 255 / calc(var(--glass) * .5));
+  --popover-shadow: 0 12px 36px rgb(20 30 60 / calc(.22 - var(--glass) * .08)), inset 0 1px 0 rgb(255 255 255 / calc(var(--glass) * .5));
+}
+:root[data-glass]:not([data-fast], [data-compact]) :is(
+  .grid-stack-item-content.panel, .topbar, .component-controls, .window-bar, .modal, .popover-menu,
+  .toast, .transfer, .shortcut-pending, .new-panel-drag, .file-drag-group, .file-drop-animation, .dock-preview, .tab-dragging
+) {
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+}
+/* The main bar is a thin strip, where window-density glass reads as solid: it stays lighter so the wallpaper shows through,
+   while Sunlight keeps at least half white for readable metrics. */
+:root[data-glass]:not([data-fast], [data-compact]):not([data-theme=light]) .topbar { background-color: color-mix(in srgb, #111827 calc(var(--glass-opacity) - var(--glass) * 12%), transparent); }
+:root[data-glass][data-theme=light]:not([data-fast], [data-compact]) .topbar { background-color: color-mix(in srgb, #fff calc(var(--glass-opacity) - var(--glass-sqrt) * 22%), transparent); }
+/* Side-panel window lists sit inside the bar, which already blurs. */
+:root[data-glass]:not([data-fast], [data-compact]) #app.side-panel .window-bar:not(.drop-overlay) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-glass]:not([data-fast], [data-compact]) :is(.grid-stack-item-content.panel, .modal, .popover-menu, .toast, .transfer) { background-image: var(--glass-sheen); }
+:root[data-glass]:not([data-fast], [data-compact]) .modal { border-color: var(--glass-edge); box-shadow: 0 24px 80px rgb(0 0 0 / calc(.4 - var(--glass) * .2)), inset 0 1px 0 rgb(255 255 255 / calc(var(--glass) * .1)); }
+:root[data-glass]:not([data-fast], [data-compact]) :is(.popover-menu, .toast, .transfer) { border-color: var(--glass-edge); }
+/* Menus float over arbitrary content, including bright GUI apps, so their glass stays dense enough to keep text legible. */
+:root[data-glass]:not([data-fast], [data-compact]):not([data-theme=light]) .popover-menu { background-color: color-mix(in srgb, #181f2e calc(96% - var(--glass) * 14%), transparent); }
+:root[data-glass][data-theme=light]:not([data-fast], [data-compact]) .popover-menu { background-color: color-mix(in srgb, #fff calc(96% - var(--glass-sqrt) * 12%), transparent); }
+:root[data-glass]:not([data-fast], [data-compact]) .toast { background-color: color-mix(in srgb, #181f2e 88%, transparent); }
+:root[data-glass][data-theme=light]:not([data-fast], [data-compact]) .toast { background-color: color-mix(in srgb, #fff 90%, transparent); }
+:root[data-glass]:not([data-fast], [data-compact]) .modal::backdrop { background: rgb(0 0 0 / calc(.53 - var(--glass) * .25)); }
+:root[data-glass][data-theme=light]:not([data-fast], [data-compact]) .modal::backdrop { background: rgb(30 40 70 / calc(.28 - var(--glass) * .16)); }
+/* Opacity would cut a dragged window off from the desktop it blurs; glass is see-through already. */
+:root[data-glass]:not([data-fast], [data-compact]) :is(.panel-dragging, .tab-dragging) { opacity: 1; }
+:root[data-glass]:not([data-fast], [data-compact]) .panel-dragging .panel { box-shadow: 0 16px 44px rgb(0 0 0 / calc(.33 - var(--glass) * .13)), inset 0 1px 0 rgb(255 255 255 / calc(var(--glass) * .1)); }
+
+/* Nested surfaces take the window's glass instead of stacking another tint. */
+:root[data-glass]:not([data-fast], [data-compact]) :is(.terminal-footer, .terminal-view > .display-controls, .file-inspector, .editor-search, .cm-editor .cm-panels, .cm-editor .cm-gutters) { background: transparent; }
+:root[data-glass]:not([data-fast], [data-compact]) .process-table th { background: transparent; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+:root[data-glass]:not([data-fast], [data-compact]) :is(input:not([type=checkbox], [type=radio], [type=range], [role=switch]), textarea, select, input[role=switch]:not(:checked)) { background-color: var(--field); }
+/* Text and post-mortem views show the terminal's own glass; previews outside terminals take the field veil. */
+:root[data-glass]:not([data-fast], [data-compact]) .terminal-view :is(.terminal-text, .terminal-text pre) { background: transparent; }
+:root[data-glass]:not([data-fast], [data-compact]) .terminal-text:not(.terminal-view *) { background: var(--field); }
+:root[data-glass]:not([data-fast], [data-compact]) .terminal-view:has(> .terminal-archive) { background: transparent; }
+/* Native checkboxes and radios paint an opaque box; unchecked ones become a glass outline in both themes. */
+@media (forced-colors: none) {
+  :root[data-glass]:not([data-fast], [data-compact]) input[type=checkbox]:not([role=switch]) { width: 13px; height: 13px; padding: 0; }
+  :root[data-glass]:not([data-fast], [data-compact]) input[type=checkbox]:not([role=switch]):not(:checked):not(:indeterminate) { appearance: none; background: var(--field); border: 1px solid var(--muted); border-radius: 2px; }
+  /* Checked boxes keep the accent but draw their own mark, so disabled ones fade instead of turning gray. */
+  :root[data-glass]:not([data-fast], [data-compact]) input[type=checkbox]:not([role=switch]):checked { appearance: none; display: inline-grid; place-items: center; background: var(--accent); border: 1px solid var(--accent); border-radius: 2px; }
+  :root[data-glass]:not([data-fast], [data-compact]) input[type=checkbox]:not([role=switch]):checked::before { content: ''; width: 3px; height: 7px; margin-top: -2px; border: solid #0e1420; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  :root[data-glass][data-theme=light]:not([data-fast], [data-compact]) input[type=checkbox]:not([role=switch]):checked::before { border-color: #fff; }
+  :root[data-glass]:not([data-fast], [data-compact]) input[type=checkbox]:not([role=switch]):indeterminate { appearance: none; display: inline-grid; place-items: center; background: var(--accent); border: 1px solid var(--accent); border-radius: 2px; }
+  :root[data-glass]:not([data-fast], [data-compact]) input[type=checkbox]:not([role=switch]):indeterminate::before { content: ''; width: 7px; height: 2px; margin: 0; border: 0; transform: none; background: #0e1420; }
+  :root[data-glass][data-theme=light]:not([data-fast], [data-compact]) input[type=checkbox]:not([role=switch]):indeterminate::before { background: #fff; }
+  :root[data-glass]:not([data-fast], [data-compact]) input[type=checkbox]:not([role=switch]):disabled { opacity: .45; }
+  :root[data-glass]:not([data-fast], [data-compact]) input[type=radio]:not(:checked) { appearance: none; width: 13px; height: 13px; padding: 0; background: var(--field); border: 1px solid var(--muted); border-radius: 50%; }
+}
+
+/* Terminals paint their own current background, translucently, behind transparent xterm layers. */
+:root[data-glass]:not([data-fast], [data-compact]) .grid-stack-item-content.panel:has(> .terminal-view:not(.session-lost)):not(:has(> .terminal-view > .terminal-archive)) { background-color: transparent; }
+:root[data-glass]:not([data-fast], [data-compact]) .grid-stack-item-content.panel:has(> .terminal-view:not(.session-lost)):not(:has(> .terminal-view > .terminal-archive)) > .panel-header { background: var(--surface); }
+:root[data-glass]:not([data-fast], [data-compact]) .terminal-view:not(.session-lost, :has(> .terminal-archive)) { background: color-mix(in srgb, var(--terminal-background, #181f2e) var(--glass-opacity), transparent); }
+:root[data-glass]:not([data-fast], [data-compact]) .terminal-host :is(.xterm, .xterm-viewport, .xterm-screen, .xterm-rows, .xterm-scrollable-element) { background-color: transparent !important; }
+:root[data-glass]:not([data-fast], [data-compact]) .terminal-rendering { background-color: transparent !important; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
+
+/* Drop targets: the landing marker and drop overlays become tinted glass. */
+:root[data-glass]:not([data-fast], [data-compact]) .dock-preview {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  border-radius: 12px;
+  box-shadow: 0 10px 34px rgb(0 0 0 / calc(.25 - var(--glass) * .1)), inset 0 1px 0 rgb(255 255 255 / .18);
+}
+:root[data-glass]:not([data-fast], [data-compact]) .dock-preview.invalid { background: color-mix(in srgb, var(--danger) 16%, var(--surface)); border-color: var(--danger); }
+:root[data-glass]:not([data-fast], [data-compact]) .grid-vacancy::after { background: rgb(255 255 255 / calc(.02 + var(--glass) * .04)); }
+:root[data-glass]:not([data-fast], [data-compact]) :is(.file-view, .terminal-view)::after {
+  background: color-mix(in srgb, #263d70 calc(86% - var(--glass) * 40%), transparent);
+  -webkit-backdrop-filter: blur(calc(var(--glass) * 14px));
+  backdrop-filter: blur(calc(var(--glass) * 14px));
+}
+:root[data-glass][data-theme=light]:not([data-fast], [data-compact]) :is(.file-view, .terminal-view)::after { background: color-mix(in srgb, #dfe6ff calc(86% - var(--glass) * 40%), transparent); color: var(--accent); font-weight: 600; }
+:root[data-glass][data-theme=light]:not([data-fast], [data-compact]) .file-view::before { color: var(--muted); }
