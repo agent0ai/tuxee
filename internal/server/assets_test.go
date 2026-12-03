@@ -93,8 +93,8 @@ func TestAuthenticatedAssetCaching(t *testing.T) {
 		t.Fatal(err)
 	}
 	logos, err := fs.Glob(assets, "assets/tuxee-logo-*.webp")
-	if err != nil || len(logos) != 5 {
-		t.Fatalf("expected a shared emblem and light/dark vertical and horizontal logos, got %v: %v", logos, err)
+	if err != nil || len(logos) != 4 {
+		t.Fatalf("expected a shared emblem, the light vertical and light/dark horizontal logos (the dark vertical ships once as login-logo.webp), got %v: %v", logos, err)
 	}
 	for _, name := range logos {
 		if !regexp.MustCompile(`^assets/tuxee-logo-[a-z-]+-[A-Z0-9]{8}\.webp$`).MatchString(name) {

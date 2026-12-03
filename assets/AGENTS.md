@@ -16,8 +16,7 @@ full-resolution WebP when no PNG exists) under the base names of their
 optimized `web/howto-*.webp` copies.
 `readme/` keeps supplied README screenshot originals under the base names of
 their optimized copies in `.github/resources/screenshots/`.
-`06-prism-corner-answer-2.svg` is the supplied original for `web/wallpapers/prism.svg`. Preserve the earlier `06-prism-yellow-tips.svg` artwork here.
-`01-prism.svg`, `03-leaves.svg` and `12-arcs.svg` are the supplied originals for the Facets, Leaves and Arcs runtime wallpapers.
+Built-in wallpapers are hand-editable SVG text with a single copy in `web/wallpapers/`; keep no duplicates here. `06-prism-yellow-tips.svg` is earlier Prism artwork that ships nowhere.
 `web/` owns optimized runtime copies; `.github/resources/` owns README copies.
 
 # Local Contracts
@@ -37,7 +36,7 @@ When replacing a How to screenshot, store the original as
 `howto/<webp-base-name>.png`, then export the WebP at about twice its rendered
 CSS width: 1800px for full-width guide images (the modal content is about 900px),
 872px for half-column images beside copy, or twice the CSS cap for constrained side images (e.g. 514px for the 257px
-desktop menu). Use quality around 82, keep size budgets from `web/AGENTS.md`
+desktop menu). Use quality around 82 (around 60 for photographic content such as the GUI browser screenshot), keep size budgets from `web/AGENTS.md`
 and update the width/height passed to `screenshot()` in `web/how-to.ts` and
 `tests/how-to.mjs`. Crop exports, never the originals, so the guide's own
 border frames clean content: drop the 4px capture line above the Tips favorites

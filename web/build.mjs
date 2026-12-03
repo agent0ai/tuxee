@@ -11,12 +11,15 @@ await rm('web/dist', { recursive: true, force: true });
 await mkdir('web/dist', { recursive: true });
 const bundle = await build({ entryPoints: ['web/app.ts'], bundle: true, format: 'esm', platform: 'browser', target: 'es2022', minify: true, outdir: 'web/dist', write: false, metafile: true, legalComments: 'eof', loader: { '.webp': 'file', '.svg': 'file', '.worklet.js': 'file' }, assetNames: 'assets/[name]-[hash]', publicPath: './' });
 assert.ok(Object.values(bundle.metafile.outputs).every(output => output.imports.every(imported => !imported.external || imported.kind === 'url-token' && imported.path.startsWith('data:'))), 'frontend must have no external runtime imports');
-for (const file of bundle.outputFiles.filter(file => !file.path.endsWith('/app.js') && !file.path.endsWith('/app.css'))) {
+// The dark vertical logo ships once, under the login page's fixed name.
+const loginLogo = bundle.outputFiles.find(file => /[\\/]tuxee-logo-vertical-[A-Z0-9]+\.webp$/.test(file.path));
+const sharedLogo = text => text.replaceAll(`./assets/${loginLogo.path.split(/[\\/]/).pop()}`, './login-logo.webp');
+for (const file of bundle.outputFiles.filter(file => file !== loginLogo && !file.path.endsWith('/app.js') && !file.path.endsWith('/app.css'))) {
     await mkdir(dirname(file.path), { recursive: true });
     await writeFile(file.path, file.contents);
 }
-const script = bundle.outputFiles.find(file => file.path.endsWith('/app.js')).text.replace(/<\/script/gi, '<\\/script');
-const styles = bundle.outputFiles.find(file => file.path.endsWith('/app.css')).text;
+const script = sharedLogo(bundle.outputFiles.find(file => file.path.endsWith('/app.js')).text).replace(/<\/script/gi, '<\\/script');
+const styles = sharedLogo(bundle.outputFiles.find(file => file.path.endsWith('/app.css')).text);
 const source = await readFile('web/index.html', 'utf8');
 const html = source.replace('<!-- tuxee:styles -->', () => `<style>${styles}</style>`).replace('<!-- tuxee:script -->', () => `<script type="module">${script}</script>`);
 assert.ok(!/<(?:script|link)[^>]+(?:src|href)=["']https?:/i.test(html), 'frontend must not load external assets');
