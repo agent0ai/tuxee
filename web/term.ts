@@ -24,6 +24,12 @@ export function archiveText(fontFamily: string, fontSize: number) {
     pre.setAttribute('role', 'textbox'); pre.setAttribute('aria-readonly', 'true'); pre.setAttribute('aria-multiline', 'true');
     pre.setAttribute('aria-label', t("term.terminalContentsAsText"));
     pre.style.fontFamily = terminalFontFamily(fontFamily); pre.style.fontSize = `${fontSize}px`;
+    // Rows are as tall as the live terminal's: the font's natural height, rounded up to whole device pixels.
+    const probe = el('span', '', 'W'), ratio = window.devicePixelRatio || 1;
+    Object.assign(probe.style, { position: 'absolute', visibility: 'hidden', whiteSpace: 'pre', lineHeight: 'normal', fontFamily: pre.style.fontFamily, fontSize: pre.style.fontSize });
+    document.body.append(probe);
+    const height = probe.getBoundingClientRect().height; probe.remove();
+    if (height) pre.style.lineHeight = `${Math.ceil(height * ratio) / ratio}px`;
     pre.addEventListener('keydown', event => {
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') {
             event.preventDefault(); const range = document.createRange(); range.selectNodeContents(pre);
@@ -97,7 +103,8 @@ export class TerminalView implements View {
         root.classList.add('terminal-view');
         Terminal.strings.promptLabel = t('terminal.inputLabel');
         Terminal.strings.tooMuchOutput = t('terminal.tooMuchOutput');
-        this.term = new Terminal({ allowProposedApi: true, fontFamily, fontSize, lineHeight: 1, cursorBlink: true, disableStdin: true, scrollback: retainedScrollback(80, 24),
+        // Text keeps a readable contrast against its cell background in both themes, whatever color a program asks for.
+        this.term = new Terminal({ allowProposedApi: true, fontFamily, fontSize, lineHeight: 1, cursorBlink: true, disableStdin: true, scrollback: retainedScrollback(80, 24), minimumContrastRatio: 4.5,
             theme: { ...terminalTheme, selectionBackground: '#58a6ff9e', selectionInactiveBackground: '#58a6ff6b' } });
         installTerminalUnicode(this.term);
         this.reconnectButton.dataset.action = 'reconnect-terminal';
@@ -348,7 +355,7 @@ export class TerminalView implements View {
                 updateHistory(); this.draft.changed(); this.term.scrollToBottom();
             }
         };
-        const text = button(t("term.terminalContentsAsText"), undefined, () => this.showText(text));
+        const text = button(t("term.terminalContentsAsText"), undefined, () => this.showText(text)); text.classList.add('terminal-text-toggle');
         text.textContent = t("term.t"); text.setAttribute('aria-haspopup', 'dialog'); text.setAttribute('aria-expanded', 'false');
         const footer = el('div', 'terminal-footer'), left = el('div'), right = el('div');
         const browse = button(t("term.browseShellFolder"), 'FolderOpen', () => this.openPath('.'));

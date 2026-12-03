@@ -356,6 +356,38 @@ try {
         else assert.deepEqual(logo.geometry, darkLogo, `${panelPosition} logo geometry must match across themes`);
     }
     assert.deepEqual(errors, []);
+    // The text view and post mortem are one glass layer in the interface colors, in both themes, with the live terminal's row height.
+    const channels = value => value.match(/[\d.]+/g).slice(0, 3).map(Number).map(channel => value.startsWith('color(') ? channel * 255 : channel);
+    let rowHeight;
+    for (const theme of ['dark', 'light']) {
+        assert.equal((await api('/settings', 'PUT', { ...await saved(), wallpaper: 'builtin:tide', uiTransparency: 100, panelPosition: 'top' })).status(), 200);
+        await page.reload(); await page.locator('.terminal-host .xterm').first().waitFor();
+        await waitFor(() => root('data-glass'), 'glass did not apply');
+        if (await page.locator('html').getAttribute('data-theme') !== theme) {
+            await page.locator('.visuals-toggle').click(); await page.locator('[data-visual=sunlight]').click(); await page.keyboard.press('Escape');
+            await waitFor(async () => await page.locator('html').getAttribute('data-theme') === theme, 'theme did not switch');
+        }
+        const view = page.locator('.terminal-view').first(), background = () => view.evaluate(node => getComputedStyle(node).backgroundColor);
+        await waitFor(async () => theme === 'light' ? Math.min(...channels(await background())) > 180 : Math.max(...channels(await background())) < 90, 'terminal background did not follow the theme');
+        const live = await background();
+        rowHeight = await view.locator('.xterm-rows > div').first().evaluate(node => node.getBoundingClientRect().height);
+        await view.locator('.terminal-text-toggle').click();
+        const popover = page.locator('.terminal-text.popover-menu'); await popover.waitFor();
+        assert.deepEqual(await popover.evaluate(node => [node, node.querySelector('pre')].map(item => [getComputedStyle(item).backgroundColor, getComputedStyle(item).backdropFilter])), [['rgba(0, 0, 0, 0)', 'none'], ['rgba(0, 0, 0, 0)', 'none']], 'text view stacks no second surface');
+        assert.equal(await view.locator('.terminal-host > .xterm').evaluate(node => getComputedStyle(node).visibility), 'hidden', 'live rows stay hidden under the text view');
+        const text = await background();
+        assert.notEqual(text, live); assert.match(text, /\/ 0\.\d+\)/, 'text view stays translucent');
+        assert.ok(theme === 'light' ? Math.min(...channels(text)) > 180 : Math.max(...channels(text)) < 90, `${theme} text view uses the interface colors: ${text}`);
+        await page.keyboard.press('Escape'); await popover.waitFor({ state: 'hidden' });
+        assert.equal(await background(), live);
+        if (theme === 'dark') continue;
+        // End the shell in Sunlight: the ended terminal keeps a dark terminal color that post mortem must not use.
+        await view.locator('.terminal-host').click(); await page.keyboard.type('echo post-mortem; exit'); await page.keyboard.press('Enter');
+        const archive = view.locator('.terminal-archive pre'); await archive.waitFor();
+        assert.equal(await background(), text, 'post mortem matches the text view');
+        assert.equal(await archive.evaluate(node => parseFloat(getComputedStyle(node).lineHeight)), rowHeight, 'post mortem keeps the terminal row height');
+        assert.ok(Math.max(...channels(await archive.evaluate(node => getComputedStyle(node).color))) < 90, 'post mortem text is dark on the light surface');
+    }
     console.log('wallpaper checks passed');
 } finally {
     await browser?.close();

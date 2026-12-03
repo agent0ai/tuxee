@@ -70,6 +70,8 @@ try {
     const familyInput = dialog.locator('[name=terminalFontFamily]');
     const fontGroup = dialog.getByRole('group', { name: 'Terminal font', exact: true });
     const reset = fontGroup.getByRole('button', { name: 'Reset', exact: true });
+    // A resize re-renders the bar 100 ms later, closing any open menu; wait for that before opening one.
+    const resized = async (target, size) => { const brand = await target.locator('.brand-button').elementHandle(); await target.setViewportSize(size); await target.waitForFunction(node => !node.isConnected, brand); };
     const open = async () => {
         await page.getByRole('button', { name: 'Tuxee menu', exact: true }).click();
         await page.getByRole('menuitem', { name: 'Settings', exact: true }).click();
@@ -155,7 +157,7 @@ try {
     await page.goto('about:blank'); assert.equal((await api('/logout', 'POST')).status(), 200); csrf = await login();
     await page.goto(base); await page.locator('.terminal-view[data-state=connected]:visible').first().waitFor(); await font(18, customFamily);
     await open(); await familyInput.fill('monospace'); await save(); await font(18, 'monospace'); await textView(18);
-    await page.setViewportSize({ width: 320, height: 844 }); await open();
+    await resized(page, { width: 320, height: 844 }); await open();
     assert.equal(await input.inputValue(), '18');
     assert.ok(await fontGroup.evaluate(node => {
         const controls = [...node.querySelectorAll('select, input, button')].map(el => el.getBoundingClientRect());

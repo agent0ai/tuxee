@@ -46,6 +46,8 @@ try {
         const response = await ctx.request.put(base + '/api/settings', { data: settings, headers: { 'X-Tuxee-Client': 'web', 'X-Tuxee-CSRF': (await me(ctx)).csrf } });
         assert.equal(response.status(), 200, await response.text());
     };
+    // A resize re-renders the bar 100 ms later, closing any open menu; wait for that before opening one.
+    const resized = async (target, size) => { const brand = await target.locator('.brand-button').elementHandle(); await target.setViewportSize(size); await target.waitForFunction(node => !node.isConnected, brand); };
     const open = async target => { await target.locator('.brand-button').click(); assert.equal(await target.locator('.start-menu [role=menuitem]').first().getAttribute('data-action'), 'BookOpen'); await target.locator('[data-action=BookOpen]').click(); await target.locator('.howto-modal').waitFor(); };
     const settled = async (target, index) => target.waitForFunction(index => {
         const dialog = document.querySelector('.howto-modal');
@@ -370,7 +372,7 @@ try {
             await translated.keyboard.press('Escape');
         }
         for (const width of [600, 601]) {
-            await translated.setViewportSize({ width, height: 740 }); await open(translated);
+            await resized(translated, { width, height: 740 }); await open(translated);
             for (let n = 0; n < 6; n++) {
                 await translated.locator(`.howto-dot[data-page="${n}"]`).click(); await settled(translated, n);
                 try { await bounds(translated); } catch (error) { throw new Error(`${code} ${width}px page ${n}: ${error.message}`); }

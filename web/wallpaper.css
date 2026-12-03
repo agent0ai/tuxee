@@ -52,6 +52,7 @@ button.wallpaper-folder svg { width: 14px; height: 14px; }
   --glass-opacity: calc(100% - var(--glass-sqrt) * 28%);
   --text: #0b1220;
   --muted: #364357;
+  --warning: #7a4700;
   --bg: color-mix(in srgb, #edf0f6 var(--glass-opacity), transparent);
   --surface: color-mix(in srgb, #fff var(--glass-opacity), transparent);
   --chrome: color-mix(in srgb, #fff var(--glass-opacity), transparent);
@@ -105,6 +106,11 @@ button.wallpaper-folder svg { width: 14px; height: 14px; }
 :root[data-glass]:not([data-fast], [data-compact]) .grid-stack-item-content.panel:has(> .terminal-view:not(.session-lost))::before { background-color: transparent; }
 :root[data-glass]:not([data-fast], [data-compact]) .grid-stack-item-content.panel:has(> .terminal-view:not(.session-lost)) > .panel-header { background: var(--surface); }
 :root[data-glass]:not([data-fast], [data-compact]) .terminal-view:not(.session-lost) { background: color-mix(in srgb, var(--terminal-background, #181f2e) var(--glass-opacity), transparent); }
+/* The text view and post mortem are the same themed text surface: one translucent layer in the interface colors,
+   never the program's terminal colors and never stacked over the live rows. */
+:root[data-glass]:not([data-fast], [data-compact]) .terminal-view:is(:has(.terminal-archive), :has(.terminal-text-toggle[aria-expanded=true])) { background: color-mix(in srgb, var(--bg) 94%, var(--text)); }
+:root[data-glass]:not([data-fast], [data-compact]) :is(.terminal-text.popover-menu, .terminal-text.popover-menu pre) { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root[data-glass]:not([data-fast], [data-compact]) .terminal-view:has(.terminal-text-toggle[aria-expanded=true]) .terminal-host > .xterm { visibility: hidden; }
 :root[data-glass]:not([data-fast], [data-compact]) .terminal-host :is(.xterm, .xterm-viewport, .xterm-screen, .xterm-rows, .xterm-scrollable-element) { background-color: transparent !important; }
 /* xterm blends its inactive selection against an opaque terminal background. */
 :root[data-glass]:not([data-fast], [data-compact]) .terminal-host .xterm:not(.focus) .xterm-selection > div { background-color: #58a6ff6b; }
