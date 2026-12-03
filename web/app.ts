@@ -1526,15 +1526,16 @@ function securityDialog() {
         failureNotifications: () => settings.failedLoginNotifications !== false,
         inactivityChanged: minutes => { trackActivity = minutes > 0; },
         loginExpiryDays: () => settings.loginExpiryDays ?? 7,
-        setLoginExpiryDays: async days => {
-            const value = settings, previous = value.loginExpiryDays;
-            value.loginExpiryDays = days;
-            try { await save(); } catch (error) { value.loginExpiryDays = previous; throw error; }
-        },
-        setFailureNotifications: async enabled => {
-            const value = settings, previous = value.failedLoginNotifications;
+        saveLoginPreferences: async (days, enabled) => {
+            const value = settings, previousDays = value.loginExpiryDays, previousNotifications = value.failedLoginNotifications;
+            if (days !== (previousDays ?? 7)) value.loginExpiryDays = days;
             if (enabled) delete value.failedLoginNotifications; else value.failedLoginNotifications = false;
-            try { await save(); } catch (error) { if (previous === undefined) delete value.failedLoginNotifications; else value.failedLoginNotifications = previous; throw error; }
+            try { await save(); }
+            catch (error) {
+                value.loginExpiryDays = previousDays;
+                value.failedLoginNotifications = previousNotifications;
+                throw error;
+            }
         },
     });
 }

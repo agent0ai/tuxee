@@ -37,8 +37,8 @@
 .security-action:hover { background: var(--accent-bg); }
 .security-action > svg { width: 16px; height: 16px; flex: none; color: var(--muted); }
 .security-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.security-setting-actions { justify-content: space-between; align-items: center; }
-.security-notify-switch { align-self: flex-start; }
+.security-login-preferences { display: flex; flex-direction: column; gap: 14px; padding-top: 4px; }
+.security-login-preferences .settings-switch { align-self: flex-start; }
 .security-action[data-tone=on] > svg { color: var(--accent); }
 .security-action[data-tone=warning] > svg, .security-logins h3 > svg { color: var(--warning); }
 .security-logins { display: flex; flex-direction: column; }
