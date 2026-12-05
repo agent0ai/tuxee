@@ -11,19 +11,19 @@ import { api, button, el, icon, requestHeaders } from './ui';
 
 // Built-in wallpapers are hashed assets, requested only when shown.
 const builtins = [
-    { id: 'tide', url: tide, label: 'wallpaper.tide' },
     { id: 'facets', url: facets, label: 'wallpaper.facets' },
+    { id: 'tide', url: tide, label: 'wallpaper.tide' },
+    { id: 'pinwheel', url: pinwheel, label: 'wallpaper.pinwheel' },
     { id: 'prism', url: prism, label: 'wallpaper.prism' },
-    { id: 'leaves', url: leaves, label: 'wallpaper.leaves' },
     { id: 'arcs', url: arcs, label: 'wallpaper.arcs' },
+    { id: 'leaves', url: leaves, label: 'wallpaper.leaves' },
     { id: 'shards', url: shards, label: 'wallpaper.shards' },
     { id: 'dusk', url: dusk, label: 'wallpaper.dusk' },
-    { id: 'pinwheel', url: pinwheel, label: 'wallpaper.pinwheel' },
 ] as const;
 type Listing = { path: string; wallpapers: { name: string; size: number; modified: string }[] };
 const uploadTypes = 'image/png,image/jpeg,image/webp,image/gif,image/avif,image/bmp,image/svg+xml,.svg';
 const uploadFormats = 'PNG, JPEG, WebP, GIF, AVIF, BMP, SVG';
-const defaultWallpaper = 'builtin:tide';
+const defaultWallpaper = 'builtin:facets';
 
 export function wallpaperURL(value = defaultWallpaper): string | undefined {
     if (value.startsWith('builtin:')) return builtins.find(item => item.id === value.slice(8))?.url;

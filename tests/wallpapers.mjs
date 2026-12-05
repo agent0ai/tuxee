@@ -85,17 +85,17 @@ try {
         return { backgroundColor, backdropFilter };
     };
 
-    // An unset preference uses Tide and 0% transparency.
+    // An unset preference uses Facets and 0% transparency.
     assert.equal((await saved()).wallpaper, undefined);
     const background = () => page.evaluate(() => getComputedStyle(document.body).backgroundImage);
-    assert.match(await background(), /tide-.*\.svg/);
+    assert.match(await background(), /facets-.*\.svg/);
     assert.ok(!await root('data-glass'));
 
     // The section follows Panel position and shows built-ins between None and the upload tile.
     let dialog = await openSettings();
     const order = await dialog.locator('form > *').evaluateAll(nodes => nodes.map(node => node.querySelector(':scope > .settings-label, :scope > legend')?.textContent || node.tagName));
     assert.deepEqual(order.slice(order.indexOf('Panel position'), order.indexOf('Panel position') + 4), ['Panel position', 'HR', 'Wallpaper', 'HR']);
-    assert.deepEqual(await dialog.locator('.wallpaper-picker input').evaluateAll(nodes => nodes.map(node => node.value)), ['', 'builtin:tide', 'builtin:facets', 'builtin:prism', 'builtin:leaves', 'builtin:arcs', 'builtin:shards', 'builtin:dusk', 'builtin:pinwheel']);
+    assert.deepEqual(await dialog.locator('.wallpaper-picker input').evaluateAll(nodes => nodes.map(node => node.value)), ['', 'builtin:facets', 'builtin:tide', 'builtin:pinwheel', 'builtin:prism', 'builtin:arcs', 'builtin:leaves', 'builtin:shards', 'builtin:dusk']);
     for (const [id, label] of [['facets', 'Facets'], ['leaves', 'Leaves'], ['arcs', 'Arcs']]) {
         await dialog.locator(`.wallpaper-option:has(input[value="builtin:${id}"])`).click();
         assert.equal(await dialog.locator('.wallpaper-picker input:checked').getAttribute('aria-label'), label);
@@ -104,12 +104,13 @@ try {
     await page.keyboard.press('Escape');
     await dialog.waitFor({ state: 'detached' });
     dialog = await openSettings();
-    assert.equal(await dialog.locator('.wallpaper-picker input:checked').inputValue(), 'builtin:tide');
+    assert.equal(await dialog.locator('.wallpaper-picker input:checked').inputValue(), 'builtin:facets');
     assert.ok(await dialog.locator('.wallpaper-picker > :last-child').evaluate(node => node.classList.contains('wallpaper-upload')));
     assert.equal(await dialog.locator('input[name=uiTransparency]').inputValue(), '0');
     assert.ok(await dialog.locator('.wallpaper-fast-note').isHidden());
     await dialog.locator('.wallpaper-field').scrollIntoViewIfNeeded();
     await shot('settings');
+    await dialog.locator('.wallpaper-field').screenshot({ path: 'test-results/wallpapers/picker.png', animations: 'disabled' });
     await dialog.getByRole('button', { name: 'Save', exact: true }).click();
     await dialog.waitFor({ state: 'detached' });
     assert.equal((await saved()).wallpaper, undefined);
@@ -121,7 +122,7 @@ try {
     assert.ok(!await root('data-wallpaper') && await root('data-glass'));
     await page.keyboard.press('Escape');
     await waitFor(async () => await root('data-wallpaper') && !await root('data-glass'), 'cancel did not restore visuals');
-    assert.match(await background(), /tide-.*\.svg/);
+    assert.match(await background(), /facets-.*\.svg/);
 
     const defaultMarker = await (await dragToCell(page)).evaluate(markerStyle);
     assert.deepEqual(defaultMarker, { backgroundColor: 'rgba(88, 119, 237, 0.2)', backdropFilter: 'blur(16px)' });
