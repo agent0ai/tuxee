@@ -155,11 +155,11 @@ export function openHowTo(savedShortcuts?: ShortcutBindings) {
             drawerTitle.append(icon('TextCursorInput'), el('span', '', t('term.terminalInputDrawer')));
             const drawerHint = el('aside', 'howto-shortcuts');
             drawerHint.append(icon('Keyboard'), el('span', '', t('term.enterSendCtrlEnterInsertShiftEnterNewLine')));
-            drawerCopy.append(drawerTitle, el('p', '', t('howto.terminalDrawerBody')), drawerHint);
+            drawerCopy.append(drawerTitle, el('p', '', t('howto.terminalDrawerBody')), shortcuts('terminal.input'), drawerHint);
             drawer.append(drawerCopy, screenshot(terminalDrawerImage, t('term.terminalInputDrawer'), 654, 832));
             const text = el('section', 'howto-terminal-pair howto-terminal-text'), textCopy = el('div', 'howto-detail'), textTitle = el('h4');
             textTitle.append(el('span', 'howto-text-control', t('term.t')), el('span', '', t('term.terminalContentsAsText')));
-            textCopy.append(textTitle, el('p', '', t('howto.terminalTextBody', { button: t('term.t') })));
+            textCopy.append(textTitle, el('p', '', t('howto.terminalTextBody', { button: t('term.t') })), shortcuts('terminal.text'));
             text.append(textCopy, screenshot(terminalTextImage, t('term.terminalContentsAsText'), 654, 832));
             const files = el('section', 'howto-detail howto-terminal-files');
             files.append(el('h4', '', t('howto.terminalFilesTitle')),

@@ -1482,9 +1482,20 @@ function focusActivePanel() {
     if (view instanceof TerminalView) void view.focus();
     else if (view instanceof FileView) view.focus();
 }
+function shortcutPanel() {
+    return document.activeElement?.closest<HTMLElement>('[data-panel]')?.dataset.panel ||
+        document.querySelector<HTMLElement>('.terminal-text:popover-open')?.dataset.terminalPanel || current().active;
+}
+function terminalShortcut(action: string, textOpen: boolean) {
+    if (action !== 'terminal.text' && action !== 'terminal.input') return;
+    const view = mounted?.items.get(shortcutPanel())?.view;
+    if (!(view instanceof TerminalView)) return;
+    const control = view.shortcutControl(action);
+    if (control && (!textOpen || action === 'terminal.text' && control.getAttribute('aria-expanded') === 'true')) return { view, control };
+}
 async function runShortcut(action: string) {
     const ws = current();
-    const focused = document.activeElement?.closest<HTMLElement>('[data-panel]')?.dataset.panel || ws.active;
+    const focused = shortcutPanel();
     if (action.startsWith('desktop.') && action !== 'desktop.add' && action !== 'desktop.close') {
         const index = settings.workspaces.indexOf(ws), direction = document.documentElement.dir === 'rtl' ? -1 : 1;
         const target = action === 'desktop.previous' ? index - direction : action === 'desktop.next' ? index + direction : Number(action.split('.')[1]) - 1;
@@ -1516,6 +1527,16 @@ async function runShortcut(action: string) {
         case 'panel.layout':
             root.querySelector<HTMLButtonElement>('.layout-cycle')?.click();
             break;
+        case 'terminal.text':
+        case 'terminal.input': {
+            const textOpen = !!document.querySelector('.terminal-text:popover-open');
+            const target = terminalShortcut(action, textOpen);
+            if (target) {
+                target.control.click();
+                if (textOpen) await target.view.focus();
+            }
+            break;
+        }
         case 'audio.mute': toggleMute(); break;
         case 'audio.up': adjustVolume(5); break;
         case 'audio.down': adjustVolume(-5); break;
@@ -1528,7 +1549,8 @@ async function runShortcut(action: string) {
         case 'app.logout': await logout(); break;
     }
 }
-const disposeShortcuts = installShortcuts(() => settings.shortcuts || {}, () => loggedIn && !loggingOut && !dragging, runShortcut);
+const disposeShortcuts = installShortcuts(() => settings.shortcuts || {}, () => loggedIn && !loggingOut && !dragging,
+    (action, textOpen) => action.startsWith('terminal.') ? !!terminalShortcut(action, textOpen) : !textOpen, runShortcut);
 
 // Unknown factor state (failed status read) never warns.
 function twoFactorWarning() {

@@ -84,6 +84,8 @@ export class TerminalView implements View {
     private surface = el('div', 'terminal-surface');
     private host = el('div', 'terminal-host');
     private drawer = el('textarea', 'terminal-input');
+    private inputToggle: HTMLButtonElement;
+    private textToggle: HTMLButtonElement;
     private draft: TerminalInputDraft;
     private historySaved = Promise.resolve();
     private loadHistory: (terminal: string) => Promise<void>;
@@ -288,7 +290,7 @@ export class TerminalView implements View {
             const step = parseFloat(getComputedStyle(drawer).lineHeight);
             setDrawerHeight(event.key === 'Home' ? 0 : event.key === 'End' ? this.surface.clientHeight - 72 : drawer.offsetHeight + (event.key === 'ArrowUp' ? step : -step));
         };
-        const toggle = button(t("term.toggleTerminalInput"), 'TextCursorInput', () => {
+        const toggle = this.inputToggle = button(t("term.toggleTerminalInput"), 'TextCursorInput', () => {
             if (!this.draft.ready) return;
             this.cancelDrawerResize?.();
             drawerGrip.hidden = drawer.hidden = !drawer.hidden;
@@ -355,7 +357,7 @@ export class TerminalView implements View {
                 updateHistory(); this.draft.changed(); this.term.scrollToBottom();
             }
         };
-        const text = button(t("term.terminalContentsAsText"), undefined, () => this.showText(text)); text.classList.add('terminal-text-toggle');
+        const text = this.textToggle = button(t("term.terminalContentsAsText"), undefined, () => this.showText(text)); text.classList.add('terminal-text-toggle');
         text.textContent = t("term.t"); text.setAttribute('aria-haspopup', 'dialog'); text.setAttribute('aria-expanded', 'false');
         const footer = el('div', 'terminal-footer'), left = el('div'), right = el('div');
         const browse = button(t("term.browseShellFolder"), 'FolderOpen', () => this.openPath('.'));
@@ -424,10 +426,16 @@ export class TerminalView implements View {
         }
     }
     private focusInput() { if (this.archiveView) { this.archiveView.querySelector('pre')?.focus({preventScroll:true}); return; } if (this.drawer.hidden) this.term.focus(); else this.drawer.focus({ preventScroll: true }); }
+    shortcutControl(action: 'terminal.text' | 'terminal.input') {
+        if (this.disposed || this.closing || this.ended || this.display.visible || this.root.closest('[inert]') || !this.surface.checkVisibility()) return;
+        if (action === 'terminal.text') return this.textToggle;
+        if (this.draft.ready) return this.inputToggle;
+    }
     private showText(anchor: HTMLElement) {
         if (anchor.getAttribute('aria-expanded') === 'true') { this.closeText(); return; }
         this.closeText();
         const content = el('div', 'terminal-text'), text = el('pre');
+        content.dataset.terminalPanel = this.panel.id;
         content.setAttribute('role', 'dialog'); content.setAttribute('aria-label', t("term.terminalContents"));
         const rect = this.host.getBoundingClientRect();
         content.style.width = `${rect.width}px`; content.style.height = `${rect.height}px`;

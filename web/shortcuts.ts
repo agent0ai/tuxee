@@ -15,6 +15,8 @@ export const shortcutActions = [
     { id: 'panel.files', label: () => t('app.addFileBrowser'), group: 'shortcuts.windows', key: 'KeyF' },
     { id: 'panel.close', label: () => t('app.closePanel'), group: 'shortcuts.windows', key: 'KeyW' },
     { id: 'panel.layout', label: () => t('app.autoLayout'), group: 'shortcuts.windows', key: 'KeyA' },
+    { id: 'terminal.text', label: () => t('term.terminalContentsAsText'), group: 'app.terminals', key: 'KeyV' },
+    { id: 'terminal.input', label: () => t('term.toggleTerminalInput'), group: 'app.terminals', key: 'KeyE' },
     { id: 'audio.mute', label: () => t('shortcuts.toggleMute'), group: 'audio.audio', key: 'KeyM' },
     { id: 'audio.up', label: () => t('shortcuts.volumeUp'), group: 'audio.audio', key: 'PageUp' },
     { id: 'audio.down', label: () => t('shortcuts.volumeDown'), group: 'audio.audio', key: 'PageDown' },
@@ -51,7 +53,7 @@ export function shortcutLabel(sequence: string[], platform = navigator.platform)
     return sequence.map(stroke => stroke.split('+').map(key => names[key] || key.replace(/^(Key|Digit)/, '')).join('+')).join(' → ');
 }
 
-export function installShortcuts(getBindings: () => ShortcutBindings, enabled: () => boolean, run: (action: string) => unknown) {
+export function installShortcuts(getBindings: () => ShortcutBindings, enabled: () => boolean, available: (action: string, textOpen: boolean) => boolean, run: (action: string) => unknown) {
     let pending: string[] = [], timer: ReturnType<typeof setTimeout> | undefined;
     const consumed = new Set<string>(), running = new Set<string>(), events = new AbortController();
     const hint = el('output', 'shortcut-pending'); hint.dir = 'ltr'; hint.setAttribute('aria-live', 'polite');
@@ -60,7 +62,7 @@ export function installShortcuts(getBindings: () => ShortcutBindings, enabled: (
     window.addEventListener('keydown', event => {
         if (event.repeat && consumed.has(event.code)) { consume(event); return; }
         if (!enabled()) { reset(); return; }
-        if (document.querySelector('dialog[open]') || document.querySelector(':popover-open')) {
+        if (document.querySelector('dialog[open], :popover-open:not(.terminal-text)')) {
             reset();
             // Modified Space/Enter must not activate a focused confirmation button.
             if (!(event.target as Element).closest('.shortcut-record-modal') && ['Space', 'Enter'].includes(event.code)) {
@@ -77,7 +79,9 @@ export function installShortcuts(getBindings: () => ShortcutBindings, enabled: (
         if (event.repeat) return;
         if (!pending.length && !validStart(stroke)) return;
         const sequence = [...pending, stroke];
-        const matches = Object.entries(bindings(getBindings())).filter(([, slots]) => slots.some(value => value.length && prefix(sequence, value)));
+        const textOpen = !!document.querySelector('.terminal-text:popover-open');
+        const matches = Object.entries(bindings(getBindings())).filter(([action, slots]) =>
+            slots.some(value => value.length && prefix(sequence, value)) && available(action, textOpen));
         if (!matches.length) { reset(); return; }
         consume(event); consumed.add(event.code);
         reset();

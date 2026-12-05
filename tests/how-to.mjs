@@ -217,6 +217,8 @@ try {
             assert.deepEqual(await dialog.locator('.howto-screenshot').evaluateAll(images => images.map(image => [image.naturalWidth, image.naturalHeight])), [[1584, 772], [1236, 824], [600, 589], [654, 832], [654, 832], [1300, 832]]);
             assert.match(await dialog.locator('.howto-terminal-files').innerText(), /~\/uploads/);
             assert.equal(await dialog.locator('[data-shortcut="app.retained"] kbd').innerText(), 'Alt+Shift+T');
+            assert.equal(await dialog.locator('[data-shortcut="terminal.input"] kbd').innerText(), 'Alt+Shift+E');
+            assert.equal(await dialog.locator('[data-shortcut="terminal.text"] kbd').innerText(), 'Alt+Shift+V');
             assert.equal(await dialog.locator('[data-shortcut="app.settings"] kbd').innerText(), 'Alt+Shift+S');
             assert.ok(await dialog.locator('.howto-page').evaluate(node => node.scrollHeight > node.clientHeight * 3));
             for (const name of ['archive', 'retained', 'drawer', 'text', 'files', 'settings']) {
