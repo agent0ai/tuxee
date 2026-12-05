@@ -638,6 +638,7 @@
     "files.uploadFiles": "फाइलें अपलोड करें",
     "files.useAFilenameWithoutSlashes": "बिना स्लैश के फ़ाइल नाम का उपयोग करें",
     "files.useAnAbsoluteDestinationPath": "पूर्ण गंतव्य पथ का उपयोग करें",
+    "files.createDesktop": "डेस्कटॉप बनाएँ",
     "files.workspaceDefault": "डेस्क का डिफ़ॉल्ट फ़ोल्डर",
     "files.workspaceDefaultUpdated": "डेस्क का डिफ़ॉल्ट फ़ोल्डर बदला गया",
     "image.viewer.actualSize": "वास्तविक आकार (100%)",

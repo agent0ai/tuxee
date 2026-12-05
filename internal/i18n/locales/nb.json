@@ -638,6 +638,7 @@
     "files.uploadFiles": "Last opp filer",
     "files.useAFilenameWithoutSlashes": "Bruk et filnavn uten skråstreker",
     "files.useAnAbsoluteDestinationPath": "Bruk en absolutt destinasjonssti",
+    "files.createDesktop": "Opprett skrivebord",
     "files.workspaceDefault": "Områdets startmappe",
     "files.workspaceDefaultUpdated": "Områdets startmappe oppdatert",
     "image.viewer.actualSize": "Faktisk størrelse (100 %)",

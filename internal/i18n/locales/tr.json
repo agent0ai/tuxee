@@ -638,6 +638,7 @@
     "files.uploadFiles": "Dosyaları yükle",
     "files.useAFilenameWithoutSlashes": "Eğik çizgi olmadan bir dosya adı kullanın",
     "files.useAnAbsoluteDestinationPath": "Mutlak bir hedef yolu kullanın",
+    "files.createDesktop": "Masaüstü oluştur",
     "files.workspaceDefault": "Alanın başlangıç dizini",
     "files.workspaceDefaultUpdated": "Alanın başlangıç dizini güncellendi",
     "image.viewer.actualSize": "Gerçek boyut (%100)",

@@ -638,6 +638,7 @@
     "files.uploadFiles": "Nahrát soubory",
     "files.useAFilenameWithoutSlashes": "Použijte název souboru bez lomítek",
     "files.useAnAbsoluteDestinationPath": "Použijte absolutní cílovou cestu",
+    "files.createDesktop": "Vytvořit plochu",
     "files.workspaceDefault": "Výchozí adresář plochy",
     "files.workspaceDefaultUpdated": "Výchozí adresář plochy byl změněn",
     "image.viewer.actualSize": "Skutečná velikost (100 %)",

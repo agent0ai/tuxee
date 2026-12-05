@@ -638,6 +638,7 @@
     "files.uploadFiles": "Μεταφόρτωση αρχείων",
     "files.useAFilenameWithoutSlashes": "Χρησιμοποιήστε ένα όνομα αρχείου χωρίς κάθετες",
     "files.useAnAbsoluteDestinationPath": "Χρησιμοποιήστε μια απόλυτη διαδρομή προορισμού",
+    "files.createDesktop": "Δημιουργία επιφάνειας εργασίας",
     "files.workspaceDefault": "Αρχικός φάκελος χώρου",
     "files.workspaceDefaultUpdated": "Ενημερώθηκε ο αρχικός φάκελος χώρου",
     "image.viewer.actualSize": "Πραγματικό μέγεθος (100%)",

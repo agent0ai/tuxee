@@ -638,6 +638,7 @@
     "files.uploadFiles": "Carica file",
     "files.useAFilenameWithoutSlashes": "Utilizzare un nome file senza barre",
     "files.useAnAbsoluteDestinationPath": "Utilizzare un percorso di destinazione assoluto",
+    "files.createDesktop": "Crea desktop",
     "files.workspaceDefault": "Cartella iniziale dello spazio",
     "files.workspaceDefaultUpdated": "Cartella iniziale dello spazio aggiornata",
     "image.viewer.actualSize": "Dimensioni reali (100%)",

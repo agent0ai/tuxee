@@ -638,6 +638,7 @@
     "files.uploadFiles": "Wyślij pliki",
     "files.useAFilenameWithoutSlashes": "Użyj nazwy pliku bez ukośników",
     "files.useAnAbsoluteDestinationPath": "Użyj bezwzględnej ścieżki docelowej",
+    "files.createDesktop": "Utwórz pulpit",
     "files.workspaceDefault": "Katalog początkowy pulpitu",
     "files.workspaceDefaultUpdated": "Katalog początkowy pulpitu zmieniony",
     "image.viewer.actualSize": "Rzeczywisty rozmiar (100%)",

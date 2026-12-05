@@ -638,6 +638,7 @@
     "files.uploadFiles": "上傳檔案",
     "files.useAFilenameWithoutSlashes": "檔案名稱不可包含斜線",
     "files.useAnAbsoluteDestinationPath": "請使用絕對目的地路徑",
+    "files.createDesktop": "建立桌面",
     "files.workspaceDefault": "設為工作區預設目錄",
     "files.workspaceDefaultUpdated": "已更新工作區預設目錄",
     "image.viewer.actualSize": "實際大小（100%）",

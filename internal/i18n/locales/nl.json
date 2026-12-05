@@ -638,6 +638,7 @@
     "files.uploadFiles": "Bestanden uploaden",
     "files.useAFilenameWithoutSlashes": "Gebruik een bestandsnaam zonder schuine strepen",
     "files.useAnAbsoluteDestinationPath": "Gebruik een absoluut bestemmingspad",
+    "files.createDesktop": "Bureaublad maken",
     "files.workspaceDefault": "Startmap van ruimte",
     "files.workspaceDefaultUpdated": "Startmap van ruimte bijgewerkt",
     "image.viewer.actualSize": "Ware grootte (100%)",

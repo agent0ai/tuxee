@@ -638,6 +638,7 @@
     "files.uploadFiles": "ファイルをアップロード",
     "files.useAFilenameWithoutSlashes": "スラッシュのないファイル名を使用してください",
     "files.useAnAbsoluteDestinationPath": "絶対宛先パスを使用する",
+    "files.createDesktop": "デスクトップを作成",
     "files.workspaceDefault": "デスクの既定",
     "files.workspaceDefaultUpdated": "デスクのデフォルトが更新されました",
     "image.viewer.actualSize": "実寸(100%)",

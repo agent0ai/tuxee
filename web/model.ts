@@ -87,6 +87,7 @@ export type Hooks = {
     openFileBrowser: (path: string, line?: number, column?: number) => Promise<void>;
     defaultDirectory: () => string;
     workspaceDefault: (path: string) => Promise<void>;
+    createWorkspaceFromFolder: (path: string) => Promise<void>;
     editorLineWrap: () => boolean;
     setEditorLineWrap: (enabled: boolean) => Promise<void>;
     user: User;
@@ -122,6 +123,17 @@ export function orientWorkspace(ws: Workspace, width = innerWidth, height = inne
     return true;
 }
 export function newPanel(kind: Kind, path: string): Panel { return { id: id(), kind, path, x: 0, y: 0, w: 1, h: 1 }; }
+export function folderWorkspaceName(directory: string): string {
+    const limit = 12;
+    const parts = directory.split('/').pop()!.trim().match(/[\s\p{Pd}_.\p{Cc}]*[^\s\p{Pd}_.\p{Cc}]+/gu) || [];
+    let name = '';
+    for (const part of parts) {
+        const next = name + part;
+        if ([...next].length > limit) break;
+        name = next;
+    }
+    return name || [...(parts[0] || '')].slice(0, limit).join('').replace(/[\s\p{Pd}_.\p{Cc}]+$/u, '');
+}
 export function newWorkspace(name: string, directory: string, width = innerWidth, height = innerHeight): Workspace {
     const [columns, rows] = dimensions(width, height);
     const panels = [newPanel('files', directory), newPanel('terminal', directory)].map((panel, i) => ({ ...panel, x: columns === 2 ? 0 : i * 2, y: columns === 2 ? i * 2 : 0, w: 2, h: 2 }));

@@ -638,6 +638,7 @@
     "files.uploadFiles": "Загрузить файлы",
     "files.useAFilenameWithoutSlashes": "Используйте имя файла без косой черты",
     "files.useAnAbsoluteDestinationPath": "Используйте абсолютный путь назначения",
+    "files.createDesktop": "Создать рабочий стол",
     "files.workspaceDefault": "Начальная папка стола",
     "files.workspaceDefaultUpdated": "Начальная папка стола обновлена",
     "image.viewer.actualSize": "Фактический размер (100%)",

@@ -638,6 +638,7 @@
     "files.uploadFiles": "파일 업로드",
     "files.useAFilenameWithoutSlashes": "슬래시 없이 파일 이름을 사용하세요.",
     "files.useAnAbsoluteDestinationPath": "절대 대상 경로 사용",
+    "files.createDesktop": "데스크톱 만들기",
     "files.workspaceDefault": "작업 공간 기본값",
     "files.workspaceDefaultUpdated": "작업공간 기본값이 업데이트되었습니다.",
     "image.viewer.actualSize": "실제 크기(100%)",

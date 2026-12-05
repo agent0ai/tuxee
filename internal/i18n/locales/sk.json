@@ -638,6 +638,7 @@
     "files.uploadFiles": "Nahrať súbory",
     "files.useAFilenameWithoutSlashes": "Použite názov súboru bez lomiek",
     "files.useAnAbsoluteDestinationPath": "Použite absolútnu cieľovú cestu",
+    "files.createDesktop": "Vytvoriť plochu",
     "files.workspaceDefault": "Predvolený adresár plochy",
     "files.workspaceDefaultUpdated": "Predvolený adresár plochy bol aktualizovaný",
     "image.viewer.actualSize": "Skutočná veľkosť (100%)",

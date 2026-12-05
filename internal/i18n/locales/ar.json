@@ -638,6 +638,7 @@
     "files.uploadFiles": "تحميل الملفات",
     "files.useAFilenameWithoutSlashes": "استخدم اسم ملف بدون خطوط مائلة",
     "files.useAnAbsoluteDestinationPath": "استخدم مسار الوجهة المطلق",
+    "files.createDesktop": "إنشاء سطح مكتب",
     "files.workspaceDefault": "مجلد المساحة الافتراضي",
     "files.workspaceDefaultUpdated": "تم تحديث مجلد المساحة الافتراضي",
     "image.viewer.actualSize": "الحجم الفعلي (100%)",

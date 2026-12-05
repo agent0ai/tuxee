@@ -638,6 +638,7 @@
     "files.uploadFiles": "Unggah file",
     "files.useAFilenameWithoutSlashes": "Gunakan nama file tanpa garis miring",
     "files.useAnAbsoluteDestinationPath": "Gunakan jalur tujuan absolut",
+    "files.createDesktop": "Buat desktop",
     "files.workspaceDefault": "Folder awal ruang",
     "files.workspaceDefaultUpdated": "Folder awal ruang diperbarui",
     "image.viewer.actualSize": "Ukuran sebenarnya (100%)",

@@ -986,11 +986,14 @@ export class FileView implements View {
         ] as const : [
             ['open', t("files.open"), viewable ? 'Eye' : 'FilePenLine', () => this.openFile()], ...(editable ? [['edit', t("files.edit"), 'FilePenLine', () => this.openFile(undefined, undefined, undefined, undefined, undefined, true)] as const] : []), ['compress', t("files.compressMenu"), 'Archive', () => this.archiveDialog()], ['extract', t("files.extractMenu"), 'FolderOpen', () => this.archiveDialog(true)],
             ['cut', t("common.cut"), 'Scissors', () => this.copySelection(true)], ['copy', 'Copy', 'Copy', () => this.copySelection()], ['paste', t("common.paste"), 'ClipboardPaste', () => this.paste()],
-            ['rename', t("common.rename"), 'Pencil', () => this.rename()], ['copy-to', t("files.copyTo"), 'Copy', () => this.transferPrompt('copy')], ['move-to', t("files.moveTo"), 'MoveRight', () => this.transferPrompt('move')], ['download', 'Download', 'Download', () => this.downloadSelected()], ['workspace-default', t("files.workspaceDefault"), 'House', () => this.workspaceDefault(directory!)], ['delete', t("common.delete"), 'Trash2', () => this.remove()], ['properties', t("common.properties"), 'Info', () => this.properties()]
+            ['rename', t("common.rename"), 'Pencil', () => this.rename()], ['copy-to', t("files.copyTo"), 'Copy', () => this.transferPrompt('copy')], ['move-to', t("files.moveTo"), 'MoveRight', () => this.transferPrompt('move')], ['download', 'Download', 'Download', () => this.downloadSelected()],
+            ...(directory ? [['create-desktop', t("files.createDesktop"), 'Plus', () => this.hooks.createWorkspaceFromFolder(directory)]] as const : []),
+            ['workspace-default', t("files.workspaceDefault"), 'House', () => this.workspaceDefault(directory!)], ['delete', t("common.delete"), 'Trash2', () => this.remove()], ['properties', t("common.properties"), 'Info', () => this.properties()]
         ] as const) {
             if (overflow.some(source => source.dataset.action === id)) continue;
             if (id === 'workspace-default' && !directory) continue;
             const b = button(label, name, () => { close(); return action(); });
+            b.dataset.action = id;
             b.disabled = this.actionButtons.find(source => source.dataset.action === id)?.disabled || false;
             b.append(el('span', '', label)); b.setAttribute('role', 'menuitem');
             content.append(b);

@@ -638,6 +638,7 @@
     "files.uploadFiles": "Puja fitxers",
     "files.useAFilenameWithoutSlashes": "Feu servir un nom de fitxer sense barres",
     "files.useAnAbsoluteDestinationPath": "Feu servir un camí de destinació absolut",
+    "files.createDesktop": "Crea un escriptori",
     "files.workspaceDefault": "Directori inicial de l’espai",
     "files.workspaceDefaultUpdated": "Directori inicial de l’espai actualitzat",
     "image.viewer.actualSize": "Mida real (100%)",

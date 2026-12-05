@@ -638,6 +638,7 @@
     "files.uploadFiles": "Lataa tiedostoja",
     "files.useAFilenameWithoutSlashes": "Käytä tiedostonimeä ilman kauttaviivaa",
     "files.useAnAbsoluteDestinationPath": "Käytä absoluuttista määränpääpolkua",
+    "files.createDesktop": "Luo työpöytä",
     "files.workspaceDefault": "Työtilan aloituskansio",
     "files.workspaceDefaultUpdated": "Työtilan aloituskansio päivitetty",
     "image.viewer.actualSize": "Todellinen koko (100 %)",

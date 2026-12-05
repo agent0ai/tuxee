@@ -638,6 +638,7 @@
     "files.uploadFiles": "อัพโหลดไฟล์",
     "files.useAFilenameWithoutSlashes": "ใช้ชื่อไฟล์โดยไม่มีเครื่องหมายทับ",
     "files.useAnAbsoluteDestinationPath": "ใช้เส้นทางปลายทางที่แน่นอน",
+    "files.createDesktop": "สร้างเดสก์ท็อป",
     "files.workspaceDefault": "โฟลเดอร์เริ่มต้นของพื้นที่",
     "files.workspaceDefaultUpdated": "อัปเดตโฟลเดอร์เริ่มต้นของพื้นที่แล้ว",
     "image.viewer.actualSize": "ขนาดจริง (100%)",

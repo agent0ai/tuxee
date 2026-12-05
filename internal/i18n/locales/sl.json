@@ -638,6 +638,7 @@
     "files.uploadFiles": "Nalaganje datotek",
     "files.useAFilenameWithoutSlashes": "Uporabite ime datoteke brez poševnic",
     "files.useAnAbsoluteDestinationPath": "Uporabite absolutno ciljno pot",
+    "files.createDesktop": "Ustvari namizje",
     "files.workspaceDefault": "Začetna mapa prostora",
     "files.workspaceDefaultUpdated": "Začetna mapa prostora posodobljena",
     "image.viewer.actualSize": "Dejanska velikost (100 %)",

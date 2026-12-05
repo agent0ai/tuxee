@@ -638,6 +638,7 @@
     "files.uploadFiles": "Įkelti failus",
     "files.useAFilenameWithoutSlashes": "Naudokite failo pavadinimą be pasvirųjų brūkšnių",
     "files.useAnAbsoluteDestinationPath": "Naudokite absoliutų paskirties kelią",
+    "files.createDesktop": "Sukurti darbalaukį",
     "files.workspaceDefault": "Pradinis erdvės aplankas",
     "files.workspaceDefaultUpdated": "Pradinis erdvės aplankas atnaujintas",
     "image.viewer.actualSize": "Faktinis dydis (100 %)",

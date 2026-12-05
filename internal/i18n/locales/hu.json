@@ -638,6 +638,7 @@
     "files.uploadFiles": "Fájlok feltöltése",
     "files.useAFilenameWithoutSlashes": "Használjon perjel nélküli fájlnevet",
     "files.useAnAbsoluteDestinationPath": "Használjon abszolút cél elérési utat",
+    "files.createDesktop": "Asztal létrehozása",
     "files.workspaceDefault": "Asztal alapmappája",
     "files.workspaceDefaultUpdated": "Asztal alapmappája frissítve",
     "image.viewer.actualSize": "Tényleges méret (100%)",

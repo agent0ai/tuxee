@@ -54,7 +54,7 @@ Build the frontend, native guardian and executable using the root instructions b
 - `node tests/session-recovery.mjs`: two isolated accounts; same-account token refresh preserves drafts and PTYs, different-account login replaces the old document without replaying its edits, and archive/save retries reuse the same replacement shell.
 - `node tests/workspaces.mjs`: marked account; migration, warm-cache FIFO, original DOM/socket/PID retention, drafts through eviction/logout and inactive closure. Restore settings and remove fixture sessions/files.
 - `node tests/archived-desktops.mjs`: isolated server/account; Archive directly above Close, cancel/confirm, terminal shutdown, saved archive without terminal IDs, Tuxee menu order and muted counts, Retained terminals tab counts, restore with fresh terminals, delete and the empty message. Screenshots go to `test-results/archived-desktops/`.
-- `node tests/default-directory.mjs`: isolated server/account; inherited defaults, actual shell cwd, Home/path actions, desktop cloning with fresh terminals and independent drafts, and Properties tab navigation, permission edits, denied ownership changes and compact screenshots. Model/settings tests cover names, Unicode byte limits and geometry identity.
+- `node tests/default-directory.mjs`: isolated server/account; folder-created desktop names and actual starting directories, inherited defaults, actual shell cwd, Home/path actions, desktop cloning with fresh terminals and independent drafts, and Properties tab navigation, permission edits, denied ownership changes and compact screenshots. Model/settings tests cover names, Unicode byte limits and geometry identity.
 
 ## Shells and terminal behavior
 

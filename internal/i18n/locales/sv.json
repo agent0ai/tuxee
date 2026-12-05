@@ -638,6 +638,7 @@
     "files.uploadFiles": "Ladda upp filer",
     "files.useAFilenameWithoutSlashes": "Använd ett filnamn utan snedstreck",
     "files.useAnAbsoluteDestinationPath": "Använd en absolut destinationsväg",
+    "files.createDesktop": "Skapa skrivbord",
     "files.workspaceDefault": "Arbetsytans startmapp",
     "files.workspaceDefaultUpdated": "Arbetsytans startmapp uppdaterad",
     "image.viewer.actualSize": "Faktisk storlek (100 %)",

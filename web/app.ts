@@ -10,7 +10,7 @@ import verticalLogoLight from './tuxee-logo-vertical-light.webp';
 import horizontalLogo from './tuxee-logo-horizontal.webp';
 import horizontalLogoLight from './tuxee-logo-horizontal-light.webp';
 import { api, APIError, ask, bindContextMenu, button, confirmAction, el, icon, modal, notify, popover, scopeNotifications, setCSRF } from './ui';
-import { visiblePanels, canAddPanel, MAX_PANELS, restorePanel, id, directoryPath, addCompact, gridDrop, dropLayout, sharedDividers, resizeDividers, type Divider, newPanel, newWorkspace, cloneWorkspace, orientWorkspace, split, validGrid, type Kind, type Panel, type Settings, type User, type View, type Workspace, type TerminalInfo, screenSnap, cycleLayout, expandPanel, expandAfterClose, type Rect } from './model';
+import { visiblePanels, canAddPanel, MAX_PANELS, restorePanel, id, directoryPath, addCompact, gridDrop, dropLayout, sharedDividers, resizeDividers, type Divider, newPanel, newWorkspace, cloneWorkspace, folderWorkspaceName, orientWorkspace, split, validGrid, type Kind, type Panel, type Settings, type User, type View, type Workspace, type TerminalInfo, screenSnap, cycleLayout, expandPanel, expandAfterClose, type Rect } from './model';
 import { overflowTabs, overflowTabDrop } from './overflow';
 import { FileView } from './files';
 import { clearFileCut } from './file-clipboard';
@@ -521,7 +521,7 @@ function syncWorkspace(value: Mounted, previousRects?: Map<string, DOMRect>) {
                 grip.onpointerdown = event => beginPanelResize(item!.owner, panel, edge, event);
                 node.append(grip);
             }
-            const hooks = { user, changed, editorLineWrap: () => settings.editorLineWrap !== false, setEditorLineWrap, defaultDirectory: () => defaultDirectory(item?.owner.ws || ws), workspaceDefault: (path: string) => setWorkspaceDirectory(item?.owner.ws || ws, path), close: () => closePanel(panel), openTerminal: (path: string) => addPanel('terminal', path), openFileBrowser: (path: string, line?: number, column?: number) => openFileBrowser(item!.owner, path, line, column), title: (name: string) => { title.textContent = name; window.dispatchEvent(new Event('tuxee-tabs-changed')); } };
+            const hooks = { user, changed, editorLineWrap: () => settings.editorLineWrap !== false, setEditorLineWrap, defaultDirectory: () => defaultDirectory(item?.owner.ws || ws), workspaceDefault: (path: string) => setWorkspaceDirectory(item?.owner.ws || ws, path), createWorkspaceFromFolder: (path: string) => createWorkspace({ directory: path }), close: () => closePanel(panel), openTerminal: (path: string) => addPanel('terminal', path), openFileBrowser: (path: string, line?: number, column?: number) => openFileBrowser(item!.owner, path, line, column), title: (name: string) => { title.textContent = name; window.dispatchEvent(new Event('tuxee-tabs-changed')); } };
             const favorite = initialFavorites.get(panel); initialFavorites.delete(panel);
             const view = panel.kind === 'files' ? new FileView(body, panel, hooks, favorite?.path && directoryPath(favorite.path, user.home)) : new TerminalView(body, panel, hooks, settings.terminalFontSize, settings.terminalFontFamily || TERMINAL_FONT.family, favorite?.command);
             item = { owner: value, node, view, tools, title }; items.set(panel.id, item);
@@ -1126,10 +1126,12 @@ async function switchWorkspace(value: string, checked = false) {
     const from = settings.workspaces.findIndex(ws => ws.id === settings.current), to = settings.workspaces.findIndex(ws => ws.id === value);
     settings.current = value; changed(); render(to > from ? 1 : -1);
 }
-async function createWorkspace(source?: Workspace) {
+async function createWorkspace({ source, directory }: { source?: Workspace; directory?: string } = {}) {
     if (settings.workspaces.length >= MAX_WORKSPACES) { notify(t("app.workspaceLimitReached")); return; }
     if (warmWorkspaces.size >= MAX_WARM_WORKSPACES && !await canLeave(warmWorkspaces.values().next().value)) return;
-    const ws = source ? cloneWorkspace(source, defaultDirectory(source), settings.workspaces) : newWorkspace(t("app.workspaceNumber", { count: settings.workspaces.length + 1 }), defaultDirectory());
+    const name = (directory && folderWorkspaceName(directory)) || t("app.workspaceNumber", { count: settings.workspaces.length + 1 });
+    const ws = source ? cloneWorkspace(source, defaultDirectory(source), settings.workspaces) : newWorkspace(name, directory ?? defaultDirectory());
+    if (directory) ws.defaultDirectory = directory;
     settings.workspaces.push(ws); await switchWorkspace(ws.id, true);
 }
 async function renameWorkspace(ws: Workspace) {
@@ -1173,7 +1175,7 @@ function workspaceMenu(ws: Workspace, tab: HTMLElement, position?: { x: number; 
     tabMenu(tab, t("app.workspaceLabel", { name: ws.name }), ws.id === settings.current, [
         [t("app.activate"), 'ArrowRight', () => switchWorkspace(ws.id), ws.id === current().id],
         [t("common.rename"), 'Pencil', () => renameWorkspace(ws)],
-        [t("app.cloneWorkspace"), 'Copy', () => createWorkspace(ws)],
+        [t("app.cloneWorkspace"), 'Copy', () => createWorkspace({ source: ws })],
         [t("app.defaultDirectory"), 'Folder', () => editWorkspaceDirectory(ws)],
         [t("app.archiveWorkspace"), 'Archive', () => archiveWorkspace(ws)],
         [t("common.close"), 'X', () => closeWorkspaces(ws)],

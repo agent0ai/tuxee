@@ -638,6 +638,7 @@
     "files.uploadFiles": "فایل ها را آپلود کنید",
     "files.useAFilenameWithoutSlashes": "از نام فایل بدون اسلش استفاده کنید",
     "files.useAnAbsoluteDestinationPath": "از یک مسیر مقصد مطلق استفاده کنید",
+    "files.createDesktop": "ایجاد میزکار",
     "files.workspaceDefault": "پوشهٔ پیش‌فرض فضا",
     "files.workspaceDefaultUpdated": "پوشهٔ پیش‌فرض فضا به‌روز شد",
     "image.viewer.actualSize": "اندازه واقعی (100%)",

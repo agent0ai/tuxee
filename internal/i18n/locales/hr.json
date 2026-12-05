@@ -638,6 +638,7 @@
     "files.uploadFiles": "Učitaj datoteke",
     "files.useAFilenameWithoutSlashes": "Koristite naziv datoteke bez kosih crta",
     "files.useAnAbsoluteDestinationPath": "Koristite apsolutni odredišni put",
+    "files.createDesktop": "Stvori radnu površinu",
     "files.workspaceDefault": "Početna mapa prostora",
     "files.workspaceDefaultUpdated": "Početna mapa prostora ažurirana",
     "image.viewer.actualSize": "Stvarna veličina (100%)",

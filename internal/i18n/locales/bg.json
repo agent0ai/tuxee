@@ -638,6 +638,7 @@
     "files.uploadFiles": "Качване на файлове",
     "files.useAFilenameWithoutSlashes": "Използвайте име на файл без наклонени черти",
     "files.useAnAbsoluteDestinationPath": "Използвайте абсолютен път на дестинация",
+    "files.createDesktop": "Създай работен плот",
     "files.workspaceDefault": "Папка по подразбиране за плота",
     "files.workspaceDefaultUpdated": "Папката по подразбиране за плота е обновена",
     "image.viewer.actualSize": "Действителен размер (100%)",

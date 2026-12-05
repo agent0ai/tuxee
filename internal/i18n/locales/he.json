@@ -638,6 +638,7 @@
     "files.uploadFiles": "העלה קבצים",
     "files.useAFilenameWithoutSlashes": "השתמש בשם קובץ ללא צלעות",
     "files.useAnAbsoluteDestinationPath": "השתמש בנתיב יעד מוחלט",
+    "files.createDesktop": "יצירת שולחן עבודה",
     "files.workspaceDefault": "תיקיית ברירת המחדל למרחב",
     "files.workspaceDefaultUpdated": "תיקיית ברירת המחדל למרחב עודכנה",
     "image.viewer.actualSize": "גודל בפועל (100%)",

@@ -638,6 +638,7 @@
     "files.uploadFiles": "Upload files",
     "files.useAFilenameWithoutSlashes": "Use a filename without slashes",
     "files.useAnAbsoluteDestinationPath": "Use an absolute destination path",
+    "files.createDesktop": "Create desktop",
     "files.workspaceDefault": "Desktop default",
     "files.workspaceDefaultUpdated": "Desktop default updated",
     "image.viewer.actualSize": "Actual size (100%)",

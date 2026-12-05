@@ -22,7 +22,10 @@ assert.equal(fields[4], 'Tuxee prototype test');
 const uid = Number(fields[2]), gid = Number(fields[3]);
 await chown(home, uid, gid);
 const globalPath = home + '/global folder', workspacePath = home + '/workspace folder', otherPath = home + '/other';
-for (const path of [globalPath, workspacePath, otherPath]) { await mkdir(path); await chown(path, uid, gid); }
+const folderNames = [['My best project', 'My best'], ['Alpha--Beta__release - ', 'Alpha--Beta'], ['abcdefghijklmnop', 'abcdefghijkl']];
+for (const path of [globalPath, workspacePath, otherPath, ...folderNames.map(([name]) => home + '/' + name)]) {
+    await mkdir(path); await chown(path, uid, gid);
+}
 await writeFile(home + '/file.txt', 'directory fixture\n'); await chown(home + '/file.txt', uid, gid);
 const password = randomBytes(24).toString('base64url');
 run('chpasswd', [], `${user}:${password}\n`);
@@ -54,7 +57,7 @@ try {
     const openSettings = async () => { await button('Tuxee menu').click(); await menuitem('Settings').click(); await dialog('Settings').waitFor(); };
     const saveSettings = async (path, status = 200) => {
         await dialog('Settings').getByLabel('Default directory', { exact: true }).fill(path);
-        const response = page.waitForResponse(r => r.url() === base + '/api/settings' && r.request().method() === 'PUT');
+        const response = page.waitForResponse(r => r.url() === base + '/api/settings' && r.request().method() === 'PUT' && r.request().postDataJSON().defaultDirectory === path);
         await button('Save', dialog('Settings')).click(); assert.equal((await response).status(), status);
         if (status === 200) await dialog('Settings').waitFor({ state: 'hidden' });
     };
@@ -85,6 +88,41 @@ try {
     const original = await info(terminalPanel.terminal);
     assert.equal(original.name, 'Terminal 1');
     assert.equal(await cwd(original.id), home);
+
+    const createDesktop = page.locator('.menu-actions [data-action=create-desktop]');
+    await row('file.txt').click({ button: 'right' });
+    await menuitem('Properties').waitFor();
+    assert.equal(await createDesktop.count(), 0);
+    await page.keyboard.press('Escape');
+    for (const [folder, name] of folderNames) {
+        const path = home + '/' + folder;
+        await row(folder).click({ button: 'right' });
+        assert.equal(await createDesktop.textContent(), 'Create desktop');
+        await createDesktop.click();
+        await waitFor(async () => {
+            const state = await saved(), ws = state.workspaces.find(ws => ws.id === state.current);
+            return ws.defaultDirectory === path && ws.panels.some(panel => panel.terminal);
+        }, 'folder desktop and terminal saved');
+        const state = await saved(), ws = state.workspaces.find(ws => ws.id === state.current);
+        assert.equal(ws.name, name);
+        const firstFile = ws.panels.find(panel => panel.kind === 'files');
+        assert.equal(await page.locator(`[data-panel="${firstFile.id}"] .path-input`).inputValue(), path);
+        const terminal = ws.panels.find(panel => panel.kind === 'terminal');
+        const workingDirectory = await api(`/terminals/${terminal.terminal}/cwd`);
+        assert.equal(workingDirectory.status(), 200);
+        assert.equal((await workingDirectory.json()).path, path);
+        await page.locator(`.workspace-tab-item[data-workspace="${wsID}"] .workspace-tab`).click();
+        await file.waitFor();
+    }
+    await waitFor(async () => (await saved()).current === wsID, 'original desktop active');
+    await page.goto('about:blank');
+    for (const workspace of (await saved()).workspaces.filter(ws => ws.id !== wsID))
+        for (const panel of workspace.panels.filter(panel => panel.terminal)) await api(`/terminals/${panel.terminal}`, 'DELETE');
+    assert.equal((await api('/settings', 'PUT', { ...(await saved()), current: wsID, workspaces: [initial] })).status(), 200);
+    await page.goto(base);
+    await terminal.locator('.xterm').waitFor();
+    console.log('PASS folder context menu names and activates desktops with a saved default and real terminal working directory');
+
     await openSettings(); assert.equal(await dialog('Settings').getByLabel('Default directory', { exact: true }).inputValue(), '~');
     await saveSettings('relative', 400); assert.equal((await saved()).defaultDirectory, undefined);
     await saveSettings('~/global folder'); assert.equal((await saved()).defaultDirectory, '~/global folder');
@@ -281,7 +319,11 @@ try {
     await button('Back to files', file).click(); await button('Discard').click();
     console.log('PASS active/inactive/mobile desktop cloning beyond twelve desktops, fresh terminals, parent folders, draft isolation and reload');
     for (const theme of ['dark', 'light']) {
-        if ((await saved()).theme !== theme) await button('Toggle light or dark theme').click();
+        if ((await saved()).theme !== theme) {
+            await page.locator('.visuals-toggle').click();
+            await page.locator('[data-visual=sunlight]').click();
+            await page.keyboard.press('Escape');
+        }
         for (const width of [1440, 390, 320]) {
             await page.setViewportSize({ width, height: 1000 });
             await page.waitForTimeout(250);
@@ -304,7 +346,7 @@ try {
     assert.deepEqual(errors, []);
     console.log('PASS persistence, global changes, workspace isolation and desktop/mobile dialogs in both themes');
 } catch (error) {
-    if (page) { await mkdir('test-results', { recursive: true }); await page.screenshot({ path: 'test-results/default-directory-failure.png' }); }
+    if (page && !page.isClosed()) await page.screenshot({ path: 'test-results/default-directory-failure.png', timeout: 5000 }).catch(() => {});
     throw error;
 } finally {
     await browser?.close(); server.kill('SIGTERM'); await stopped;

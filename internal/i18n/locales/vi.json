@@ -638,6 +638,7 @@
     "files.uploadFiles": "Tải tập tin lên",
     "files.useAFilenameWithoutSlashes": "Sử dụng tên tệp không có dấu gạch chéo",
     "files.useAnAbsoluteDestinationPath": "Sử dụng đường dẫn đích tuyệt đối",
+    "files.createDesktop": "Tạo màn hình làm việc",
     "files.workspaceDefault": "Thư mục đầu của vùng",
     "files.workspaceDefaultUpdated": "Đã cập nhật thư mục đầu của vùng",
     "image.viewer.actualSize": "Kích thước thực tế (100%)",

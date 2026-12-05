@@ -638,6 +638,7 @@
     "files.uploadFiles": "Failide üleslaadimine",
     "files.useAFilenameWithoutSlashes": "Kasutage failinime ilma kaldkriipsudeta",
     "files.useAnAbsoluteDestinationPath": "Kasutage absoluutset sihtkoha teed",
+    "files.createDesktop": "Loo töölaud",
     "files.workspaceDefault": "Tööruumi algkaust",
     "files.workspaceDefaultUpdated": "Tööruumi algkaust uuendatud",
     "image.viewer.actualSize": "Tegelik suurus (100%)",

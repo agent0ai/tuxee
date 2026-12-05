@@ -638,6 +638,7 @@
     "files.uploadFiles": "Mag-upload ng mga file",
     "files.useAFilenameWithoutSlashes": "Gumamit ng filename nang walang mga slash",
     "files.useAnAbsoluteDestinationPath": "Gumamit ng ganap na patutunguhan na landas",
+    "files.createDesktop": "Gumawa ng desktop",
     "files.workspaceDefault": "Panimulang folder ng espasyo",
     "files.workspaceDefaultUpdated": "Na-update ang panimulang folder ng espasyo",
     "image.viewer.actualSize": "Aktwal na laki (100%)",

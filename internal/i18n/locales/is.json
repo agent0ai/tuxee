@@ -638,6 +638,7 @@
     "files.uploadFiles": "Hladdu upp skrám",
     "files.useAFilenameWithoutSlashes": "Notaðu skráarnafn án skástrik",
     "files.useAnAbsoluteDestinationPath": "Notaðu algjöra áfangastað",
+    "files.createDesktop": "Búa til skjáborð",
     "files.workspaceDefault": "Upphafsmappa svæðis",
     "files.workspaceDefaultUpdated": "Upphafsmappa svæðis uppfærð",
     "image.viewer.actualSize": "Raunveruleg stærð (100%)",

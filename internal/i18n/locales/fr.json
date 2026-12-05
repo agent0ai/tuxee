@@ -638,6 +638,7 @@
     "files.uploadFiles": "Envoyer des fichiers",
     "files.useAFilenameWithoutSlashes": "Utiliser un nom de fichier sans barres obliques",
     "files.useAnAbsoluteDestinationPath": "Utiliser un chemin de destination absolu",
+    "files.createDesktop": "Créer un bureau",
     "files.workspaceDefault": "Dossier initial de l’espace",
     "files.workspaceDefaultUpdated": "Dossier initial de l’espace mis à jour",
     "image.viewer.actualSize": "Taille réelle (100%)",

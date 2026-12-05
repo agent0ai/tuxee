@@ -638,6 +638,7 @@
     "files.uploadFiles": "上传文件",
     "files.useAFilenameWithoutSlashes": "使用不带斜杠的文件名",
     "files.useAnAbsoluteDestinationPath": "使用绝对目标路径",
+    "files.createDesktop": "创建桌面",
     "files.workspaceDefault": "工作区默认目录",
     "files.workspaceDefaultUpdated": "工作区默认值已更新",
     "image.viewer.actualSize": "实际尺寸（100%）",

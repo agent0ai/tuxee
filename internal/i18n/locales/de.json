@@ -638,6 +638,7 @@
     "files.uploadFiles": "Dateien hochladen",
     "files.useAFilenameWithoutSlashes": "Dateinamen ohne Schrägstriche verwenden",
     "files.useAnAbsoluteDestinationPath": "Absoluten Zielpfad verwenden",
+    "files.createDesktop": "Desktop erstellen",
     "files.workspaceDefault": "Desktop-Startordner",
     "files.workspaceDefaultUpdated": "Desktop-Startordner aktualisiert",
     "image.viewer.actualSize": "Originalgröße (100 %)",

@@ -638,6 +638,7 @@
     "files.uploadFiles": "Încărcați fișiere",
     "files.useAFilenameWithoutSlashes": "Utilizați un nume de fișier fără bare oblice",
     "files.useAnAbsoluteDestinationPath": "Utilizați o cale de destinație absolută",
+    "files.createDesktop": "Creează un desktop",
     "files.workspaceDefault": "Dosar inițial al spațiului",
     "files.workspaceDefaultUpdated": "Dosarul inițial al spațiului a fost actualizat",
     "image.viewer.actualSize": "Dimensiunea reală (100%)",

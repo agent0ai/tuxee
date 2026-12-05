@@ -638,6 +638,7 @@
     "files.uploadFiles": "Завантажувати файли",
     "files.useAFilenameWithoutSlashes": "Використовуйте назву файлу без похилих риск",
     "files.useAnAbsoluteDestinationPath": "Використовуйте абсолютний шлях призначення",
+    "files.createDesktop": "Створити стільницю",
     "files.workspaceDefault": "Початкова тека стола",
     "files.workspaceDefaultUpdated": "Початкову теку стола оновлено",
     "image.viewer.actualSize": "Фактичний розмір (100%)",

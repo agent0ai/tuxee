@@ -638,6 +638,7 @@
     "files.uploadFiles": "Augšupielādēt failus",
     "files.useAFilenameWithoutSlashes": "Izmantojiet faila nosaukumu bez slīpsvītrām",
     "files.useAnAbsoluteDestinationPath": "Izmantojiet absolūtu galamērķa ceļu",
+    "files.createDesktop": "Izveidot darbvirsmu",
     "files.workspaceDefault": "Darbvietas sākuma mape",
     "files.workspaceDefaultUpdated": "Darbvietas sākuma mape atjaunināta",
     "image.viewer.actualSize": "Faktiskais izmērs (100%)",

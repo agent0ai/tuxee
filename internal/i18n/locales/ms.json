@@ -638,6 +638,7 @@
     "files.uploadFiles": "Muat naik fail",
     "files.useAFilenameWithoutSlashes": "Gunakan nama fail tanpa garis miring",
     "files.useAnAbsoluteDestinationPath": "Gunakan laluan destinasi mutlak",
+    "files.createDesktop": "Cipta desktop",
     "files.workspaceDefault": "Folder awal ruang",
     "files.workspaceDefaultUpdated": "Folder awal ruang dikemas kini",
     "image.viewer.actualSize": "Saiz sebenar (100%)",
