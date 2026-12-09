@@ -36,6 +36,7 @@ export class FileView implements View {
     private entries: Entry[] = [];
     private nameOrder = new Intl.Collator(locale(), { numeric: true, sensitivity: 'base' });
     private selected = new Set<string>();
+    private arrowSelected = false;
     private list = el('div', 'file-list');
     private pathInput = el('input', 'path-input');
     private displayedPath = '';
@@ -453,7 +454,9 @@ export class FileView implements View {
             };
             this.list.append(row);
         }
-        this.paintSelection();
+        const keepArrowSelection = this.arrowSelected && entries.some(entry => this.selected.has(entry.path));
+        if (this.arrowSelected && !keepArrowSelection) this.selected.clear();
+        this.paintSelection(keepArrowSelection);
     }
     /** Selects a file left in an editor or preview and places its row about a third of the way down the list. */
     private reveal(path: string, focus: boolean) {
@@ -480,12 +483,22 @@ export class FileView implements View {
         else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') run(() => {
             const next = entries[Math.max(0, Math.min(entries.length - 1, index + (e.key === 'ArrowUp' ? -1 : 1)))];
             if (e.shiftKey && next) { if (!this.selectionAnchor) this.selectionAnchor = entry?.path || next.path; this.selectRange(next.path); }
-            else this.selectionAnchor = next?.path || '';
+            else {
+                this.selectionAnchor = next?.path || '';
+                if (next && !e.ctrlKey && !e.metaKey && !e.altKey && (!this.selected.size || this.arrowSelected)) {
+                    this.selected = new Set([next.path]);
+                    this.paintSelection(true);
+                }
+            }
             this.focus(next?.path || '');
         });
         else if (e.key === 'ArrowLeft') run(() => this.parent());
         else if (e.key === 'ArrowRight' || e.key === 'Enter') run(() => !this.inTrash ? entry?.directory ? this.navigate(entry.path, '') : e.key === 'Enter' && entry ? this.openFile(entry) : undefined : undefined);
-        else if (e.key === ' ' && entry) run(() => { if (this.selected.has(entry.path)) this.selected.delete(entry.path); else this.selected.add(entry.path); this.selectionAnchor = entry.path; this.paintSelection(); });
+        else if (e.key === ' ' && entry) run(() => {
+            if (this.arrowSelected) this.selected.clear();
+            if (this.selected.has(entry.path)) this.selected.delete(entry.path); else this.selected.add(entry.path);
+            this.selectionAnchor = entry.path; this.paintSelection();
+        });
         else if (e.key === 'Delete') run(() => this.remove(e.shiftKey));
         else if (e.key === 'F2' && !this.inTrash) run(() => this.rename());
         else if (e.key === 'F5') run(() => this.refresh());
@@ -510,7 +523,7 @@ export class FileView implements View {
         if (!event.isPrimary || event.button !== 0) return;
         this.cancelSelection?.();
         const target = event.currentTarget as HTMLElement, events = new AbortController(), signal = events.signal;
-        const previous = new Set(this.selected), anchor = this.selectionAnchor, select = !previous.has(path);
+        const previous = new Set(this.selected), anchor = this.selectionAnchor, arrowSelected = this.arrowSelected, select = !previous.has(path);
         const bounds = this.list.getBoundingClientRect();
         const rows = [...this.list.querySelectorAll<HTMLElement>('.file-entry')].map(row => {
             const rect = row.getBoundingClientRect();
@@ -535,7 +548,7 @@ export class FileView implements View {
         const finish = (cancel = false) => {
             events.abort(); cancelAnimationFrame(frame); this.cancelSelection = undefined;
             if (target.hasPointerCapture(event.pointerId)) target.releasePointerCapture(event.pointerId);
-            if (cancel) { this.selected = previous; this.selectionAnchor = anchor; this.paintSelection(); }
+            if (cancel) { this.selected = previous; this.selectionAnchor = anchor; this.paintSelection(arrowSelected); }
             if (dragging || cancel) suppressReleaseClick();
         };
         const cancel = this.cancelSelection = () => finish(true);
@@ -558,7 +571,7 @@ export class FileView implements View {
         this.cancelSelection?.();
         const list = this.list, bounds = list.getBoundingClientRect(), events = new AbortController();
         const capture = (event.target as Element).closest('.file-entry') || list;
-        const previous = new Set(this.selected), anchor = this.selectionAnchor, focused = this.focusedPath;
+        const previous = new Set(this.selected), anchor = this.selectionAnchor, focused = this.focusedPath, arrowSelected = this.arrowSelected;
         const additive = event.ctrlKey || event.metaKey || event.shiftKey, box = el('div', 'file-selection-box');
         const startX = event.clientX - bounds.left, startY = event.clientY - bounds.top + list.scrollTop;
         // Cache content coordinates once; scrolling must not move the selection's origin.
@@ -590,7 +603,7 @@ export class FileView implements View {
         const finish = (cancel = false) => {
             events.abort(); cancelAnimationFrame(frame); box.remove(); this.cancelSelection = undefined;
             if (capture.hasPointerCapture(event.pointerId)) capture.releasePointerCapture(event.pointerId);
-            if (cancel) { this.selected = previous; this.selectionAnchor = anchor; this.focusedPath = focused; this.paintSelection(); }
+            if (cancel) { this.selected = previous; this.selectionAnchor = anchor; this.focusedPath = focused; this.paintSelection(arrowSelected); }
             if (dragging) suppressReleaseClick();
         };
         const cancel = this.cancelSelection = () => finish(true);
@@ -616,7 +629,8 @@ export class FileView implements View {
         row.classList.toggle('file-cut', cut);
         if (cut) row.setAttribute('aria-description', t("common.cut")); else row.removeAttribute('aria-description');
     }
-    private paintSelection() {
+    private paintSelection(arrowSelected = false) {
+        this.arrowSelected = arrowSelected;
         const rows = this.list.querySelectorAll<HTMLElement>('.file-entry');
         let selected = 0;
         for (const row of rows) {
