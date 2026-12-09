@@ -1076,7 +1076,6 @@ h3 {
   border: 1px solid var(--line);
   padding: 12px;
   border-radius: 9px;
-  box-shadow: var(--popover-shadow);
   pointer-events: auto;
   font-size: 12px;
 }

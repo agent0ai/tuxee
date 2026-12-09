@@ -52,6 +52,23 @@ try {
         assert.equal(await stack.locator('.toast').count(), 2);
         assert.equal(await stack.locator('.transfer').count(), 1);
         assert.equal(await page.locator('#notifications .toast, #transfers .transfer').count(), 0);
+        if (!compact) {
+            const notices = stack.locator('.toast, .transfer');
+            const corners = await notices.evaluateAll(nodes => nodes.map(node => {
+                const { left, bottom } = node.getBoundingClientRect();
+                return [Math.ceil(left) + 1, Math.floor(bottom) - 2];
+            }));
+            const pixels = async () => page.evaluate(async ({ png, corners }) => {
+                const image = new Image(); image.src = `data:image/png;base64,${png}`; await image.decode();
+                const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+                const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
+                return corners.map(([x, y]) => [...context.getImageData(x, y, 1, 1).data]);
+            }, { png: (await page.screenshot()).toString('base64'), corners });
+            const visible = await pixels();
+            await notices.evaluateAll(nodes => nodes.forEach(node => node.style.visibility = 'hidden'));
+            assert.deepEqual(visible, await pixels(), 'rounded corners show the panel background');
+            await notices.evaluateAll(nodes => nodes.forEach(node => node.style.visibility = ''));
+        }
         const panelBox = await page.locator('#panel').boundingBox(), stackBox = await stack.boundingBox();
         assert.ok(Math.abs(stackBox.y - panelBox.y - (compact ? 8 : 44)) <= 1, 'stack starts at the panel top, below any header');
         assert.ok(stackBox.y + stackBox.height < (await page.locator('#bottom-input').boundingBox()).y, 'bottom input stays clear');
