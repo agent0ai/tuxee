@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Hindi maipakita ang larawan",
     "image.viewer.copyImageToClipboard": "Kopyahin ang larawan sa clipboard",
     "image.viewer.fitImage": "Pagkasyahin ang larawan",
+    "image.viewer.fitWidth": "Iakma sa lapad",
+    "image.viewer.fitHeight": "Iakma sa taas",
     "image.viewer.imageCopied": "Nakopya ang larawan",
     "image.viewer.imageViewer": "Viewer ng imahe",
     "image.viewer.imageZoom": "Pag-zoom ng larawan",

@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Não é possível exibir a imagem",
     "image.viewer.copyImageToClipboard": "Copiar imagem para a área de transferência",
     "image.viewer.fitImage": "Ajustar imagem",
+    "image.viewer.fitWidth": "Ajustar à largura",
+    "image.viewer.fitHeight": "Ajustar à altura",
     "image.viewer.imageCopied": "Imagem copiada",
     "image.viewer.imageViewer": "Visualizador de imagens",
     "image.viewer.imageZoom": "Zoom da imagem",

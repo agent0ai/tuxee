@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "تصویر نمایش داده نمی شود",
     "image.viewer.copyImageToClipboard": "کپی تصویر در کلیپ بورد",
     "image.viewer.fitImage": "تصویر مناسب",
+    "image.viewer.fitWidth": "تنظیم با عرض",
+    "image.viewer.fitHeight": "تنظیم با ارتفاع",
     "image.viewer.imageCopied": "تصویر کپی شد",
     "image.viewer.imageViewer": "نمایشگر تصویر",
     "image.viewer.imageZoom": "بزرگنمایی تصویر",

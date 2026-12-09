@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Nije moguće prikazati sliku",
     "image.viewer.copyImageToClipboard": "Kopiraj sliku u međuspremnik",
     "image.viewer.fitImage": "Fit slika",
+    "image.viewer.fitWidth": "Prilagodi širini",
+    "image.viewer.fitHeight": "Prilagodi visini",
     "image.viewer.imageCopied": "Slika je kopirana",
     "image.viewer.imageViewer": "Preglednik slika",
     "image.viewer.imageZoom": "Zumiranje slike",

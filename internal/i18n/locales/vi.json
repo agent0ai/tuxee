@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Không thể hiển thị hình ảnh",
     "image.viewer.copyImageToClipboard": "Sao chép hình ảnh vào clipboard",
     "image.viewer.fitImage": "Hình ảnh vừa vặn",
+    "image.viewer.fitWidth": "Vừa chiều rộng",
+    "image.viewer.fitHeight": "Vừa chiều cao",
     "image.viewer.imageCopied": "Đã sao chép hình ảnh",
     "image.viewer.imageViewer": "Trình xem hình ảnh",
     "image.viewer.imageZoom": "Thu phóng hình ảnh",

@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Impossible d'afficher l'image",
     "image.viewer.copyImageToClipboard": "Copier l'image dans le presse-papiers",
     "image.viewer.fitImage": "Ajuster l'image",
+    "image.viewer.fitWidth": "Ajuster à la largeur",
+    "image.viewer.fitHeight": "Ajuster à la hauteur",
     "image.viewer.imageCopied": "Image copiée",
     "image.viewer.imageViewer": "Visionneuse d'images",
     "image.viewer.imageZoom": "Zoom sur les images",

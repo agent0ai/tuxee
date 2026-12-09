@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Не вдається відобразити зображення",
     "image.viewer.copyImageToClipboard": "Копіювати зображення в буфер обміну",
     "image.viewer.fitImage": "Підійде зображення",
+    "image.viewer.fitWidth": "За шириною",
+    "image.viewer.fitHeight": "За висотою",
     "image.viewer.imageCopied": "Зображення скопійовано",
     "image.viewer.imageViewer": "Переглядач зображень",
     "image.viewer.imageZoom": "Збільшення зображення",

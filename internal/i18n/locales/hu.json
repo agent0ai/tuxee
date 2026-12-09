@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "A kép nem jeleníthető meg",
     "image.viewer.copyImageToClipboard": "Kép másolása a vágólapra",
     "image.viewer.fitImage": "Kép illesztése",
+    "image.viewer.fitWidth": "Szélességhez igazítás",
+    "image.viewer.fitHeight": "Magassághoz igazítás",
     "image.viewer.imageCopied": "Kép másolva",
     "image.viewer.imageViewer": "Képnézegető",
     "image.viewer.imageZoom": "Kép nagyítása",

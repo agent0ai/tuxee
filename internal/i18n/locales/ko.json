@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "이미지를 표시할 수 없습니다",
     "image.viewer.copyImageToClipboard": "이미지를 클립보드에 복사",
     "image.viewer.fitImage": "이미지 맞춤",
+    "image.viewer.fitWidth": "너비에 맞추기",
+    "image.viewer.fitHeight": "높이에 맞추기",
     "image.viewer.imageCopied": "이미지가 복사되었습니다.",
     "image.viewer.imageViewer": "이미지 뷰어",
     "image.viewer.imageZoom": "이미지 줌",

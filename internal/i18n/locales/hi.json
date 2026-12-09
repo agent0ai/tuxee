@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "छवि प्रदर्शित नहीं कर सकता",
     "image.viewer.copyImageToClipboard": "छवि को क्लिपबोर्ड पर कॉपी करें",
     "image.viewer.fitImage": "तस्वीर लगाओ",
+    "image.viewer.fitWidth": "चौड़ाई में फ़िट करें",
+    "image.viewer.fitHeight": "ऊँचाई में फ़िट करें",
     "image.viewer.imageCopied": "छवि कॉपी की गई",
     "image.viewer.imageViewer": "छवि दर्शक",
     "image.viewer.imageZoom": "छवि ज़ूम",

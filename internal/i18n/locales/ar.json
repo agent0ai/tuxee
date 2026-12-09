@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "لا يمكن عرض الصورة",
     "image.viewer.copyImageToClipboard": "نسخ الصورة إلى الحافظة",
     "image.viewer.fitImage": "صورة مناسبة",
+    "image.viewer.fitWidth": "ملاءمة العرض",
+    "image.viewer.fitHeight": "ملاءمة الارتفاع",
     "image.viewer.imageCopied": "تم نسخ الصورة",
     "image.viewer.imageViewer": "عارض الصور",
     "image.viewer.imageZoom": "تكبير الصورة",

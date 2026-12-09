@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Cannot display image",
     "image.viewer.copyImageToClipboard": "Copy image to clipboard",
     "image.viewer.fitImage": "Fit image",
+    "image.viewer.fitWidth": "Fit width",
+    "image.viewer.fitHeight": "Fit height",
     "image.viewer.imageCopied": "Image copied",
     "image.viewer.imageViewer": "Image viewer",
     "image.viewer.imageZoom": "Image zoom",

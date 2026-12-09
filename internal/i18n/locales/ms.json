@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Tidak dapat memaparkan imej",
     "image.viewer.copyImageToClipboard": "Salin imej ke papan keratan",
     "image.viewer.fitImage": "Muatkan imej",
+    "image.viewer.fitWidth": "Muat ikut lebar",
+    "image.viewer.fitHeight": "Muat ikut tinggi",
     "image.viewer.imageCopied": "Imej disalin",
     "image.viewer.imageViewer": "Pemapar imej",
     "image.viewer.imageZoom": "Zum imej",

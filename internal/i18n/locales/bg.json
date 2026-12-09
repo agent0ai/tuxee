@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Не може да се покаже изображение",
     "image.viewer.copyImageToClipboard": "Копирайте изображението в клипборда",
     "image.viewer.fitImage": "Подходящо изображение",
+    "image.viewer.fitWidth": "Побери по ширина",
+    "image.viewer.fitHeight": "Побери по височина",
     "image.viewer.imageCopied": "Изображението е копирано",
     "image.viewer.imageViewer": "Преглед на изображения",
     "image.viewer.imageZoom": "Увеличение на изображението",

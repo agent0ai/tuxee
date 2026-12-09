@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "无法显示图像",
     "image.viewer.copyImageToClipboard": "将图像复制到剪贴板",
     "image.viewer.fitImage": "适应窗口",
+    "image.viewer.fitWidth": "适应宽度",
+    "image.viewer.fitHeight": "适应高度",
     "image.viewer.imageCopied": "图像已复制",
     "image.viewer.imageViewer": "图片浏览器",
     "image.viewer.imageZoom": "图像缩放",

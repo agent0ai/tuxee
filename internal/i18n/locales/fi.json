@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Kuvaa ei voi näyttää",
     "image.viewer.copyImageToClipboard": "Kopioi kuva leikepöydälle",
     "image.viewer.fitImage": "Sovita kuva",
+    "image.viewer.fitWidth": "Sovita leveyteen",
+    "image.viewer.fitHeight": "Sovita korkeuteen",
     "image.viewer.imageCopied": "Kuva kopioitu",
     "image.viewer.imageViewer": "Kuvan katseluohjelma",
     "image.viewer.imageZoom": "Kuvan zoomaus",

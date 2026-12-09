@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "ไม่สามารถแสดงภาพได้",
     "image.viewer.copyImageToClipboard": "คัดลอกรูปภาพไปยังคลิปบอร์ด",
     "image.viewer.fitImage": "พอดีภาพ",
+    "image.viewer.fitWidth": "พอดีความกว้าง",
+    "image.viewer.fitHeight": "พอดีความสูง",
     "image.viewer.imageCopied": "คัดลอกรูปภาพแล้ว",
     "image.viewer.imageViewer": "โปรแกรมดูรูปภาพ",
     "image.viewer.imageZoom": "ซูมภาพ",

@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Obrázek nelze zobrazit",
     "image.viewer.copyImageToClipboard": "Kopírovat obrázek do schránky",
     "image.viewer.fitImage": "Přizpůsobit obrázek",
+    "image.viewer.fitWidth": "Přizpůsobit šířce",
+    "image.viewer.fitHeight": "Přizpůsobit výšce",
     "image.viewer.imageCopied": "Obrázek zkopírován",
     "image.viewer.imageViewer": "Prohlížeč obrázků",
     "image.viewer.imageZoom": "Přiblížení obrázku",

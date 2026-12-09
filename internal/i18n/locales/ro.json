@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Nu se poate afișa imaginea",
     "image.viewer.copyImageToClipboard": "Copiați imaginea în clipboard",
     "image.viewer.fitImage": "Imaginea potrivită",
+    "image.viewer.fitWidth": "Potrivește la lățime",
+    "image.viewer.fitHeight": "Potrivește la înălțime",
     "image.viewer.imageCopied": "Imaginea a fost copiată",
     "image.viewer.imageViewer": "Vizualizator de imagini",
     "image.viewer.imageZoom": "Zoom imagine",

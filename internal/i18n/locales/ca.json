@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "No es pot mostrar la imatge",
     "image.viewer.copyImageToClipboard": "Copia la imatge al porta-retalls",
     "image.viewer.fitImage": "Ajusta la imatge",
+    "image.viewer.fitWidth": "Ajusta a l’amplada",
+    "image.viewer.fitHeight": "Ajusta a l’alçada",
     "image.viewer.imageCopied": "S'ha copiat la imatge",
     "image.viewer.imageViewer": "Visor d'imatges",
     "image.viewer.imageZoom": "Zoom de la imatge",

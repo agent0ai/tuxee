@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "לא ניתן להציג תמונה",
     "image.viewer.copyImageToClipboard": "העתק תמונה ללוח",
     "image.viewer.fitImage": "תמונה בהתאמה",
+    "image.viewer.fitWidth": "התאמה לרוחב",
+    "image.viewer.fitHeight": "התאמה לגובה",
     "image.viewer.imageCopied": "התמונה הועתקה",
     "image.viewer.imageViewer": "מציג תמונות",
     "image.viewer.imageZoom": "זום תמונה",

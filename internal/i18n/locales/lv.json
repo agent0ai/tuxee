@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Nevar parādīt attēlu",
     "image.viewer.copyImageToClipboard": "Kopēt attēlu starpliktuvē",
     "image.viewer.fitImage": "Pielāgot attēlu",
+    "image.viewer.fitWidth": "Pielāgot platumam",
+    "image.viewer.fitHeight": "Pielāgot augstumam",
     "image.viewer.imageCopied": "Attēls nokopēts",
     "image.viewer.imageViewer": "Attēlu skatītājs",
     "image.viewer.imageZoom": "Attēla tālummaiņa",

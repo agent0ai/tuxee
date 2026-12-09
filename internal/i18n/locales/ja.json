@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "画像を表示できません",
     "image.viewer.copyImageToClipboard": "画像をクリップボードにコピー",
     "image.viewer.fitImage": "ウィンドウに合わせる",
+    "image.viewer.fitWidth": "幅に合わせる",
+    "image.viewer.fitHeight": "高さに合わせる",
     "image.viewer.imageCopied": "画像をコピーしました",
     "image.viewer.imageViewer": "画像ビューア",
     "image.viewer.imageZoom": "画像のズーム",

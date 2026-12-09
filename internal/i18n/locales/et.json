@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Pilti ei saa kuvada",
     "image.viewer.copyImageToClipboard": "Kopeeri pilt lõikelauale",
     "image.viewer.fitImage": "Mahuta pilt",
+    "image.viewer.fitWidth": "Mahuta laiusesse",
+    "image.viewer.fitHeight": "Mahuta kõrgusesse",
     "image.viewer.imageCopied": "Pilt kopeeritud",
     "image.viewer.imageViewer": "Pildivaatur",
     "image.viewer.imageZoom": "Pildi suum",

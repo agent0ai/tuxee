@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Get ekki birt mynd",
     "image.viewer.copyImageToClipboard": "Afritaðu mynd á klemmuspjald",
     "image.viewer.fitImage": "Passa mynd",
+    "image.viewer.fitWidth": "Laga að breidd",
+    "image.viewer.fitHeight": "Laga að hæð",
     "image.viewer.imageCopied": "Mynd afrituð",
     "image.viewer.imageViewer": "Myndaskoðari",
     "image.viewer.imageZoom": "Myndaðdráttur",

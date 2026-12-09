@@ -1,9 +1,10 @@
 import { t } from './i18n';
-import { button, el, notify } from './ui';
+import { button, el, icon, notify } from './ui';
 
 export const isImage = (name: string) => /\.(a?png|jpe?g|jfif|gif|webp|avif|bmp|ico|svg)$/i.test(name);
 // SVGs without width/height attributes have no intrinsic size in some browsers.
 const fallbackSize = 1024;
+type FitMode = 'full' | 'other';
 
 export class ImageViewer {
     readonly controls = el('div', 'image-controls');
@@ -16,10 +17,11 @@ export class ImageViewer {
     private actual = button(t("image.viewer.actualSize"), undefined, () => this.zoomTo(1), 'image-scale');
     private into = button(t("image.viewer.zoomIn"), 'ZoomIn', () => this.zoomTo(this.scale * 1.25));
     private fitButton = button(t("image.viewer.fitImage"), 'Scan', () => this.fit());
+    private otherFitButton = button(t("image.viewer.fitWidth"), 'MoveHorizontal', () => this.fit('other'), 'image-fit-other');
     private events = new AbortController();
-    private resize = new ResizeObserver(() => { if (this.fitted) this.fit(); else this.render(); });
+    private resize = new ResizeObserver(() => { if (this.fitMode) this.fit(this.fitMode); else this.render(); });
     private scale = 1;
-    private fitted = true;
+    private fitMode: FitMode | undefined = 'full';
     private ready = false;
     private gestureScale?: number;
     private drag?: { id: number; x: number; y: number; left: number; top: number };
@@ -27,8 +29,8 @@ export class ImageViewer {
     constructor(host: HTMLElement, url: string, name: string) {
         const signal = this.events.signal;
         this.controls.setAttribute('role', 'group'); this.controls.setAttribute('aria-label', t("image.viewer.imageZoom"));
-        this.controls.append(this.out, this.actual, this.into, this.fitButton);
-        for (const control of [this.out, this.actual, this.into, this.fitButton]) control.disabled = true;
+        this.controls.append(this.out, this.actual, this.into, this.fitButton, this.otherFitButton);
+        for (const control of [this.out, this.actual, this.into, this.fitButton, this.otherFitButton]) control.disabled = true;
         if (this.copyButton) this.copyButton.disabled = true;
         this.actual.textContent = '—';
         this.viewport.tabIndex = 0;
@@ -38,7 +40,7 @@ export class ImageViewer {
         this.stage.append(this.image); this.viewport.append(this.stage); host.append(this.viewport);
         this.image.addEventListener('load', () => {
             this.ready = true; this.viewport.dataset.ready = 'true';
-            this.actual.disabled = this.fitButton.disabled = false; this.fit();
+            this.actual.disabled = this.fitButton.disabled = this.otherFitButton.disabled = false; this.fit();
             if (this.copyButton) this.copyButton.disabled = false;
         }, { signal });
         this.image.addEventListener('error', () => {
@@ -82,7 +84,7 @@ export class ImageViewer {
         window.addEventListener('blur', () => { this.endDrag(); this.gestureScale = undefined; }, { signal });
         this.viewport.addEventListener('dblclick', event => {
             event.preventDefault();
-            if (this.fitted) this.zoomTo(Math.max(1, this.scale * 2), event.clientX, event.clientY);
+            if (this.fitMode === 'full') this.zoomTo(Math.max(1, this.scale * 2), event.clientX, event.clientY);
             else this.fit();
         }, { signal });
         this.viewport.addEventListener('keydown', event => {
@@ -97,8 +99,11 @@ export class ImageViewer {
     }
     private get width() { return this.image.naturalWidth || fallbackSize; }
     private get height() { return this.image.naturalHeight || fallbackSize; }
+    // Choose the fit axis from the viewport box, which doesn't change when scrollbars appear.
+    private get widthScale() { return this.viewport.offsetWidth / this.width; }
+    private get heightScale() { return this.viewport.offsetHeight / this.height; }
     private fitScale() {
-        return Math.min(1, this.viewport.clientWidth / this.width, this.viewport.clientHeight / this.height);
+        return Math.min(1, this.widthScale, this.heightScale);
     }
     private async copy() {
         if (!this.ready || !this.copyButton) return;
@@ -117,13 +122,27 @@ export class ImageViewer {
             if (!this.events.signal.aborted) this.copyButton.disabled = false;
         }
     }
-    private fit() {
+    private fit(mode: FitMode = 'full') {
         if (!this.ready || !this.viewport.clientWidth || !this.viewport.clientHeight) return;
-        this.fitted = true; this.scale = this.fitScale(); this.render();
+        this.fitMode = mode;
+        this.scale = mode === 'full' ? this.fitScale() : Math.min(16, Math.max(this.widthScale, this.heightScale));
+        this.render();
+        if (mode === 'other') {
+            const availableScale = this.widthScale >= this.heightScale ? this.viewport.clientWidth / this.width : this.viewport.clientHeight / this.height;
+            if (availableScale < this.scale) { this.scale = availableScale; this.render(); }
+        }
         this.viewport.scrollLeft = this.viewport.scrollTop = 0;
     }
     private render() {
         if (!this.ready) return;
+        const fitWidth = this.widthScale >= this.heightScale;
+        const axis = fitWidth ? 'width' : 'height';
+        if (this.otherFitButton.dataset.axis !== axis) {
+            this.otherFitButton.dataset.axis = axis;
+            this.otherFitButton.title = fitWidth ? t("image.viewer.fitWidth") : t("image.viewer.fitHeight");
+            this.otherFitButton.setAttribute('aria-label', this.otherFitButton.title);
+            this.otherFitButton.replaceChildren(icon(fitWidth ? 'MoveHorizontal' : 'MoveVertical'));
+        }
         this.stage.style.width = this.image.style.width = `${this.width * this.scale}px`;
         this.stage.style.height = this.image.style.height = `${this.height * this.scale}px`;
         const percent = this.scale * 100;
@@ -139,7 +158,7 @@ export class ImageViewer {
         const x = clientX === undefined ? this.viewport.clientWidth / 2 : clientX - viewport.left;
         const y = clientY === undefined ? this.viewport.clientHeight / 2 : clientY - viewport.top;
         const imageX = (viewport.left + x - image.left) / this.scale, imageY = (viewport.top + y - image.top) / this.scale;
-        this.fitted = false; this.scale = scale; this.render();
+        this.fitMode = undefined; this.scale = scale; this.render();
         this.viewport.scrollLeft = imageX * scale + Math.max(0, (this.viewport.clientWidth - this.width * scale) / 2) - x;
         this.viewport.scrollTop = imageY * scale + Math.max(0, (this.viewport.clientHeight - this.height * scale) / 2) - y;
     }

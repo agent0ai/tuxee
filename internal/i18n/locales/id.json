@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Tidak dapat menampilkan gambar",
     "image.viewer.copyImageToClipboard": "Salin gambar ke papan klip",
     "image.viewer.fitImage": "Sesuai gambar",
+    "image.viewer.fitWidth": "Paskan lebar",
+    "image.viewer.fitHeight": "Paskan tinggi",
     "image.viewer.imageCopied": "Gambar disalin",
     "image.viewer.imageViewer": "Penampil gambar",
     "image.viewer.imageZoom": "Pembesaran gambar",

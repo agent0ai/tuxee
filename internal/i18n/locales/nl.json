@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Kan afbeelding niet weergeven",
     "image.viewer.copyImageToClipboard": "Kopieer afbeelding naar klembord",
     "image.viewer.fitImage": "Passend beeld",
+    "image.viewer.fitWidth": "Pas aan breedte aan",
+    "image.viewer.fitHeight": "Pas aan hoogte aan",
     "image.viewer.imageCopied": "Afbeelding gekopieerd",
     "image.viewer.imageViewer": "Afbeeldingsviewer",
     "image.viewer.imageZoom": "Beeldzoom",

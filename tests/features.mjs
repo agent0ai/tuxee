@@ -290,7 +290,8 @@ try{
  await row('photo-a.png').locator('.file-name').dblclick();await page.waitForFunction(()=>document.querySelector('.file-image')?.naturalWidth===1);
  const toolbar=file.locator('.inspector-toolbar');
  assert.equal(await file.locator('.inspector-position').textContent(),'2/5');
- assert.deepEqual(await toolbar.locator('button').evaluateAll(nodes=>nodes.map(node=>node.title)),['Back to files','Previous file','Next file','Zoom out','Actual size (100%)','Zoom in','Fit image','Copy image to clipboard','Download file','File tools']);
+ await file.locator('.image-fit-other[data-axis=height]').waitFor();
+ assert.deepEqual(await toolbar.locator('button').evaluateAll(nodes=>nodes.map(node=>node.title)),['Back to files','Previous file','Next file','Zoom out','Actual size (100%)','Zoom in','Fit image','Fit height','Copy image to clipboard','Download file','File tools']);
  assert.equal(await toolbar.getByRole('button',{name:'Back to files',exact:true}).locator('svg path').count(),2);
  assert.equal(await toolbar.getByRole('button',{name:'Previous file',exact:true}).locator('svg path').getAttribute('d'),'m15 18-6-6 6-6');
  assert.equal(await toolbar.getByRole('button',{name:'Next file',exact:true}).locator('svg path').getAttribute('d'),'m9 18 6-6-6-6');
@@ -308,6 +309,22 @@ try{
  const imageViewport=file.locator('.image-viewport'),image=file.locator('.file-image');
  assert.equal(await file.locator('.inspector-position').textContent(),'4/5');
  assert.ok(await image.evaluate(node=>node.width<=node.parentElement.parentElement.clientWidth+1&&node.height<=node.parentElement.parentElement.clientHeight+1));
+ const imageFitViewport = page.viewportSize();
+ const otherFit = file.locator('.image-fit-other');
+ const fillsAxis = (axis) => imageViewport.evaluate((viewport, axis) => {
+  const { width, height } = viewport.querySelector('img').getBoundingClientRect();
+  return axis === 'width' ? Math.abs(width - viewport.clientWidth) <= 1 && height > viewport.clientHeight
+   : Math.abs(height - viewport.clientHeight) <= 1 && width > viewport.clientWidth;
+ }, axis);
+ await file.locator('.image-fit-other[data-axis=height]').waitFor();
+ await otherFit.click();
+ assert.ok(await fillsAxis('height'), 'Fit height fills the viewport and keeps horizontal panning');
+ await page.setViewportSize({ width: imageFitViewport.width, height: 600 });
+ await file.locator('.image-fit-other[data-axis=width]').waitFor();
+ assert.equal(await otherFit.getAttribute('aria-label'), 'Fit width');
+ assert.ok(await fillsAxis('width'), 'the selected fit follows the viewport and keeps vertical panning');
+ await page.setViewportSize(imageFitViewport);
+ await file.locator('.image-fit-other[data-axis=height]').waitFor();
  await file.getByRole('button',{name:'Actual size (100%)',exact:true}).click();assert.equal(await file.locator('.image-scale').textContent(),'100%');
  await file.getByRole('button',{name:'Zoom in',exact:true}).click();await file.getByRole('button',{name:'Zoom in',exact:true}).click();
  assert.ok(await imageViewport.evaluate(node=>node.scrollWidth>node.clientWidth&&node.scrollHeight>node.clientHeight));
@@ -354,6 +371,11 @@ try{
   await page.setViewportSize({width,height:844});await page.waitForTimeout(300);
   assert.ok(await toolbar.evaluate(node=>node.scrollWidth<=node.clientWidth+1));
   assert.ok(await toolbar.getByRole('button',{name:'Back to files',exact:true}).isVisible());if(await toolbar.getByRole('button',{name:'File tools',exact:true}).isVisible()){await toolbar.getByRole('button',{name:'File tools',exact:true}).click();assert.ok(await page.getByRole('dialog',{name:'File tools',exact:true}).getByRole('button',{name:'Download file',exact:true}).isVisible());await page.keyboard.press('Escape');}
+  if (!await otherFit.isVisible()) {
+   await toolbar.getByRole('button',{name:'File tools',exact:true}).click();
+   await page.getByRole('dialog',{name:'File tools',exact:true}).getByRole('button',{name:'Fit height',exact:true}).click();
+   assert.ok(await fillsAxis('height'), 'Fit height works from File tools');
+  }
   await page.screenshot({path:`test-results/features-image-toolbar-${width}.png`});
   if(width===320){await toggleTheme(page);await page.waitForTimeout(200);await page.screenshot({path:'test-results/features-image-toolbar-light.png'});await toggleTheme(page);}
  }

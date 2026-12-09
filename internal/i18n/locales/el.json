@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Δεν είναι δυνατή η εμφάνιση της εικόνας",
     "image.viewer.copyImageToClipboard": "Αντιγραφή εικόνας στο πρόχειρο",
     "image.viewer.fitImage": "Κατάλληλη εικόνα",
+    "image.viewer.fitWidth": "Προσαρμογή στο πλάτος",
+    "image.viewer.fitHeight": "Προσαρμογή στο ύψος",
     "image.viewer.imageCopied": "Η εικόνα αντιγράφηκε",
     "image.viewer.imageViewer": "Προβολή εικόνων",
     "image.viewer.imageZoom": "Ζουμ εικόνας",

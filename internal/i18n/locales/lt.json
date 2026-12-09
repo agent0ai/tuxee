@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Negalima rodyti vaizdo",
     "image.viewer.copyImageToClipboard": "Nukopijuokite vaizdą į mainų sritį",
     "image.viewer.fitImage": "Tinkamas vaizdas",
+    "image.viewer.fitWidth": "Talpinti pagal plotį",
+    "image.viewer.fitHeight": "Talpinti pagal aukštį",
     "image.viewer.imageCopied": "Vaizdas nukopijuotas",
     "image.viewer.imageViewer": "Vaizdų peržiūros priemonė",
     "image.viewer.imageZoom": "Vaizdo priartinimas",

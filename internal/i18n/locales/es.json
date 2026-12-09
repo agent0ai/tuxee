@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "No se puede mostrar la imagen",
     "image.viewer.copyImageToClipboard": "Copiar imagen al portapapeles",
     "image.viewer.fitImage": "Ajustar imagen",
+    "image.viewer.fitWidth": "Ajustar al ancho",
+    "image.viewer.fitHeight": "Ajustar al alto",
     "image.viewer.imageCopied": "Imagen copiada",
     "image.viewer.imageViewer": "Visor de imágenes",
     "image.viewer.imageZoom": "Ampliar imagen",

@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Kan ikke vise billede",
     "image.viewer.copyImageToClipboard": "Kopier billede til udklipsholder",
     "image.viewer.fitImage": "Tilpas billede",
+    "image.viewer.fitWidth": "Tilpas til bredden",
+    "image.viewer.fitHeight": "Tilpas til højden",
     "image.viewer.imageCopied": "Billedet er kopieret",
     "image.viewer.imageViewer": "Billedfremviser",
     "image.viewer.imageZoom": "Billedzoom",

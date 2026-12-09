@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "無法顯示圖片",
     "image.viewer.copyImageToClipboard": "複製圖片到剪貼簿",
     "image.viewer.fitImage": "縮放以符合視窗",
+    "image.viewer.fitWidth": "符合寬度",
+    "image.viewer.fitHeight": "符合高度",
     "image.viewer.imageCopied": "圖片已複製",
     "image.viewer.imageViewer": "圖片檢視器",
     "image.viewer.imageZoom": "圖片縮放",

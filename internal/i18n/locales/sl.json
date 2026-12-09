@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Slike ni mogoče prikazati",
     "image.viewer.copyImageToClipboard": "Kopiraj sliko v odložišče",
     "image.viewer.fitImage": "Primerna slika",
+    "image.viewer.fitWidth": "Prilagodi širini",
+    "image.viewer.fitHeight": "Prilagodi višini",
     "image.viewer.imageCopied": "Slika je kopirana",
     "image.viewer.imageViewer": "Pregledovalnik slik",
     "image.viewer.imageZoom": "Povečava slike",

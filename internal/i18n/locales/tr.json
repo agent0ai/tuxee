@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Resim görüntülenemiyor",
     "image.viewer.copyImageToClipboard": "Resmi panoya kopyala",
     "image.viewer.fitImage": "Resmi sığdır",
+    "image.viewer.fitWidth": "Genişliğe sığdır",
+    "image.viewer.fitHeight": "Yüksekliğe sığdır",
     "image.viewer.imageCopied": "Resim kopyalandı",
     "image.viewer.imageViewer": "Resim görüntüleyici",
     "image.viewer.imageZoom": "Görüntü yakınlaştırma",

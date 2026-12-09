@@ -646,6 +646,8 @@
     "image.viewer.cannotDisplayImage": "Kan inte visa bilden",
     "image.viewer.copyImageToClipboard": "Kopiera bilden till urklipp",
     "image.viewer.fitImage": "Anpassa bild",
+    "image.viewer.fitWidth": "Anpassa till bredd",
+    "image.viewer.fitHeight": "Anpassa till höjd",
     "image.viewer.imageCopied": "Bilden kopierad",
     "image.viewer.imageViewer": "Bildvisare",
     "image.viewer.imageZoom": "Bildzoom",
