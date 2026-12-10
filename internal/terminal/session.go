@@ -38,6 +38,7 @@ type Event struct {
 	Message    string          `json:"message,omitempty"`
 	Background string          `json:"background,omitempty"`
 	Foreground string          `json:"foreground,omitempty"`
+	Clipboard  uint64          `json:"clipboard,omitempty"`
 }
 
 // Bytes charges live output; serialized snapshots use separate recovery admission.
@@ -908,6 +909,12 @@ func (s *Session) watchDisplay() {
 			return
 		case <-s.exited:
 			return
+		case version := <-s.Display.ClipboardUpdates:
+			s.mu.Lock()
+			if controller := s.views[s.controller]; !s.closed && controller != nil {
+				s.sendLocked(controller, Event{Type: "clipboard", Clipboard: version})
+			}
+			s.mu.Unlock()
 		case <-s.Display.Changes:
 			s.mu.Lock()
 			if !s.closed && len(s.views) != 0 {

@@ -1,5 +1,5 @@
 import { t } from './i18n';
-import { APIError } from './ui';
+import { APIError, el, modal } from './ui';
 import { id } from './model';
 import { shellPaths, type DraggedFile } from './file-drag';
 
@@ -11,6 +11,24 @@ const changed = (path?: string) => window.dispatchEvent(new CustomEvent('tuxee-f
 export function clearFileCut() { if (pendingCut) { pendingCut = undefined; changed(); } }
 export function isFileCut(path: string, uid: number) { return pendingCut?.data.uid === uid && pendingCut.remaining.has(path); }
 for (const type of ['copy', 'cut']) document.addEventListener(type, clearFileCut);
+
+export function copyClipboardText(text: string, copied: () => void): (() => void) | undefined {
+    let written = false;
+    const write = (event: ClipboardEvent) => {
+        if (!event.clipboardData) return;
+        event.preventDefault(); event.stopImmediatePropagation();
+        event.clipboardData.setData('text/plain', text); written = true;
+    };
+    document.addEventListener('copy', write, { capture: true });
+    try { document.execCommand('copy'); }
+    finally { document.removeEventListener('copy', write, true); }
+    if (written) { clearFileCut(); copied(); return; }
+    const input = el('textarea'); input.value = text; input.readOnly = true;
+    input.setAttribute('aria-label', t("display.clipboard.textToCopy"));
+    const { close } = modal(t("display.clipboard.copyToDevice"), input);
+    input.focus(); input.select();
+    return close;
+}
 
 export function fileClipboardContent(files: DraggedFile[], uid: number, cut = false) {
     if (!files.length) throw new Error(t("file.clipboard.selectFilesFirst"));

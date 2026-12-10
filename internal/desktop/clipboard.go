@@ -47,6 +47,7 @@ type selectionKey struct {
 // access occurs here: file references are consumed under the receiving app's UID.
 type clipboard struct {
 	x                  *xgb.Conn
+	display            *Display
 	root, window       xproto.Window
 	atoms              map[string]xproto.Atom
 	mu                 sync.Mutex
@@ -61,8 +62,8 @@ type clipboard struct {
 	done               chan struct{}
 }
 
-func newClipboard(x *xgb.Conn) (*clipboard, error) {
-	c := &clipboard{x: x, root: xproto.Setup(x).DefaultScreen(x).Root, atoms: map[string]xproto.Atom{},
+func newClipboard(x *xgb.Conn, display *Display) (*clipboard, error) {
+	c := &clipboard{x: x, display: display, root: xproto.Setup(x).DefaultScreen(x).Root, atoms: map[string]xproto.Atom{},
 		subscribers: map[chan ClipboardChange]bool{}, requests: map[xproto.Window]chan xgb.Event{}, sending: map[selectionKey]*selectionTransfer{},
 		readGate: make(chan struct{}, 1), dropGate: make(chan struct{}, 1), done: make(chan struct{})}
 	for _, name := range []string{"CLIPBOARD", "TARGETS", "TIMESTAMP", "MULTIPLE", "ATOM_PAIR", "INCR", "UTF8_STRING", "TEXT", "STRING", "text/plain", "text/plain;charset=utf-8", "image/png", "text/uri-list", "x-special/gnome-copied-files", "_TUXEE_SELECTION", "XdndAware", "XdndProxy", "XdndEnter", "XdndPosition", "XdndStatus", "XdndLeave", "XdndDrop", "XdndFinished", "XdndSelection", "XdndActionCopy"} {
@@ -154,7 +155,7 @@ func (c *clipboard) event(event xgb.Event) {
 		if e.Selection != c.atoms["CLIPBOARD"] {
 			return
 		}
-		c.change = ClipboardChange{Version: c.change.Version + 1, Local: e.Owner == c.window || e.Owner == 0}
+		c.change = ClipboardChange{Version: c.display.clipboardVersion.Add(1), Local: e.Owner == c.window || e.Owner == 0}
 		c.stamp = e.SelectionTimestamp
 		if e.Owner != c.window {
 			// A newer browser paste may already own the selection while this
@@ -170,6 +171,17 @@ func (c *clipboard) event(event xgb.Event) {
 			default:
 			}
 			ch <- c.change
+		}
+		if !c.change.Local {
+			updates := c.display.ClipboardUpdates
+			select {
+			case <-updates:
+			default:
+			}
+			select {
+			case updates <- c.change.Version:
+			default:
+			}
 		}
 	case xproto.SelectionRequestEvent:
 		c.serve(e)
@@ -373,7 +385,7 @@ func (d *Display) SetClipboard(data ClipboardData) error {
 	return xproto.SetSelectionOwnerChecked(c.x, c.window, c.atoms["CLIPBOARD"], xproto.TimeCurrentTime).Check()
 }
 
-func (d *Display) ReadClipboard(ctx context.Context, version uint64) (ClipboardData, error) {
+func (d *Display) ReadClipboard(ctx context.Context, version uint64, textOnly bool) (ClipboardData, error) {
 	c, err := d.clipboard()
 	if err != nil {
 		return ClipboardData{}, err
@@ -402,7 +414,11 @@ func (d *Display) ReadClipboard(ctx context.Context, version uint64) (ClipboardD
 		has[xproto.Atom(xgb.Get32(targets[i:]))] = true
 	}
 	var result ClipboardData
-	for _, name := range []string{"x-special/gnome-copied-files", "text/uri-list", "image/png", "UTF8_STRING", "text/plain;charset=utf-8", "text/plain", "TEXT", "STRING"} {
+	formats := []string{"x-special/gnome-copied-files", "text/uri-list", "image/png", "UTF8_STRING", "text/plain;charset=utf-8", "text/plain", "TEXT", "STRING"}
+	if textOnly {
+		formats = formats[3:]
+	}
+	for _, name := range formats {
 		if !has[c.atoms[name]] {
 			continue
 		}

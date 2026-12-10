@@ -110,11 +110,11 @@ func TestNativeClipboard(t *testing.T) {
 			t.Fatal("no clipboard notification")
 		}
 	}
-	data, err := d.ReadClipboard(context.Background(), revision)
+	data, err := d.ReadClipboard(context.Background(), revision, false)
 	if err != nil || !bytes.Equal(data.PNG, pngBytes) {
 		t.Fatalf("incremental receive: bytes=%d err=%v", len(data.PNG), err)
 	}
-	if _, err = d.ReadClipboard(context.Background(), revision+1); err == nil {
+	if _, err = d.ReadClipboard(context.Background(), revision+1, false); err == nil {
 		t.Fatal("stale clipboard version accepted")
 	}
 	if err = d.SetClipboard(ClipboardData{Files: []string{"/tmp/space and 日.txt", "/tmp/a\nb"}}); err != nil {
@@ -135,7 +135,7 @@ func TestNativeClipboard(t *testing.T) {
 	c.data = map[xproto.Atom][]byte{c.atoms["text/uri-list"]: []byte("https://example.com/\r\n"), c.atoms["UTF8_STRING"]: []byte("https://example.com/")}
 	version := c.change.Version
 	c.mu.Unlock()
-	data, err = d.ReadClipboard(context.Background(), version)
+	data, err = d.ReadClipboard(context.Background(), version, false)
 	if err != nil || data.Text != "https://example.com/" || data.Files != nil {
 		t.Fatalf("copied link mistaken for files: %+v %v", data, err)
 	}

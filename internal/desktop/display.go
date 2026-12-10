@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"sync"
+	"sync/atomic"
 	"time"
 	"tuxee/internal/i18n"
 	"tuxee/internal/keeper"
@@ -31,6 +32,7 @@ type State struct {
 // Display owns a terminal's stable X endpoint; preparing one starts no processes.
 type Display struct {
 	Changes              chan struct{}
+	ClipboardUpdates     chan uint64
 	Env                  []string
 	Address, Password    string
 	user                 identity.User
@@ -48,6 +50,7 @@ type Display struct {
 	x                    *xgb.Conn
 	windows              *windowManager
 	idle                 *time.Timer
+	clipboardVersion     atomic.Uint64
 	keeper               *keeper.Client
 }
 
@@ -68,7 +71,7 @@ func prepare(user identity.User, owner *keeper.Client) (*Display, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &Display{Changes: make(chan struct{}, 1), user: user, dir: dir, keeper: owner}
+	d := &Display{Changes: make(chan struct{}, 1), ClipboardUpdates: make(chan uint64, 1), user: user, dir: dir, keeper: owner}
 	d.ctx, d.cancel = context.WithCancel(context.Background())
 	ok := false
 	defer func() {

@@ -4,6 +4,7 @@ import { TerminalInputDraft } from './terminal-draft';
 import { Terminal } from '@xterm/xterm';
 import { installTerminalView, installTerminalMetrics, installTerminalUnicode, installTerminalResize, terminalDimensions, restoreTerminal, terminalTheme, setTerminalBackground, retainedScrollback, MAX_SNAPSHOT_BYTES } from './terminal/state';
 import { installTerminalTouch } from './terminal/interaction';
+import { installTerminalClipboard } from './terminal/clipboard';
 import { installTerminalLinks, terminalLink } from './terminal/paths';
 import { api, APIError, button, el, notify, ask, popover, confirmAction, focusPanelChrome } from './ui';
 import { registerFileDrop, registerUploadInput, setDropFeedback, shellPaths, animateFileDrop, type DraggedFile } from './file-drag';
@@ -91,6 +92,7 @@ export class TerminalView implements View {
     private loadHistory: (terminal: string) => Promise<void>;
     private cancelDrawerResize?: () => void;
     private closeText = () => {};
+    private clipboard: ReturnType<typeof installTerminalClipboard>;
     private rendering = el('div', 'terminal-rendering', t("term.loading"));
     private renderingStarted = performance.now();
     private renderingTimer?: ReturnType<typeof setTimeout>;
@@ -385,6 +387,8 @@ export class TerminalView implements View {
         });
         installTerminalTouch(this.term, this.events.signal);
         this.display = new TerminalDisplay(root, this.terminalPane, () => this.panel.terminal, () => { this.resize(); this.focusInput(); }, this.hooks.user);
+        this.clipboard = installTerminalClipboard(this.term, root, () =>
+            this.canUpload() && this.socket?.readyState === WebSocket.OPEN && !this.display.visible, this.events.signal);
         focusPanelChrome(root, () => { if (this.display.visible) this.display.focusContent(); else this.focusInput(); }, this.events.signal);
         this.term.onData(data => this.input(data));
         this.term.onBinary(data => this.input(data, true));
@@ -653,6 +657,7 @@ export class TerminalView implements View {
         const previous = this.socket; this.socket = undefined; previous?.close();
         this.ready = false;
         this.closeText();
+        this.clipboard.clear();
         clearTimeout(this.renderingTimer); this.renderingTimer = undefined;
         this.renderingStarted = performance.now();
         this.rendering.style.backgroundColor = getComputedStyle(this.term.element!).backgroundColor;
@@ -720,6 +725,7 @@ export class TerminalView implements View {
                         if (typeof value.control !== 'boolean') throw Error(t("term.invalidTerminalControlState"));
                         this.controller = value.control;
                         if (!this.controller) {
+                            this.clipboard.clear();
                             if (this.pendingBytes) this.notice(t("term.controlMovedCheckYourLastInputBeforeContinuing"));
                             this.uncertainInput ||= this.pendingBytes > 0;
                             this.queue = []; this.pendingBytes = this.inFlight.reduce((sum, bytes) => sum + bytes, 0);
@@ -729,9 +735,13 @@ export class TerminalView implements View {
                         if (!Number.isInteger(value.columns) || value.columns < 2 || value.columns > 500 ||
                             !Number.isInteger(value.rows) || value.rows < 1 || value.rows > 200) throw Error(t("term.invalidTerminalSize"));
                         break;
-                    case 'exit': this.ended = true; this.display.update(); break;
-                    case 'closed': this.ended = true; void this.showArchive(terminal).catch(this.notice); return;
+                    case 'exit': this.ended = true; this.clipboard.clear(); this.display.update(); break;
+                    case 'closed': this.ended = true; this.clipboard.clear(); void this.showArchive(terminal).catch(this.notice); return;
                     case 'display': break;
+                    case 'clipboard':
+                        if (!Number.isSafeInteger(value.clipboard) || value.clipboard < 1) throw Error(t("term.invalidTerminalMessage"));
+                        this.clipboard.nativeCopy(terminal, value.clipboard);
+                        break;
                     case 'background':
                         for (const color of [value.background, value.foreground]) if (color !== undefined && (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color))) throw Error(t("term.invalidTerminalColor"));
                         break;
@@ -797,6 +807,7 @@ export class TerminalView implements View {
             if (this.disposed || this.socket !== ws)
                 return;
             this.clearProbe();
+            this.clipboard.clear();
             this.socket = undefined; this.ready = false; this.discardInput();
             if (this.ended) {
                 this.state('ended');

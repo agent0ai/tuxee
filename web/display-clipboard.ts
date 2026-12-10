@@ -1,8 +1,8 @@
 import { t } from './i18n';
 import type RFB from './vendor/novnc/core/rfb';
 import { isMac, isIOS } from './vendor/novnc/core/util/browser';
-import { api, button, el, modal, notificationHost, notify } from './ui';
-import { clearFileCut, copyFiles, fileClipboardContent, readFileClipboard } from './file-clipboard';
+import { api, button, el, notificationHost, notify } from './ui';
+import { clearFileCut, copyClipboardText, copyFiles, fileClipboardContent, readFileClipboard } from './file-clipboard';
 import { type DraggedFile } from './file-drag';
 import { downloadArchive } from './transfers';
 
@@ -61,20 +61,8 @@ export function displayClipboard(screen: HTMLElement, rfb: RFB, owner: HTMLEleme
                 copyFiles(data.files.map(path => ({ path, name: path.split('/').pop()! })), options.uid, false);
                 fallback?.remove(); rfb.focus(); return;
             }
-            let written = false;
-            const write = (event: ClipboardEvent) => {
-                if (!event.clipboardData) return;
-                event.preventDefault(); event.stopImmediatePropagation();
-                event.clipboardData.setData('text/plain', text); written = true;
-            };
-            document.addEventListener('copy', write, { capture: true });
-            try { document.execCommand('copy'); }
-            finally { document.removeEventListener('copy', write, true); }
-            if (written) { clearFileCut(); fallback?.remove(); rfb.focus(); return; }
-            const input = el('textarea'); input.value = text; input.readOnly = true;
-            input.setAttribute('aria-label', t("display.clipboard.textToCopy"));
             closeDialog?.();
-            ({ close: closeDialog } = modal(t("display.clipboard.copyToDevice"), input)); input.focus(); input.select();
+            closeDialog = copyClipboardText(text, () => { fallback?.remove(); rfb.focus(); });
         });
         copy.append(el('span', '', t("display.clipboard.copyToDevice")));
         fallback = el('div', 'toast'); fallback.setAttribute('role', 'status');

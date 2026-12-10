@@ -85,7 +85,7 @@ func (s *Server) terminalDisplay(w http.ResponseWriter, r *http.Request, value *
 			failure(w, 400, i18n.New("backend.server.clipboardVersionRequired"))
 			return
 		}
-		data, err := gui.ReadClipboard(r.Context(), version)
+		data, err := gui.ReadClipboard(r.Context(), version, r.URL.Query().Get("text") == "1")
 		if err != nil {
 			failure(w, 409, err)
 			return

@@ -205,6 +205,8 @@ While the input drawer is open, place Previous input (ArrowUp), Next input (Arro
 
 term.ts handles Ctrl+Shift+C through xterm’s native copy handler only when terminal text is selected, without PTY input or a toast for an empty selection. Preserve ordinary Ctrl+C input and xterm’s native Command+C behavior on Macs.
 
+Terminal applications can copy text to the device with OSC 52 or the terminal’s private X11 CLIPBOARD while the shell is focused. `terminal/clipboard.ts` owns admission and `file-clipboard.ts` shares the explicit text-copy fallback with the GUI clipboard bridge.
+
 term.ts encodes exactly Shift+Enter outside IME composition as `CSI 13;2u` through xterm's public input API, once per keydown. Consume the chord's default/propagation; preserve other modifiers and the shared input queue/controller checks. This is a single key mapping, not negotiated enhanced-keyboard support.
 
 Terminal clipboard paste follows the focused input for images, files, Tuxee file metadata and ordinary text. Capture the destination when paste starts; changing focus or opening/closing the drawer during an upload never redirects its paths. Native file/folder drops and internal file drags still prefer the drawer when it is open at initiation or completion. Reuse the shared upload/clipboard handlers; drawer paths replace its selection and leave the caret after the shell-quoted paths without sending PTY input. Closing the drawer mid-upload retains paths addressed to it in its draft. Focus the chosen input only at initiation, never on asynchronous completion. Keep GUI clipboard/drop handling separate.

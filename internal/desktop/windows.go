@@ -41,7 +41,7 @@ func newWindowManager(x *xgb.Conn, d *Display) (*windowManager, error) {
 	}
 	err := xproto.ChangeWindowAttributesChecked(x, w.root, xproto.CwEventMask, []uint32{xproto.EventMaskPropertyChange | xproto.EventMaskSubstructureNotify}).Check()
 	if err == nil {
-		w.clipboard, err = newClipboard(x)
+		w.clipboard, err = newClipboard(x, d)
 	}
 	return w, err
 }

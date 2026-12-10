@@ -89,7 +89,7 @@ func Restore(user identity.User, owner *keeper.Client) (*Display, error) {
 	if saved.Version != 1 || !strings.HasPrefix(saved.Dir, "/tmp/tuxee-display-") || strings.Contains(saved.Dir[5:], "/") || len(saved.Cookie) != 32 || saved.Address != saved.Dir+"/vnc" {
 		return nil, fmt.Errorf("invalid retained display")
 	}
-	d := &Display{Changes: make(chan struct{}, 1), user: user, dir: saved.Dir, cookie: saved.Cookie, Address: saved.Address, Password: saved.Password, Env: saved.Env, keeper: owner}
+	d := &Display{Changes: make(chan struct{}, 1), ClipboardUpdates: make(chan uint64, 1), user: user, dir: saved.Dir, cookie: saved.Cookie, Address: saved.Address, Password: saved.Password, Env: saved.Env, keeper: owner}
 	d.ctx, d.cancel = context.WithCancel(context.Background())
 	for i, target := range []**net.UnixListener{&d.listener, &d.abstract} {
 		f, e := owner.Get(uint64(2 + i))
