@@ -664,6 +664,8 @@
     "monitor.available": "Доступно: {size}",
     "monitor.backToResourceMonitor": "Вернуться к монитору ресурсов",
     "monitor.cache": "Кэш {size}",
+    "monitor.externalMemory": "Внешняя {size}",
+    "monitor.localMemory": "Локальная {size}",
     "monitor.cannotSaveResourceMonitor": "Невозможно сохранить монитор ресурсов",
     "monitor.configureResourceMonitor": "Настроить монитор ресурсов",
     "monitor.cores": "Ядра: {count}",

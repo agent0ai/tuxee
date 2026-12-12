@@ -664,6 +664,8 @@
     "monitor.available": "Saadaval {size}",
     "monitor.backToResourceMonitor": "Tagasi ressursside jälgimise juurde",
     "monitor.cache": "Vahemälu: {size}",
+    "monitor.externalMemory": "Väline {size}",
+    "monitor.localMemory": "Kohalik {size}",
     "monitor.cannotSaveResourceMonitor": "Ressursimonitori ei saa salvestada",
     "monitor.configureResourceMonitor": "Ressursimonitori konfigureerimine",
     "monitor.cores": "Tuumi: {count}",

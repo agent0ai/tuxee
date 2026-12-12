@@ -664,6 +664,8 @@
     "monitor.available": "{size} na voljo",
     "monitor.backToResourceMonitor": "Nazaj na nadzornik virov",
     "monitor.cache": "Predpomnilnik: {size}",
+    "monitor.externalMemory": "Zunanji {size}",
+    "monitor.localMemory": "Lokalni {size}",
     "monitor.cannotSaveResourceMonitor": "Nadzornika virov ni mogoče shraniti",
     "monitor.configureResourceMonitor": "Konfigurirajte nadzornik virov",
     "monitor.cores": "CPU jedra: {count}",

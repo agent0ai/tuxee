@@ -664,6 +664,8 @@
     "monitor.available": "Наличен {size}",
     "monitor.backToResourceMonitor": "Назад към монитора на ресурсите",
     "monitor.cache": "Кеширана памет: {size}",
+    "monitor.externalMemory": "Външно {size}",
+    "monitor.localMemory": "Локално {size}",
     "monitor.cannotSaveResourceMonitor": "Мониторът на ресурсите не може да бъде запазен",
     "monitor.configureResourceMonitor": "Конфигурирайте монитора на ресурсите",
     "monitor.cores": "CPU ядра: {count}",

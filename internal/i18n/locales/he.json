@@ -664,6 +664,8 @@
     "monitor.available": "{size} זמין",
     "monitor.backToResourceMonitor": "חזרה למעקב אחר משאבים",
     "monitor.cache": "מטמון: {size}",
+    "monitor.externalMemory": "חיצוני {size}",
+    "monitor.localMemory": "מקומי {size}",
     "monitor.cannotSaveResourceMonitor": "לא ניתן לשמור צג משאבים",
     "monitor.configureResourceMonitor": "הגדר את צג המשאבים",
     "monitor.cores": "ליבות CPU: {count}",

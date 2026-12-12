@@ -664,6 +664,8 @@
     "monitor.available": "Dostępne: {size}",
     "monitor.backToResourceMonitor": "Powrót do monitora zasobów",
     "monitor.cache": "Pamięć podręczna {size}",
+    "monitor.externalMemory": "Zewnętrzna {size}",
+    "monitor.localMemory": "Lokalna {size}",
     "monitor.cannotSaveResourceMonitor": "Nie można zapisać monitora zasobów",
     "monitor.configureResourceMonitor": "Skonfiguruj monitor zasobów",
     "monitor.cores": "Rdzenie: {count}",

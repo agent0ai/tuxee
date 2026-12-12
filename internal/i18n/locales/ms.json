@@ -664,6 +664,8 @@
     "monitor.available": "{size} tersedia",
     "monitor.backToResourceMonitor": "Kembali ke pemantau sumber",
     "monitor.cache": "Cache {size}",
+    "monitor.externalMemory": "Luaran {size}",
+    "monitor.localMemory": "Setempat {size}",
     "monitor.cannotSaveResourceMonitor": "Tidak dapat menyimpan pemantau sumber",
     "monitor.configureResourceMonitor": "Konfigurasikan pemantau sumber",
     "monitor.cores": "{count} teras",

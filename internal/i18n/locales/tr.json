@@ -664,6 +664,8 @@
     "monitor.available": "{size} mevcut",
     "monitor.backToResourceMonitor": "Kaynak izleyicisine geri dön",
     "monitor.cache": "Önbellek: {size}",
+    "monitor.externalMemory": "Harici {size}",
+    "monitor.localMemory": "Yerel {size}",
     "monitor.cannotSaveResourceMonitor": "Kaynak izleyicisi kaydedilemiyor",
     "monitor.configureResourceMonitor": "Kaynak izleyiciyi yapılandırma",
     "monitor.cores": "Çekirdek: {count}",

@@ -664,6 +664,8 @@
     "monitor.available": "{size} saatavilla",
     "monitor.backToResourceMonitor": "Takaisin resurssien valvontaan",
     "monitor.cache": "Välimuisti: {size}",
+    "monitor.externalMemory": "Ulkoinen {size}",
+    "monitor.localMemory": "Paikallinen {size}",
     "monitor.cannotSaveResourceMonitor": "Resurssivalvontaa ei voi tallentaa",
     "monitor.configureResourceMonitor": "Määritä resurssien valvonta",
     "monitor.cores": "CPU-ytimet: {count}",

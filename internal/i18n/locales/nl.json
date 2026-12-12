@@ -664,6 +664,8 @@
     "monitor.available": "{size} beschikbaar",
     "monitor.backToResourceMonitor": "Terug naar bronnenmonitor",
     "monitor.cache": "Cache: {size}",
+    "monitor.externalMemory": "Extern {size}",
+    "monitor.localMemory": "Lokaal {size}",
     "monitor.cannotSaveResourceMonitor": "Kan bronmonitor niet opslaan",
     "monitor.configureResourceMonitor": "Configureer de resourcemonitor",
     "monitor.cores": "CPU-kernen: {count}",

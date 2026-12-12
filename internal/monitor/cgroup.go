@@ -132,10 +132,8 @@ func (c *Collector) containerUsage(result *Snapshot, mounts []mount, host map[st
 		return counter
 	}
 	currentFile, limitFile, swapFile, swapLimit := "memory.current", "memory.max", "memory.swap.current", "memory.swap.max"
-	inactiveKey, activeKey, dirtyKey, writebackKey := "inactive_file", "active_file", "file_dirty", "file_writeback"
 	if !memory.v2 {
 		currentFile, limitFile, swapFile, swapLimit = "memory.usage_in_bytes", "memory.limit_in_bytes", "memory.memsw.usage_in_bytes", "memory.memsw.limit_in_bytes"
-		inactiveKey, activeKey, dirtyKey, writebackKey = "total_inactive_file", "total_active_file", "total_dirty", "total_writeback"
 	}
 	usage, err := c.number(memory.path + "/" + currentFile)
 	if err != nil {
@@ -143,10 +141,22 @@ func (c *Collector) containerUsage(result *Snapshot, mounts []mount, host map[st
 	}
 	limit := host["MemTotal"]
 	swapTotal := host["SwapTotal"]
+	// Host and ancestor limits overlap. Only the tightest headroom constrains this group.
+	sharedAvailable, ok := host["MemAvailable"]
+	if !ok {
+		sharedAvailable = limit
+	}
 	for _, path := range memory.parents() {
 		cap, capErr := c.number(path + "/" + limitFile)
 		if capErr == nil {
 			limit = min(limit, cap)
+			if path != memory.path && cap <= host["MemTotal"] {
+				if current, err := c.number(path + "/" + currentFile); err == nil {
+					if cache, ok := c.memoryCache(path, memory.v2, current); ok {
+						sharedAvailable = min(sharedAvailable, cap-min(cap, current-cache))
+					}
+				}
+			}
 		}
 		if swapCap, e := c.number(path + "/" + swapLimit); e == nil {
 			if !memory.v2 {
@@ -158,20 +168,12 @@ func (c *Collector) containerUsage(result *Snapshot, mounts []mount, host map[st
 			swapTotal = min(swapTotal, swapCap)
 		}
 	}
-	stats, err := c.read(memory.path + "/memory.stat")
-	values := fields(stats, 1)
-	inactive, haveInactive := values[inactiveKey]
-	active, haveActive := values[activeKey]
-	if err == nil && haveInactive && haveActive {
-		// File LRUs exclude shmem and unevictable pages; dirty pages still need writeback.
-		cache := inactive + active
-		cache -= min(cache, values[dirtyKey]+values[writebackKey])
-		if memory.v2 {
-			cache += values["slab_reclaimable"]
-		}
-		cache = min(usage, cache)
-		used := usage - cache
-		result.Memory = capacity(limit, used, limit-min(limit, used))
+	if cache, ok := c.memoryCache(memory.path, memory.v2, usage); ok {
+		used := min(limit, usage-cache)
+		remaining := limit - used
+		available := min(remaining, sharedAvailable)
+		result.Memory = capacity(limit, used, available)
+		result.Memory.External = remaining - available
 		cache = min(cache, result.Memory.Available)
 		result.Memory.Cache = &cache
 	}
@@ -182,4 +184,25 @@ func (c *Collector) containerUsage(result *Snapshot, mounts []mount, host map[st
 		result.Swap = capacity(swapTotal, swap, swapTotal-min(swapTotal, swap))
 	}
 	return counter
+}
+
+func (c *Collector) memoryCache(path string, v2 bool, usage uint64) (uint64, bool) {
+	inactiveKey, activeKey, dirtyKey, writebackKey := "inactive_file", "active_file", "file_dirty", "file_writeback"
+	if !v2 {
+		inactiveKey, activeKey, dirtyKey, writebackKey = "total_inactive_file", "total_active_file", "total_dirty", "total_writeback"
+	}
+	stats, err := c.read(path + "/memory.stat")
+	values := fields(stats, 1)
+	inactive, haveInactive := values[inactiveKey]
+	active, haveActive := values[activeKey]
+	if err != nil || !haveInactive || !haveActive {
+		return 0, false
+	}
+	// File LRUs exclude shmem and unevictable pages; dirty pages still need writeback.
+	cache := inactive + active
+	cache -= min(cache, values[dirtyKey]+values[writebackKey])
+	if v2 {
+		cache += values["slab_reclaimable"]
+	}
+	return min(usage, cache), true
 }

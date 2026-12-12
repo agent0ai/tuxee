@@ -664,6 +664,8 @@
     "monitor.available": "{size} có sẵn",
     "monitor.backToResourceMonitor": "Quay lại màn hình tài nguyên",
     "monitor.cache": "Bộ nhớ đệm: {size}",
+    "monitor.externalMemory": "Bên ngoài {size}",
+    "monitor.localMemory": "Cục bộ {size}",
     "monitor.cannotSaveResourceMonitor": "Không thể lưu màn hình tài nguyên",
     "monitor.configureResourceMonitor": "Cấu hình giám sát tài nguyên",
     "monitor.cores": "Lõi CPU: {count}",

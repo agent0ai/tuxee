@@ -664,6 +664,8 @@
     "monitor.available": "{size} í boði",
     "monitor.backToResourceMonitor": "Aftur í auðlindaeftirlit",
     "monitor.cache": "Skyndiminni: {size}",
+    "monitor.externalMemory": "Ytra {size}",
+    "monitor.localMemory": "Staðbundið {size}",
     "monitor.cannotSaveResourceMonitor": "Ekki er hægt að vista tilfangaskjá",
     "monitor.configureResourceMonitor": "Stilla auðlindaskjá",
     "monitor.cores": "CPU kjarna: {count}",

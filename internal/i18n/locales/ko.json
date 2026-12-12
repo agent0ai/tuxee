@@ -664,6 +664,8 @@
     "monitor.available": "사용 가능: {size}",
     "monitor.backToResourceMonitor": "리소스 모니터로 돌아가기",
     "monitor.cache": "캐시 {size}",
+    "monitor.externalMemory": "외부 {size}",
+    "monitor.localMemory": "로컬 {size}",
     "monitor.cannotSaveResourceMonitor": "리소스 모니터를 저장할 수 없습니다.",
     "monitor.configureResourceMonitor": "리소스 모니터 구성",
     "monitor.cores": "코어 {count}개",

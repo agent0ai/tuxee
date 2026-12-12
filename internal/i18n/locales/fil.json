@@ -664,6 +664,8 @@
     "monitor.available": "Available ang {size}",
     "monitor.backToResourceMonitor": "Bumalik sa resource monitor",
     "monitor.cache": "Cache: {size}",
+    "monitor.externalMemory": "Sa labas {size}",
+    "monitor.localMemory": "Lokal {size}",
     "monitor.cannotSaveResourceMonitor": "Hindi ma-save ang resource monitor",
     "monitor.configureResourceMonitor": "I-configure ang resource monitor",
     "monitor.cores": "CPU core: {count}",

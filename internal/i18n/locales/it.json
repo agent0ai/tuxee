@@ -664,6 +664,8 @@
     "monitor.available": "{size} disponibili",
     "monitor.backToResourceMonitor": "Torna al monitoraggio delle risorse",
     "monitor.cache": "Cache {size}",
+    "monitor.externalMemory": "Esterna {size}",
+    "monitor.localMemory": "Locale {size}",
     "monitor.cannotSaveResourceMonitor": "Impossibile salvare il monitoraggio delle risorse",
     "monitor.configureResourceMonitor": "Configura il monitoraggio delle risorse",
     "monitor.cores": "{count} core",

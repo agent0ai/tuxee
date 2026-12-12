@@ -664,6 +664,8 @@
     "monitor.available": "{size} موجود است",
     "monitor.backToResourceMonitor": "بازگشت به نظارت بر منابع",
     "monitor.cache": "حافظه کش: {size}",
+    "monitor.externalMemory": "خارجی {size}",
+    "monitor.localMemory": "محلی {size}",
     "monitor.cannotSaveResourceMonitor": "مانیتور منبع ذخیره نمی شود",
     "monitor.configureResourceMonitor": "مانیتور منبع را پیکربندی کنید",
     "monitor.cores": "هسته‌ها: {count}",

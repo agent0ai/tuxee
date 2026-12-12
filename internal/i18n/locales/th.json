@@ -664,6 +664,8 @@
     "monitor.available": "{size} พร้อมใช้งาน",
     "monitor.backToResourceMonitor": "กลับไปที่การตรวจสอบทรัพยากร",
     "monitor.cache": "แคช: {size}",
+    "monitor.externalMemory": "ภายนอก {size}",
+    "monitor.localMemory": "ภายใน {size}",
     "monitor.cannotSaveResourceMonitor": "ไม่สามารถบันทึกการตรวจสอบทรัพยากรได้",
     "monitor.configureResourceMonitor": "กำหนดค่าการตรวจสอบทรัพยากร",
     "monitor.cores": "แกน CPU: {count}",

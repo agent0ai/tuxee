@@ -664,6 +664,8 @@
     "monitor.available": "可用 {size}",
     "monitor.backToResourceMonitor": "返回资源监视器",
     "monitor.cache": "缓存 {size}",
+    "monitor.externalMemory": "外部 {size}",
+    "monitor.localMemory": "本地 {size}",
     "monitor.cannotSaveResourceMonitor": "无法保存资源监视器",
     "monitor.configureResourceMonitor": "配置资源监视器",
     "monitor.cores": "{count} 个核心",

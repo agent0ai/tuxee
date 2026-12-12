@@ -664,6 +664,8 @@
     "monitor.available": "Galimas {size}",
     "monitor.backToResourceMonitor": "Atgal į išteklių monitorių",
     "monitor.cache": "Talpykla: {size}",
+    "monitor.externalMemory": "Išorinė {size}",
+    "monitor.localMemory": "Vietinė {size}",
     "monitor.cannotSaveResourceMonitor": "Neįmanoma išsaugoti išteklių monitoriaus",
     "monitor.configureResourceMonitor": "Konfigūruoti išteklių monitorių",
     "monitor.cores": "CPU šerdys: {count}",

@@ -19,7 +19,7 @@ const api=(path,method='GET',data)=>context.request.fetch(base+'/api'+path,{meth
 const settings={theme:'dark',current:'monitor',workspaces:[{id:'monitor',name:'Monitor',columns:4,rows:2,active:'files',panels:[{id:'files',kind:'files',path:'/',x:0,y:0,w:4,h:2}]}]};
 assert.equal((await api('/settings','PUT',settings)).status(),200);
 const initial=await(await api('/metrics')).json();assert.ok(initial.memory.total>0);assert.ok(initial.cpu.cores>0);assert.ok(initial.disks.some(disk=>disk.path==='/'));assert.ok(initial.networks.length);
-assert.ok(initial.memory.cache>=0);assert.ok(initial.memory.used+initial.memory.cache<=initial.memory.total);
+assert.ok(initial.memory.cache>=0);assert.ok(initial.memory.used+(initial.memory.external??0)+initial.memory.available===initial.memory.total&&initial.memory.cache<=initial.memory.available);
 const all='/all',aggregate=initial.networks.find(item=>item.name===all),active=initial.networks.filter(item=>item.name!==all&&['up','unknown'].includes(item.state));
 assert.ok(aggregate);assert.equal(aggregate.received,active.reduce((sum,item)=>sum+item.received,0));assert.equal(aggregate.sent,active.reduce((sum,item)=>sum+item.sent,0));
 for(const key of ['receiveRate','sendRate'])assert.equal(aggregate[key],active.some(item=>item[key]===null)?null:active.reduce((sum,item)=>sum+item[key],0));
@@ -45,7 +45,7 @@ await mkdir('test-results',{recursive:true});
 try {
  await page.goto(base);await page.locator('.monitor-summary[data-state=ready]').waitFor();
  assert.deepEqual(await summary.locator('.monitor-label').allTextContents(),['CPU','RAM','DISK','NET']);
- const tools=await page.locator('.panel-additions').boundingBox(),widget=await summary.boundingBox(),theme=await page.getByRole('button',{name:'Toggle light or dark theme',exact:true}).boundingBox();
+ const tools=await page.locator('.panel-additions').boundingBox(),widget=await summary.boundingBox(),theme=await page.locator('.visuals-toggle').boundingBox();
  assert.ok(tools.x+tools.width<=widget.x&&widget.x+widget.width<theme.x);
  assert.ok(await page.locator('.topbar .panel-additions, .monitor-controls').evaluateAll(nodes=>nodes.every(node=>getComputedStyle(node).borderInlineStartWidth==='0px'&&getComputedStyle(node).borderInlineEndWidth==='0px')));
  assert.equal(await summary.evaluate(node=>getComputedStyle(node).paddingInline),'0px');
@@ -63,7 +63,7 @@ try {
  assert.ok(await dialog.locator('.monitor-unit').evaluateAll(nodes=>nodes.every(node=>parseFloat(getComputedStyle(node).fontSize)<parseFloat(getComputedStyle(node.parentElement).fontSize)&&getComputedStyle(node).color!==getComputedStyle(node.parentElement).color)));
  await page.screenshot({path:'test-results/monitoring-desktop.png'});check('authenticated live default CPU/RAM/DISK/NET meters and active-interface aggregate');
  let cpuPercent=0.24;
- await page.route(base+'/api/metrics',async route=>{const response=await route.fetch(),data=await response.json();data.cpu.percent=cpuPercent;await route.fulfill({response,json:data});});
+ await page.route(base+'/api/metrics',route=>route.fulfill({json:{...initial,cpu:{...initial.cpu,percent:cpuPercent}}}));
  const cpuWidth=(await summary.locator('.monitor-chip').first().boundingBox()).width;
  for(const [value,label] of [[0.24,'0.2%'],[0.099,'0.1%'],[0.001,'0%'],[0.5,'0.5%'],[0,'0%'],[1,'1.0%'],[9.94,'9.9%'],[9.95,'10%'],[10.49,'10%'],[99.9,'100%'],[null,'—']]){
   cpuPercent=value;await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
@@ -77,7 +77,7 @@ try {
  }
  await page.unroute(base+'/api/metrics');check('CPU decimals below ten, zero rounding, separate units and stable widths in the widget and details');
  let disk={path:'/',type:'overlay',used:103e9,total:207e9,available:104e9,percent:103/207*100};
- await page.route(base+'/api/metrics',async route=>{const response=await route.fetch(),data=await response.json();data.disks=[disk];await route.fulfill({response,json:data});});
+ await page.route(base+'/api/metrics',route=>route.fulfill({json:{...initial,disks:[disk]}}));
  const diskCard=dialog.locator('.monitor-card').filter({has:page.getByRole('heading',{name:'DISK',exact:true})});
  for(const [used,total,available,headline,detail,free] of [
   [103e9,207e9,104e9,'103G','103.0 G / 207.0 G','104.0 G'],
@@ -99,7 +99,7 @@ try {
  const MiB=1024**2;
  const defaultMemory={total:1024*MiB,used:64*MiB,available:960*MiB,cache:896*MiB,percent:6.25};
  let memory=defaultMemory;
- await page.route(base+'/api/metrics',async route=>{const response=await route.fetch(),data=await response.json();data.memory=memory;await route.fulfill({response,json:data});});
+ await page.route(base+'/api/metrics',route=>route.fulfill({json:{...initial,memory}}));
  const ramCard=dialog.locator('.monitor-card').filter({has:page.getByRole('heading',{name:'RAM',exact:true})});
  const ramChip=summary.locator('.monitor-chip').filter({has:page.getByText('RAM',{exact:true})});
  async function memorySample() {
@@ -124,30 +124,40 @@ try {
   }
   await ramCard.screenshot({path:`test-results/monitoring-memory-${theme}.png`});
   await summary.screenshot({path:`test-results/monitoring-memory-header-${theme}.png`,style:'.monitor-modal::backdrop { background: transparent; backdrop-filter: none; }'});
-  for(const [used,cache] of [[10,90],[90,10],[0,100],[100,0],[0,0],[10,20]]) {
-   memory={total:1000*MiB,used:used*10*MiB,available:(100-used)*10*MiB,cache:cache*10*MiB,percent:used};await memorySample();
+  for(const [used,cache,outside=0] of [[20,20,40],[10,90],[90,10],[0,100],[100,0],[0,0],[10,20]]) {
+   memory={total:1000*MiB,used:used*10*MiB,external:outside*10*MiB,available:(100-used-outside)*10*MiB,cache:cache*10*MiB,percent:used};await memorySample();
+   assert.equal(await ramCard.locator('.monitor-external').count(),outside?1:0);
+   if(outside) {
+    for(const widget of [ramChip,ramCard]) assert.equal(await widget.locator('.monitor-value').textContent(),'600M');
+    assert.equal(await ramCard.locator('p').first().textContent(),'Used 600.0 M / 1000.0 M');
+    assert.deepEqual(await ramCard.locator('.monitor-breakdown span').allTextContents(),['Local 200.0 M','Cache 200.0 M','External 400.0 M','400.0 M available']);
+    assert.equal(await ramCard.locator('.monitor-breakdown span').evaluateAll(nodes=>new Set(nodes.map(n=>n.offsetTop)).size),2);
+    assert.match(await summary.getAttribute('aria-description'),/External 400.0 M/);
+    await ramCard.screenshot({path:`test-results/monitoring-external-${theme}.png`});
+   }
    for(const widget of [ramChip,ramCard]) {
     const gauge=widget.locator('.monitor-gauge');
-    const pixels=await gauge.evaluate(async (node,{png,used,cache})=>{
+    const pixels=await gauge.evaluate(async (node,{png,used,cache,outside})=>{
      const image=new Image();image.src=`data:image/png;base64,${png}`;await image.decode();
      const canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;
      const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
      const styles=getComputedStyle(node),pixel=(x,y)=>[...ctx.getImageData(x,y,1,1).data].slice(0,3),result=[];
      for(const percent of [8,25,50,75,92]) {
       const actual=pixel(Math.floor(image.width/2),Math.floor(image.height*(1-percent/100)));
-      ctx.fillStyle=styles.getPropertyValue(percent<used?'--monitor-purple':percent<used+cache?'--monitor-green':'--line');
+      ctx.fillStyle=styles.getPropertyValue(percent<used?'--monitor-purple':percent<used+outside?(node.closest('.monitor-card')?'--warning':'--monitor-purple'):percent<used+outside+cache?'--monitor-green':'--line');
       ctx.fillRect(0,0,1,1);result.push({percent,actual,expected:pixel(0,0)});
      }
      return result;
-    },{png:(await gauge.screenshot({style:'.monitor-modal::backdrop { background: transparent; backdrop-filter: none; }'})).toString('base64'),used,cache});
+    },{png:(await page.screenshot({clip:await gauge.boundingBox(),style:'.monitor-modal::backdrop { background: transparent; backdrop-filter: none; }'})).toString('base64'),used,cache,outside});
     for(const pixel of pixels) assert.ok(pixel.actual.every((value,i)=>Math.abs(value-pixel.expected[i])<=12),`${theme} RAM ${used}% + cache ${cache}%: ${JSON.stringify(pixel)}`);
    }
    if(used===10&&cache===90) await ramCard.screenshot({path:`test-results/monitoring-memory-full-${theme}.png`});
   }
   memory=defaultMemory;await memorySample();
   await dialog.getByRole('button',{name:'Close dialog',exact:true}).click();
-  await page.getByRole('button',{name:'Toggle light or dark theme',exact:true}).click();await summary.click();
+  await page.locator('.visuals-toggle').click();await page.locator('[data-visual=sunlight]').click();await page.keyboard.press('Escape');await summary.click();
  }
+ memory={...defaultMemory,cache:256*MiB,external:512*MiB,available:448*MiB};await memorySample();
  await page.setViewportSize({width:320,height:720});await page.waitForTimeout(250);
  assert.ok(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth));assert.ok(await ramCard.locator('.monitor-cache').isVisible());
  await page.screenshot({path:'test-results/monitoring-memory-mobile.png'});
@@ -229,7 +239,7 @@ try {
   }
   await page.setViewportSize({width:1440,height:1000});
   await dialog.getByRole('button',{name:'Close dialog',exact:true}).click();
-  await page.getByRole('button',{name:'Toggle light or dark theme',exact:true}).click();await summary.click();
+  await page.locator('.visuals-toggle').click();await page.locator('[data-visual=sunlight]').click();await page.keyboard.press('Escape');await summary.click();
  }
  await dialog.getByRole('button',{name:'Close dialog',exact:true}).click();await page.unroute(base+'/api/metrics');
  check('network decimals below ten, accessible details, direction arrows, no ratio gauges, missing interfaces and stable bounded widgets in both themes');
@@ -255,7 +265,7 @@ try {
  check('display switch persists, stops background polling, keeps live menu quick looks and recovers from failed saves');
  await page.setViewportSize({width:900,height:750});await page.waitForTimeout(250);assert.ok(await page.locator('.topbar').evaluate(node=>node.scrollWidth<=innerWidth));assert.equal(await summary.locator('.monitor-more').textContent(),'+1');
  await page.setViewportSize({width:390,height:844});await page.waitForTimeout(250);assert.equal(await page.locator('.topbar .monitor-summary').count(),0);
- await page.getByRole('button',{name:'Toggle light or dark theme',exact:true}).click();await page.getByRole('button',{name:'Tuxee menu',exact:true}).click();
+ await page.locator('.visuals-toggle').click();await page.locator('[data-visual=sunlight]').click();await page.keyboard.press('Escape');await page.getByRole('button',{name:'Tuxee menu',exact:true}).click();
  const menu=page.locator('.popover-menu');await menu.getByRole('menuitem',{name:'Resource monitor',exact:true}).waitFor();assert.equal(await menu.locator('.monitor-strip').count(),0);assert.equal(await menu.getByRole('menuitem',{name:'Resource monitor',exact:true}).textContent(),'Resource monitor');assert.ok(await menu.evaluate(node=>node.scrollWidth<=node.clientWidth));await page.screenshot({path:'test-results/monitoring-mobile-menu.png'});
  await menu.getByRole('menuitem',{name:'Resource monitor',exact:true}).tap();await dialog.waitFor();assert.equal(await page.locator('.popover-menu').count(),0);assert.ok(await dialog.evaluate(node=>node.scrollWidth<=node.clientWidth));await page.screenshot({path:'test-results/monitoring-mobile.png'});
  await setDisplay(false);await dialog.getByRole('button',{name:'Close dialog',exact:true}).click();await page.getByRole('button',{name:'Tuxee menu',exact:true}).click();

@@ -664,6 +664,8 @@
     "monitor.available": "{size} disponibles",
     "monitor.backToResourceMonitor": "Volver al monitor de recursos",
     "monitor.cache": "Caché {size}",
+    "monitor.externalMemory": "Externa {size}",
+    "monitor.localMemory": "Local {size}",
     "monitor.cannotSaveResourceMonitor": "No se puede guardar el monitor de recursos",
     "monitor.configureResourceMonitor": "Configurar el monitor de recursos",
     "monitor.cores": "{count} núcleos",

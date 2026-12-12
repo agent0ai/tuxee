@@ -664,6 +664,8 @@
     "monitor.available": "{size} उपलब्ध है",
     "monitor.backToResourceMonitor": "संसाधन मॉनिटर पर वापस जाएँ",
     "monitor.cache": "कैश्ड मेमोरी: {size}",
+    "monitor.externalMemory": "बाहरी {size}",
+    "monitor.localMemory": "स्थानीय {size}",
     "monitor.cannotSaveResourceMonitor": "संसाधन मॉनिटर सहेजा नहीं जा सकता",
     "monitor.configureResourceMonitor": "संसाधन मॉनिटर कॉन्फ़िगर करें",
     "monitor.cores": "CPU कोर: {count}",

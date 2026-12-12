@@ -664,6 +664,8 @@
     "monitor.available": "{size} elérhető",
     "monitor.backToResourceMonitor": "Vissza az erőforrás-figyelőhöz",
     "monitor.cache": "Gyorsítótár: {size}",
+    "monitor.externalMemory": "Külső {size}",
+    "monitor.localMemory": "Helyi {size}",
     "monitor.cannotSaveResourceMonitor": "Az erőforrás-figyelő nem menthető",
     "monitor.configureResourceMonitor": "Erőforrás-figyelő konfigurálása",
     "monitor.cores": "CPU magok: {count}",

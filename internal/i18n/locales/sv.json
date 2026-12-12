@@ -664,6 +664,8 @@
     "monitor.available": "{size} tillgänglig",
     "monitor.backToResourceMonitor": "Tillbaka till resursövervakning",
     "monitor.cache": "Cachat minne: {size}",
+    "monitor.externalMemory": "Extern {size}",
+    "monitor.localMemory": "Lokal {size}",
     "monitor.cannotSaveResourceMonitor": "Det går inte att spara resursövervakaren",
     "monitor.configureResourceMonitor": "Konfigurera resursövervakning",
     "monitor.cores": "CPU-kärnor: {count}",

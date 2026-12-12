@@ -664,6 +664,8 @@
     "monitor.available": "{size} tersedia",
     "monitor.backToResourceMonitor": "Kembali ke monitor sumber daya",
     "monitor.cache": "Memori cache: {size}",
+    "monitor.externalMemory": "Eksternal {size}",
+    "monitor.localMemory": "Lokal {size}",
     "monitor.cannotSaveResourceMonitor": "Tidak dapat menyimpan monitor sumber daya",
     "monitor.configureResourceMonitor": "Konfigurasikan monitor sumber daya",
     "monitor.cores": "Inti CPU: {count}",

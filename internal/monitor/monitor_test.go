@@ -182,8 +182,13 @@ func TestCgroupV2AncestorLimitsAndNamespace(t *testing.T) {
 		t.Fatalf("container limits: %+v %+v %+v", first, first.Memory, first.Swap)
 	}
 	wantPercent(t, first.Memory.Percent, 62.5)
+	put(t, c, "/cg/memory.current", "8388608")
+	put(t, c, "/cg/memory.stat", "inactive_file 1048576\nactive_file 0\n")
 	put(t, c, "/cg/child/cpu.stat", "usage_usec 1500000\n")
 	wantPercent(t, c.sampleAt(now.Add(2*time.Second)).CPU.Percent, 25)
+	if m := c.sampleAt(now.Add(2 * time.Second)).Memory; m.External != 2<<20 || m.Available != 1<<20 || *m.Cache != 1<<20 {
+		t.Fatalf("shared ancestor: %+v", m)
+	}
 	if err := os.Remove(filepath.Join(c.root, "/cg/child/memory.current")); err != nil {
 		t.Fatal(err)
 	}
@@ -214,10 +219,30 @@ func TestCgroupV1AndCpuset(t *testing.T) {
 	put(t, c, "/cg/memory/test/memory.limit_in_bytes", "9223372036854771712")
 	put(t, c, "/cg/memory/test/memory.memsw.limit_in_bytes", "9223372036854771712")
 	unlimited := c.sampleAt(now.Add(6 * time.Second))
-	if unlimited.Memory.Total != 32768*1024 || unlimited.Swap.Total != 16384*1024 {
+	if unlimited.Memory.External != 21<<20 || unlimited.Memory.Available != 8<<20 || unlimited.Memory.Total != 32768*1024 || unlimited.Swap.Total != 16384*1024 {
 		t.Fatal("unlimited v1 limits must respect physical capacity")
 	}
 }
+func TestContainerHostPressure(t *testing.T) {
+	c := fixture(t, map[string]string{
+		"/proc/self/cgroup":    "0::/\n",
+		"/proc/self/mountinfo": "1 0 0:1 / /cg rw - cgroup2 cgroup rw\n",
+		"/cg/memory.current":   "6291456", "/cg/memory.max": "max",
+		"/cg/memory.stat": "inactive_file 2097152\nactive_file 0\n",
+	}, true)
+	now := time.Now()
+	m := c.sampleAt(now).Memory
+	if m.Used != 4<<20 || m.External != 20<<20 || m.Available != 8<<20 || *m.Cache != 2<<20 {
+		t.Fatalf("shared host: %+v", m)
+	}
+	wantPercent(t, m.Percent, 12.5)
+	put(t, c, "/proc/meminfo", "MemTotal: 32768 kB\nMemAvailable: 0 kB\n")
+	m = c.sampleAt(now.Add(2 * time.Second)).Memory
+	if m.External != 28<<20 || m.Available != 0 || *m.Cache != 0 {
+		t.Fatalf("exhausted host: %+v", m)
+	}
+}
+
 func TestMemoryCacheBreakdown(t *testing.T) {
 	for _, tc := range []struct {
 		name, stats               string

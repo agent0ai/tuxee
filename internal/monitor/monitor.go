@@ -23,6 +23,7 @@ type Capacity struct {
 	Available uint64   `json:"available"`
 	Percent   *float64 `json:"percent"`
 	Cache     *uint64  `json:"cache,omitempty"`
+	External  uint64   `json:"external,omitempty"`
 }
 type CPU struct {
 	Percent *float64 `json:"percent"`

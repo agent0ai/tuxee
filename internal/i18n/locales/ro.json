@@ -664,6 +664,8 @@
     "monitor.available": "{size} disponibil",
     "monitor.backToResourceMonitor": "Înapoi la monitorul resurselor",
     "monitor.cache": "Memoria cache: {size}",
+    "monitor.externalMemory": "Externă {size}",
+    "monitor.localMemory": "Locală {size}",
     "monitor.cannotSaveResourceMonitor": "Nu se poate salva monitorul de resurse",
     "monitor.configureResourceMonitor": "Configurați monitorul resurselor",
     "monitor.cores": "Miezuri CPU: {count}",

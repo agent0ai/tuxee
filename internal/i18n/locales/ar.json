@@ -664,6 +664,8 @@
     "monitor.available": "{size} متاح",
     "monitor.backToResourceMonitor": "العودة إلى مراقبة الموارد",
     "monitor.cache": "الذاكرة المؤقتة: {size}",
+    "monitor.externalMemory": "خارجي {size}",
+    "monitor.localMemory": "محلي {size}",
     "monitor.cannotSaveResourceMonitor": "لا يمكن حفظ مراقب الموارد",
     "monitor.configureResourceMonitor": "تكوين مراقبة الموارد",
     "monitor.cores": "النوى CPU: {count}",

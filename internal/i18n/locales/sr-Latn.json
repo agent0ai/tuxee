@@ -664,6 +664,8 @@
     "monitor.available": "Dostupno: {size}",
     "monitor.backToResourceMonitor": "Nazad na praćenje resursa",
     "monitor.cache": "Keš: {size}",
+    "monitor.externalMemory": "Spoljna {size}",
+    "monitor.localMemory": "Lokalna {size}",
     "monitor.cannotSaveResourceMonitor": "Nije moguće sačuvati praćenje resursa",
     "monitor.configureResourceMonitor": "Podesi praćenje resursa",
     "monitor.cores": "Jezgra: {count}",

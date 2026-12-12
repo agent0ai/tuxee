@@ -664,6 +664,8 @@
     "monitor.available": "空き {size}",
     "monitor.backToResourceMonitor": "リソースモニターに戻る",
     "monitor.cache": "キャッシュ {size}",
+    "monitor.externalMemory": "外部 {size}",
+    "monitor.localMemory": "ローカル {size}",
     "monitor.cannotSaveResourceMonitor": "リソースモニターを保存できません",
     "monitor.configureResourceMonitor": "リソースモニターの設定",
     "monitor.cores": "{count} コア",

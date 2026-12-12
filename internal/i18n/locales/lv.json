@@ -664,6 +664,8 @@
     "monitor.available": "Pieejams {size}",
     "monitor.backToResourceMonitor": "Atgriezties uz resursu monitoru",
     "monitor.cache": "Kešatmiņa: {size}",
+    "monitor.externalMemory": "Ārējā {size}",
+    "monitor.localMemory": "Vietējā {size}",
     "monitor.cannotSaveResourceMonitor": "Nevar saglabāt resursu monitoru",
     "monitor.configureResourceMonitor": "Konfigurēt resursu monitoru",
     "monitor.cores": "CPU serdeņi: {count}",

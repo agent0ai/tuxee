@@ -664,6 +664,8 @@
     "monitor.available": "Dostupné: {size}",
     "monitor.backToResourceMonitor": "Zpět ke sledování prostředků",
     "monitor.cache": "Mezipaměť: {size}",
+    "monitor.externalMemory": "Externí {size}",
+    "monitor.localMemory": "Místní {size}",
     "monitor.cannotSaveResourceMonitor": "Nastavení sledování prostředků nelze uložit",
     "monitor.configureResourceMonitor": "Nastavit sledování prostředků",
     "monitor.cores": "Jádra: {count}",

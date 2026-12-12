@@ -664,6 +664,8 @@
     "monitor.available": "{size} dostupan",
     "monitor.backToResourceMonitor": "Povratak na monitor resursa",
     "monitor.cache": "Predmemorija: {size}",
+    "monitor.externalMemory": "Vanjska {size}",
+    "monitor.localMemory": "Lokalna {size}",
     "monitor.cannotSaveResourceMonitor": "Nije moguće spremiti monitor resursa",
     "monitor.configureResourceMonitor": "Konfigurirajte monitor resursa",
     "monitor.cores": "CPU jezgre: {count}",

@@ -664,6 +664,8 @@
     "monitor.available": "{size} в наявності",
     "monitor.backToResourceMonitor": "Назад до монітора ресурсів",
     "monitor.cache": "Кеш: {size}",
+    "monitor.externalMemory": "Зовнішня {size}",
+    "monitor.localMemory": "Локальна {size}",
     "monitor.cannotSaveResourceMonitor": "Неможливо зберегти монітор ресурсів",
     "monitor.configureResourceMonitor": "Налаштувати монітор ресурсів",
     "monitor.cores": "Ядра CPU: {count}",

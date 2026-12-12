@@ -664,6 +664,8 @@
     "monitor.available": "{size} tilgængelig",
     "monitor.backToResourceMonitor": "Tilbage til ressourceovervågning",
     "monitor.cache": "Cache: {size}",
+    "monitor.externalMemory": "Ekstern {size}",
+    "monitor.localMemory": "Lokal {size}",
     "monitor.cannotSaveResourceMonitor": "Kan ikke gemme ressourcemonitor",
     "monitor.configureResourceMonitor": "Konfigurer ressourcemonitor",
     "monitor.cores": "CPU-kerner: {count}",

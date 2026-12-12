@@ -4,11 +4,11 @@ import { id, type MonitoringPreferences } from './model';
 import { compactNumber, compactSize } from './monitor-values';
 import { Processes } from './processes';
 
-type Capacity = { total: number; used: number; available: number; percent: number | null; cache?: number };
+type Capacity = { total: number; used: number; available: number; percent: number | null; cache?: number; external?: number };
 type Disk = Partial<Capacity> & { path: string; device: string; type: string };
 type Network = { name: string; state: string; received: number; sent: number; receiveRate: number | null; sendRate: number | null };
 type Snapshot = { time: string; scope: 'host' | 'container'; cpu: { percent: number | null; cores: number }; memory: Capacity | null; swap: Capacity | null; disks: Disk[]; networks: Network[] };
-type Metric = { label: string; kind: 'cpu' | 'memory' | 'disk' | 'network'; percent?: number | null; value: string; detail: string; extra?: string; cache?: { percent: number; text: string }; network?: { uploadText: string; downloadText: string } };
+type Metric = { label: string; kind: 'cpu' | 'memory' | 'disk' | 'network'; percent?: number | null; value: string; detail: string; extra?: string; cache?: { percent: number; text: string }; external?: { percent: number; local: string; text: string }; network?: { uploadText: string; downloadText: string } };
 const allNetworks = '/all', maxDevices = 8;
 const networkLabel = (name: string) => name === allNetworks ? t('network.net') : name;
 const defaults: MonitoringPreferences = { cpu: true, memory: true, swap: false, disks: ['/'], networks: [allNetworks], interval: 2 };
@@ -70,12 +70,21 @@ export class Monitoring {
     private metrics(): Metric[] {
         const data = this.error ? undefined : this.data, prefs = this.preferences, items: Metric[] = [];
         if (prefs.cpu) items.push({ label: t("monitor.cpu"), kind: 'cpu', percent: data?.cpu.percent, value: percentage(data?.cpu.percent), detail: data ? t("monitor.cores", { count: Number(data.cpu.cores.toFixed(2)) }) : t("common.unavailable") });
-        const memory = (label: string, value: Capacity | null | undefined): Metric => ({
-            label, kind: 'memory', percent: value?.percent, value: value?.total === 0 ? t("monitor.off") : compactSize(value?.used, 1024),
-            detail: value ? t("monitor.used", { used: size(value.used), total: size(value.total) }) : t("common.unavailable"),
-            extra: value ? t("monitor.available", { size: size(value.available) }) : undefined,
-            cache: value?.cache != null ? { percent: value.total > 0 ? value.cache / value.total * 100 : 0, text: t("monitor.cache", { size: size(value.cache) }) } : undefined,
-        });
+        const memory = (label: string, value: Capacity | null | undefined): Metric => {
+            if (!value) return { label, kind: 'memory', value: compactSize(undefined, 1024), detail: t("common.unavailable") };
+            const used = value.used + (value.external ?? 0);
+            return {
+                label, kind: 'memory', percent: value.percent, value: value.total === 0 ? t("monitor.off") : compactSize(used, 1024),
+                detail: t("monitor.used", { used: size(used), total: size(value.total) }),
+                extra: t("monitor.available", { size: size(value.available) }),
+                external: value.external ? {
+                    percent: value.external / value.total * 100,
+                    local: t("monitor.localMemory", { size: size(value.used) }),
+                    text: t("monitor.externalMemory", { size: size(value.external) }),
+                } : undefined,
+                cache: value.cache != null ? { percent: value.total > 0 ? value.cache / value.total * 100 : 0, text: t("monitor.cache", { size: size(value.cache) }) } : undefined,
+            };
+        };
         if (prefs.memory) items.push(memory(t('monitor.ram'), data?.memory));
         if (prefs.swap) items.push(memory(t('monitor.swapLabel'), data?.swap));
         for (const path of prefs.disks) {
@@ -112,6 +121,7 @@ export class Monitoring {
         } else {
             const gauge = el('span', 'monitor-gauge');
             gauge.style.setProperty('--usage', String(metric.percent ?? 0));
+            gauge.style.setProperty('--external', String(metric.external?.percent ?? 0));
             gauge.style.setProperty('--cache', String(metric.cache?.percent ?? 0));
             gauge.setAttribute('aria-hidden', 'true'); chip.append(gauge);
             const reading = this.reading(metric.value);
@@ -126,7 +136,10 @@ export class Monitoring {
         control.hidden = !this.displayed;
         control.replaceChildren();
         control.dataset.state = this.error ? 'error' : this.data ? 'ready' : 'loading';
-        control.title = this.error || metrics.map(item => `${item.label}: ${item.kind === 'cpu' ? item.value : item.detail}${item.cache ? ` · ${item.cache.text}` : ''}`).join(' · ') || t("app.resourceMonitor");
+        control.title = this.error || metrics.map(item => [
+            `${item.label}: ${item.kind === 'cpu' ? item.value : item.detail}`,
+            item.external?.local, item.cache?.text, item.external?.text,
+        ].filter(Boolean).join(' · ')).join(' · ') || t("app.resourceMonitor");
         control.setAttribute('aria-description', control.title);
         const strip = el('span', 'monitor-strip');
         const visible = this.verticalHeader || innerWidth > 1100 ? 4 : 3;
@@ -157,9 +170,15 @@ export class Monitoring {
             const card = el('section', 'monitor-card');
             card.append(this.widget(item, true), el('p', '', item.detail));
             if (item.cache) {
-                const cache = el('p', 'monitor-cache', item.cache.text); cache.title = t("monitor.estimatedReclaimableMemory"); card.append(cache);
-            }
-            if (item.extra) card.append(el('small', 'muted', item.extra));
+                const breakdown = el('div', 'monitor-breakdown');
+                const cache = el('span', 'monitor-cache', item.cache.text);
+                cache.title = t("monitor.estimatedReclaimableMemory");
+                if (item.external) breakdown.append(el('span', 'monitor-local', item.external.local));
+                breakdown.append(cache);
+                if (item.external) breakdown.append(el('span', 'monitor-external', item.external.text));
+                if (item.extra) breakdown.append(el('span', 'muted', item.extra));
+                card.append(breakdown);
+            } else if (item.extra) card.append(el('small', 'muted', item.extra));
             grid.append(card);
         }
         if (!grid.childElementCount) grid.append(el('p', 'muted', t("monitor.noMetricsSelected")));

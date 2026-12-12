@@ -664,6 +664,8 @@
     "monitor.available": "{size} διαθέσιμο",
     "monitor.backToResourceMonitor": "Επιστροφή στην παρακολούθηση πόρων",
     "monitor.cache": "Προσωρινή μνήμη: {size}",
+    "monitor.externalMemory": "Εξωτερική {size}",
+    "monitor.localMemory": "Τοπική {size}",
     "monitor.cannotSaveResourceMonitor": "Δεν είναι δυνατή η αποθήκευση της παρακολούθησης πόρων",
     "monitor.configureResourceMonitor": "Διαμόρφωση παρακολούθησης πόρων",
     "monitor.cores": "Πυρήνες CPU: {count}",

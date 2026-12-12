@@ -664,6 +664,8 @@
     "monitor.available": "Dostupné: {size}",
     "monitor.backToResourceMonitor": "Späť na monitor prostriedkov",
     "monitor.cache": "Vyrovnávacia pamäť: {size}",
+    "monitor.externalMemory": "Externá {size}",
+    "monitor.localMemory": "Lokálna {size}",
     "monitor.cannotSaveResourceMonitor": "Monitor prostriedkov sa nedá uložiť",
     "monitor.configureResourceMonitor": "Nastaviť monitor prostriedkov",
     "monitor.cores": "Jadrá: {count}",

@@ -1419,9 +1419,20 @@ h3 {
 .monitor-network-value { display: flex; gap: .1em; }
 .monitor-download, .monitor-upload { display: flex; align-items: center; gap: .05em; }
 .monitor-network-value svg { width: .5em; height: 1em; flex-shrink: 0; stroke-width: 3; }
-.monitor-download svg { color: var(--monitor-purple); }
+.monitor-download svg, .monitor-local { color: var(--monitor-purple); }
 .monitor-upload svg, .monitor-cache { color: var(--monitor-green); }
-.monitor-gauge { --gauge-color: var(--monitor-purple); width: .24em; height: 1.75em; flex: 0 0 auto; border-radius: 1em; background: linear-gradient(to top, var(--gauge-color) 0% calc(var(--usage) * 1%), var(--monitor-green) calc(var(--usage) * 1%) calc((var(--usage) + var(--cache)) * 1%), var(--line) calc((var(--usage) + var(--cache)) * 1%) 100%); }
+.monitor-breakdown { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.monitor-card { --external-color: var(--warning); }
+.monitor-external { color: var(--warning); }
+.monitor-gauge {
+  --used-end: calc(var(--usage) * 1%);
+  --external-end: calc(var(--used-end) + var(--external) * 1%);
+  --cache-end: calc(var(--external-end) + var(--cache) * 1%);
+  width: .24em; height: 1.75em; flex: 0 0 auto; border-radius: 1em;
+  background: linear-gradient(to top, var(--monitor-purple) 0% var(--used-end),
+    var(--external-color, var(--monitor-purple)) var(--used-end) var(--external-end),
+    var(--monitor-green) var(--external-end) var(--cache-end), var(--line) var(--cache-end) 100%);
+}
 .monitor-more { color: var(--muted); font-size: 10px; }
 .monitor-summary[data-state=error] .monitor-strip { opacity: .55; }
 .monitor-modal { width: min(640px, calc(100vw - 24px)); }
@@ -1437,7 +1448,7 @@ input[role=switch]:disabled { opacity: .5; cursor: wait; }
 .monitor-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .monitor-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); overflow-wrap: anywhere; }
 .monitor-card .monitor-chip { font-size: 32px; margin-bottom: 8px; }
-.monitor-card p, .monitor-card small { font-size: 11px; line-height: 1.5; }
+.monitor-card p, .monitor-card small, .monitor-breakdown { font-size: 11px; line-height: 1.5; }
 .monitor-config { display: flex; flex-direction: column; gap: 18px; }
 .monitor-config fieldset { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; border: 0; padding: 0; min-width: 0; }
 .monitor-config legend { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
