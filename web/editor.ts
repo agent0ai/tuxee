@@ -106,12 +106,13 @@ export class FileInspector {
     private request?: AbortController;
     private events = new AbortController();
     private index: number;
-    constructor(private host: HTMLElement, private files: DraggedFile[], path: string, private closed: (path: string) => Promise<void>, private changed: (path: string, dirty: boolean) => void, private preferences: Pick<Hooks, 'editorLineWrap' | 'setEditorLineWrap'>, private panelID: string, private targetLine?: number, private targetColumn?: number, restored?: EditorSession, edit = false) {
+    private files: DraggedFile[];
+    constructor(private host: HTMLElement, file: DraggedFile, siblings: (signal: AbortSignal) => Promise<DraggedFile[]>, private closed: (path: string) => Promise<void>, private changed: (path: string, dirty: boolean) => void, private preferences: Pick<Hooks, 'editorLineWrap' | 'setEditorLineWrap'>, private panelID: string, private targetLine?: number, private targetColumn?: number, restored?: EditorSession, edit = false) {
         this.session = restored;
         // Restored sessions and line targets always belong to the text editor.
-        this.editing = edit || !!restored || targetLine !== undefined || !mediaKind(path);
-        if (!this.editing) this.files = files.filter(file => mediaKind(file.name));
-        this.index = this.files.findIndex(file => file.path === path);
+        this.editing = edit || !!restored || targetLine !== undefined || !mediaKind(file.name);
+        this.files = [file];
+        this.index = 0;
         scopeNotifications(this.root, host);
         this.root.tabIndex = -1;
         this.syntax.setAttribute('aria-label', t("editor.syntax"));
@@ -146,6 +147,14 @@ export class FileInspector {
             this.body.replaceChildren(el('div', 'empty', errorText(error)));
             this.controls();
         });
+        // Preview the requested file immediately, even if its parent is slow or unreadable.
+        if (!this.editing) siblings(this.events.signal).then(entries => {
+            if (this.events.signal.aborted || this.editing) return;
+            this.files = entries.filter(entry => !entry.directory && mediaKind(entry.name));
+            this.index = this.files.findIndex(entry => entry.path === file.path);
+            if (this.index < 0) this.index = this.files.push(file) - 1;
+            this.controls();
+        }, () => { /* Keep the single-file preview. */ });
     }
     private get file() { return this.files[this.index]; }
     focus() { if (this.editor) this.editor.focus(); else if (this.imageViewer) this.imageViewer.focus(); else this.root.focus(); }

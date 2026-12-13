@@ -1026,7 +1026,7 @@ async function openFileBrowser(owner: Mounted, path: string, line?: number, colu
     let panel = owner.ws.panels.find(panel => panel.kind === 'files' && owner.items.get(panel.id)?.view instanceof FileView && !(owner.items.get(panel.id)!.view as FileView).pinned);
     if (!panel) panel = addPanel('files', entry.directory ? entry.path : entry.path.split('/').slice(0, -1).join('/') || '/');
     const view = owner.items.get(panel.id)?.view;
-    if (!(view instanceof FileView) || !await view.openPath(entry.path, line, column)) return;
+    if (!(view instanceof FileView) || !await view.openPath(entry, line, column)) return;
     if (mounted !== owner || !owner.ws.panels.includes(panel)) return;
     activatePanel(panel);
     view.focusOpened();

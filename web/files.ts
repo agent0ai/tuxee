@@ -13,7 +13,13 @@ type Entry = {
     name: string;
     path: string;
     directory: boolean;
-    symlink: boolean;
+    symlink?: boolean;
+    size?: number | null;
+    modified?: number | string;
+    originalPath?: string;
+    deleted?: string;
+};
+type Stat = Entry & {
     size: number;
     mode: string;
     uid: number;
@@ -24,8 +30,6 @@ type Entry = {
     accessed: string;
     changed: string;
     link?: string;
-    originalPath?: string;
-    deleted?: string;
 };
 type AccessChange = { owner?: string; group?: string; mask: number; bits: number };
 const trashPath = 'trash:///';
@@ -34,6 +38,8 @@ const instances = new Set<FileView>();
 export class FileView implements View {
     get pinned() { return !!this.panel.pinned; }
     private entries: Entry[] = [];
+    private truncated = false;
+    private batch?: AbortController;
     private nameOrder = new Intl.Collator(locale(), { numeric: true, sensitivity: 'base' });
     private selected = new Set<string>();
     private arrowSelected = false;
@@ -57,7 +63,11 @@ export class FileView implements View {
     private hiddenFiles = false;
     private sort?: { column: 'name' | 'size' | 'modified'; descending: boolean };
     private cancelSelection?: () => void;
-    private rowMenus: (() => void)[] = [];
+    private shown: Entry[] = [];
+    private rows = new Map<number, { row: HTMLElement; dispose: () => void }>();
+    private selectionSource?: Element;
+    private dates = new Intl.DateTimeFormat(locale());
+    private bytes = new Intl.NumberFormat(locale());
     private closeMenu = () => {};
     private selectAll = el('input');
     private inspector?: FileInspector;
@@ -135,14 +145,18 @@ export class FileView implements View {
         this.selectAll.type = 'checkbox';
         this.selectAll.setAttribute('aria-label', t("files.selectAllVisibleFiles"));
         this.selectAll.onchange = () => {
-            for (const entry of this.visibleEntries()) {
+            for (const entry of this.shown) {
                 if (this.selectAll.checked) this.selected.add(entry.path); else this.selected.delete(entry.path);
             }
             this.paintSelection();
         };
         selectAll.append(this.selectAll); header.append(selectAll);
         for (const [column, label] of [['name', t("common.name")], ['size', t("common.size")], ['modified', t("common.modified")]] as const) {
-            const heading = button(t("files.sortBy", { column: label }), undefined, () => {
+            const heading = button(t("files.sortBy", { column: label }), undefined, async () => {
+                if (this.request) return;
+                if (column !== 'name' && this.entries.some(entry => entry.size === undefined)) {
+                    if (!await this.navigate(this.panel.path, undefined, true)) return;
+                }
                 this.sort = this.sort?.column !== column ? { column, descending: false } : !this.sort.descending ? { column, descending: true } : undefined;
                 for (const item of header.querySelectorAll('button')) {
                     const active = item.dataset.column === this.sort?.column;
@@ -167,7 +181,11 @@ export class FileView implements View {
         this.list.addEventListener('pointerdown', () => this.list.classList.remove('keyboard-focus'), { capture: true, signal: this.events.signal });
         this.list.oncontextmenu = e => { e.preventDefault(); this.clearSelection(); this.menu({ x: e.clientX, y: e.clientY }, true); };
         this.list.onpointerdown = e => this.startSelection(e);
-        this.list.onscroll = this.list.onpointercancel = () => { this.lastTap = undefined; };
+        this.list.onpointercancel = () => { this.lastTap = undefined; };
+        this.list.onscroll = () => { this.lastTap = undefined; this.renderRows(); };
+        const listResize = new ResizeObserver(() => this.renderRows());
+        listResize.observe(this.list);
+        this.events.signal.addEventListener('abort', () => listResize.disconnect(), { once: true });
         this.list.onclick = e => { if (!(e.target as Element).closest('.file-entry') && !e.ctrlKey && !e.metaKey && !e.shiftKey) this.clearSelection(); };
         const dropTarget = root.closest<HTMLElement>('.panel')!;
         for (const type of ['copy', 'cut'] as const) dropTarget.addEventListener(type, event => {
@@ -274,7 +292,7 @@ export class FileView implements View {
         this.modified.hidden = !dirty;
         this.hooks.title?.((path === trashPath ? t("files.trashBin") : path.split('/').filter(Boolean).at(-1) || t("common.files")) + (dirty ? ' •' : ''));
     };
-    async openPath(path: string, line?: number, column?: number): Promise<boolean> {
+    async openPath(path: string | Entry, line?: number, column?: number): Promise<boolean> {
         if (path === trashPath) {
             if (this.inspector) await this.inspector.leave(async () => { if (await this.navigate(path)) { await this.inspector?.discard(); this.inspector?.dispose(); this.inspector = undefined; this.showPath(path); } });
             else await this.navigate(path);
@@ -283,7 +301,7 @@ export class FileView implements View {
         this.request?.abort();
         const request = this.request = new AbortController();
         try {
-            const { entry } = await api('/files', 'POST', { operation: 'stat', path }, request.signal);
+            const entry: Entry = typeof path === 'string' ? (await api('/files', 'POST', { operation: 'stat', path }, request.signal)).entry : path;
             if (request.signal.aborted || this.disposed) return false;
             if (entry.directory) {
                 let opened = false;
@@ -320,7 +338,19 @@ export class FileView implements View {
             else parent.insertBefore(this.nav, parent.querySelector('.panel-tools'));
         }
     }
-    private async navigate(path: string, focusPath?: string) {
+    private get needsDetails() { return this.sort?.column === 'size' || this.sort?.column === 'modified'; }
+    private async listing(path: string, signal: AbortSignal, details = this.needsDetails) {
+        if (path === trashPath) return api('/files', 'POST', { operation: 'trash-list', path }, signal);
+        const response = await api('/files', 'POST', { operation: 'list', path, mode: details ? 'details' : 'browse' }, signal);
+        const entries: Entry[] = response.listing;
+        for (const entry of entries) {
+            entry.path = join(response.path, entry.name);
+            entry.directory ??= false;
+            if (details && entry.size === undefined) entry.size = null;
+        }
+        return { ...response, entries };
+    }
+    private async navigate(path: string, focusPath?: string, details = this.needsDetails) {
         this.cancelSelection?.();
         const focusOwner = document.activeElement;
         const restoreFocus = focusPath !== undefined || this.list.contains(focusOwner);
@@ -330,13 +360,16 @@ export class FileView implements View {
         this.status.textContent = t("common.loading");
         this.list.classList.add('loading');
         try {
-            const response = await api('/files', 'POST', { operation: path === trashPath ? 'trash-list' : 'list', path }, request.signal);
+            const response = await this.listing(path, request.signal, details);
             if (this.disposed || request.signal.aborted)
                 return;
             this.panel.path = response.path;
             if (!this.inspector) this.showPath(response.path);
             if (!this.inspector && this.pathInput.value === previousInput)
                 this.pathInput.value = response.path;
+            this.batch?.abort();
+            this.batch = undefined;
+            this.truncated = !!response.truncated;
             this.entries = response.entries || [];
             if (previousPath !== response.path) { this.selected.clear(); this.filter = this.filterInput.value = ''; this.selectionAnchor = ''; }
             else this.selected = new Set(this.entries.filter(entry => this.selected.has(entry.path)).map(entry => entry.path));
@@ -345,8 +378,6 @@ export class FileView implements View {
             this.fitActions();
             if (restoreFocus && focusStillHere) this.focus(focused);
             this.hooks.changed();
-            if (response.truncated)
-                this.status.textContent += t("files.listTruncated", { count: this.entries.length });
             return true;
         }
         catch (error) {
@@ -370,12 +401,13 @@ export class FileView implements View {
     }
     refresh = () => this.navigate(this.panel.path);
     private parent() { return this.navigate(this.inTrash ? this.hooks.defaultDirectory() : this.panel.path.split('/').slice(0, -1).join('/') || '/', this.panel.path); }
-    private visibleEntries() {
-        const query = this.filter.toLocaleLowerCase(), entries = this.entries.filter(entry =>
-            (this.inTrash || this.hiddenFiles || !entry.name.startsWith('.')) && entry.name.toLocaleLowerCase().includes(query));
+    private visibleEntries(source = this.entries) {
+        const query = this.filter.toLocaleLowerCase(), entries = source.filter(entry =>
+            (this.inTrash || this.hiddenFiles || !entry.name.startsWith('.')) && (!query || entry.name.toLocaleLowerCase().includes(query)));
         if (this.sort) {
             const { column, descending } = this.sort;
-            entries.sort((a, b) => ((column === 'size' ? a.size - b.size : column === 'modified' ? Date.parse(a.modified) - Date.parse(b.modified) : this.nameOrder.compare(a.name, b.name)) || a.name.localeCompare(b.name)) * (descending ? -1 : 1));
+            const modified = (entry: Entry) => typeof entry.modified === 'string' ? Date.parse(entry.modified) : entry.modified ?? -Infinity;
+            entries.sort((a, b) => ((column === 'size' ? (a.size ?? -1) - (b.size ?? -1) : column === 'modified' ? modified(a) - modified(b) : this.nameOrder.compare(a.name, b.name)) || a.name.localeCompare(b.name)) * (descending ? -1 : 1));
         }
         return entries;
     }
@@ -388,19 +420,47 @@ export class FileView implements View {
     private render() {
         this.lastTap = undefined;
         this.cancelSelection?.();
-        this.rowMenus.splice(0).forEach(dispose => dispose());
-        const entries = this.visibleEntries();
+        this.clearRows();
+        const entries = this.shown = this.visibleEntries();
         this.list.replaceChildren();
+        this.list.style.setProperty('--file-count', String(entries.length));
         if (!entries.length) this.list.append(el('div', 'empty', this.filter ? t("files.noMatches") : t("files.emptyFolder")));
-        for (const entry of entries) {
+        this.renderRows();
+        const keepArrowSelection = this.arrowSelected && entries.some(entry => this.selected.has(entry.path));
+        if (this.arrowSelected && !keepArrowSelection) this.selected.clear();
+        this.paintSelection(keepArrowSelection);
+    }
+    private clearRows() {
+        for (const { dispose } of this.rows.values()) dispose();
+        this.rows.clear();
+    }
+    private get rowHeight() { return parseFloat(getComputedStyle(this.list).getPropertyValue('--file-row-height')); }
+    private renderRows() {
+        const entries = this.shown, list = this.list;
+        if (!entries.length || !list.clientHeight) return;
+        // Keep nearby rows and any active focus or pointer capture.
+        const height = this.rowHeight, top = list.scrollTop;
+        const buffer = entries.length <= 128 ? entries.length : 16;
+        const start = Math.max(0, Math.floor(top / height) - buffer);
+        const end = Math.min(entries.length, Math.ceil((top + list.clientHeight) / height) + buffer);
+        for (const [index, { row, dispose }] of this.rows) {
+            if (index >= start && index < end || row.contains(document.activeElement) || row.contains(this.selectionSource ?? null)) continue;
+            dispose(); row.remove(); this.rows.delete(index);
+        }
+        let next = list.firstElementChild;
+        for (let index = start; index < end; index++) {
+            while (next && Number(next.getAttribute('aria-posinset')) <= index) next = next.nextElementSibling;
+            if (this.rows.has(index)) continue;
+            const entry = entries[index];
             const row = el('div', 'file-entry');
+            row.setAttribute('aria-posinset', String(index + 1));
+            row.setAttribute('aria-setsize', String(entries.length));
             row.dataset.path = entry.path;
             row.dataset.directory = String(entry.directory);
             if (entry.originalPath) row.title = `${entry.originalPath}${entry.deleted ? t("files.deletionDate", { date: entry.deleted.replace('T', ' ') }) : ''}`;
             row.tabIndex = -1;
             row.addEventListener('focusin', () => { this.focusedPath = entry.path; });
             row.setAttribute('role', 'option');
-            row.setAttribute('aria-selected', 'false');
             const select = el('label', 'file-select'), checkbox = el('input');
             checkbox.type = 'checkbox'; checkbox.setAttribute('aria-label', t("files.selectName", { name: entry.name }));
             checkbox.onchange = () => {
@@ -414,9 +474,8 @@ export class FileView implements View {
             const name = el('span', 'file-name');
             const filename = el('span', '', entry.name); filename.dir = 'auto';
             name.append(icon(entry.directory ? 'Folder' : entry.symlink ? 'Link' : 'File'), filename);
-            const bytes = el('span', 'file-size', entry.directory ? '—' : compactSize(entry.size, 1024));
-            if (!entry.directory) bytes.title = `${entry.size.toLocaleString(locale())} B`;
-            row.append(select, name, bytes, el('span', 'file-date', new Date(entry.modified).toLocaleDateString(locale())));
+            row.append(select, name, el('span', 'file-size', '—'), el('span', 'file-date', '—'));
+            this.paintDetails(row, entry);
             row.onclick = e => {
                 row.focus({ preventScroll: true });
                 if (e.shiftKey && this.selectionAnchor) this.selectRange(entry.path);
@@ -438,11 +497,11 @@ export class FileView implements View {
                 this.lastTap = touch && !twice ? { path: entry.path, time: e.timeStamp } : undefined;
                 if (twice && !this.inTrash) (entry.directory ? this.navigate(entry.path) : this.openFile(entry)).catch(this.notice);
             };
-            this.rowMenus.push(bindContextMenu(row, position => { if (!this.selected.has(entry.path)) {
+            const dispose = bindContextMenu(row, position => { if (!this.selected.has(entry.path)) {
                 this.selected.clear();
                 this.selected.add(entry.path);
                 this.paintSelection();
-            } row.focus({ preventScroll: true }); this.menu(position || row); }, true));
+            } row.focus({ preventScroll: true }); this.menu(position || row); }, true);
             row.onpointerdown = e => {
                 if (this.inTrash) return;
                 if (!this.selected.has(entry.path) && !(e.target as Element).closest('.file-name')) return;
@@ -452,31 +511,85 @@ export class FileView implements View {
                     return this.chosen();
                 }, this.events.signal);
             };
-            this.list.append(row);
+            this.paintRow(row);
+            this.rows.set(index, { row, dispose });
+            list.insertBefore(row, next);
         }
-        const keepArrowSelection = this.arrowSelected && entries.some(entry => this.selected.has(entry.path));
-        if (this.arrowSelected && !keepArrowSelection) this.selected.clear();
-        this.paintSelection(keepArrowSelection);
+        // Leave gaps for unmounted rows without making the grid lay out every track.
+        if (entries.length > 128) {
+            let previous = 0;
+            for (const row of list.children as HTMLCollectionOf<HTMLElement>) {
+                const position = Number(row.getAttribute('aria-posinset'));
+                if (!position) continue;
+                const gap = position - previous - 1;
+                row.style.marginTop = gap ? `calc(${gap} * var(--file-row-height))` : '';
+                previous = position;
+            }
+        }
+        this.loadDetails();
     }
-    /** Selects a file left in an editor or preview and places its row about a third of the way down the list. */
+    private paintDetails(row: HTMLElement, entry: Entry) {
+        if (entry.size == null || entry.modified == null) return;
+        if (!entry.directory) {
+            const bytes = row.querySelector<HTMLElement>('.file-size')!;
+            bytes.textContent = compactSize(entry.size, 1024);
+            bytes.title = `${this.bytes.format(entry.size)} B`;
+        }
+        row.querySelector('.file-date')!.textContent = this.dates.format(new Date(entry.modified));
+    }
+    private async loadDetails() {
+        if (this.batch || this.disposed || this.inTrash || this.inspector) return;
+        const first = [...this.rows.keys()].find(index => this.shown[index].size === undefined);
+        if (first === undefined) return;
+        const start = Math.max(0, first - 128);
+        const pending = this.shown.slice(start, start + 512).filter(entry => entry.size === undefined);
+        const request = this.batch = new AbortController();
+        try {
+            const { listing } = await api('/files', 'POST', {
+                operation: 'list', mode: 'batch', path: this.panel.path, paths: pending.map(entry => entry.name)
+            }, request.signal);
+            if (request.signal.aborted) return;
+            pending.forEach((entry, i) => {
+                entry.size = listing[i].size ?? null;
+                entry.modified = listing[i].modified;
+            });
+            for (const [index, { row }] of this.rows) this.paintDetails(row, this.shown[index]);
+        } catch (error) {
+            if (!request.signal.aborted) this.notice(error);
+            return;
+        } finally {
+            if (this.batch === request) this.batch = undefined;
+        }
+        this.loadDetails();
+    }
+    private rowFor(path: string, fallback = false) {
+        let index = this.shown.findIndex(entry => entry.path === path);
+        if (index < 0 && fallback) index = 0;
+        if (index < 0 || !this.shown.length) return;
+        if (!this.rows.has(index)) {
+            this.list.scrollTop = (index + .5) * this.rowHeight - this.list.clientHeight / 2;
+            this.renderRows();
+        }
+        return this.rows.get(index)?.row;
+    }
+    /** Selects a file left in an editor or preview and places its row in the middle of the list. */
     private reveal(path: string, focus: boolean) {
-        const row = [...this.list.querySelectorAll<HTMLElement>('.file-entry')].find(row => row.dataset.path === path);
+        const row = this.rowFor(path);
         if (row) {
             this.selected.clear(); this.selected.add(path); this.selectionAnchor = this.focusedPath = path; this.paintSelection();
             const bounds = this.list.getBoundingClientRect(), rect = row.getBoundingClientRect();
-            this.list.scrollTop += rect.top + rect.height / 2 - bounds.top - bounds.height / 3;
+            this.list.scrollTop += rect.top + rect.height / 2 - bounds.top - bounds.height / 2;
         }
         if (focus) row ? row.focus({ preventScroll: true }) : this.focus(path);
     }
     focus(path = this.focusedPath) {
         if (this.inspector) { this.inspector.focus(); return; }
-        const rows = [...this.list.querySelectorAll<HTMLElement>('.file-entry')];
-        const row = rows.find(row => row.dataset.path === path) || rows[0];
+        const row = this.rowFor(path, true);
         (row || this.list).focus({ preventScroll: true });
         row?.scrollIntoView({ block: 'nearest' });
     }
     private keydown(e: KeyboardEvent) {
-        const entries = this.visibleEntries(), index = entries.findIndex(entry => entry.path === this.focusedPath);
+        const entries = this.shown, index = entries.findIndex(entry => entry.path === this.focusedPath);
         const entry = entries[index];
         const run = (action: () => unknown) => { e.preventDefault(); Promise.resolve().then(action).catch(this.notice); };
         if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') run(() => { entries.forEach(entry => this.selected.add(entry.path)); this.paintSelection(); });
@@ -514,7 +627,7 @@ export class FileView implements View {
         });
     }
     private selectRange(path: string) {
-        const entries = this.visibleEntries(), start = Math.max(0, entries.findIndex(entry => entry.path === this.selectionAnchor)), end = entries.findIndex(entry => entry.path === path);
+        const entries = this.shown, start = Math.max(0, entries.findIndex(entry => entry.path === this.selectionAnchor)), end = entries.findIndex(entry => entry.path === path);
         if (end < 0) return;
         this.selected = new Set(entries.slice(Math.min(start, end), Math.max(start, end) + 1).map(entry => entry.path)); this.paintSelection();
     }
@@ -525,16 +638,13 @@ export class FileView implements View {
         const target = event.currentTarget as HTMLElement, events = new AbortController(), signal = events.signal;
         const previous = new Set(this.selected), anchor = this.selectionAnchor, arrowSelected = this.arrowSelected, select = !previous.has(path);
         const bounds = this.list.getBoundingClientRect();
-        const rows = [...this.list.querySelectorAll<HTMLElement>('.file-entry')].map(row => {
-            const rect = row.getBoundingClientRect();
-            return { path: row.dataset.path!, top: rect.top - bounds.top + this.list.scrollTop, bottom: rect.bottom - bounds.top + this.list.scrollTop };
-        });
+        const rows = this.shown, height = this.rowHeight;
         const start = rows.findIndex(row => row.path === path);
+        this.selectionSource = target;
         let dragging = false, y = event.clientY, frame = 0, lastTime = performance.now();
         target.setPointerCapture(event.pointerId);
         const update = () => {
-            const index = rows.findIndex(row => y - bounds.top + this.list.scrollTop < row.bottom);
-            const end = index < 0 ? rows.length - 1 : index;
+            const end = Math.max(0, Math.min(rows.length - 1, Math.floor((y - bounds.top + this.list.scrollTop) / height)));
             for (const row of rows.slice(Math.min(start, end), Math.max(start, end) + 1)) {
                 if (select) this.selected.add(row.path); else this.selected.delete(row.path);
             }
@@ -546,7 +656,7 @@ export class FileView implements View {
             lastTime = time; update(); frame = requestAnimationFrame(scroll);
         };
         const finish = (cancel = false) => {
-            events.abort(); cancelAnimationFrame(frame); this.cancelSelection = undefined;
+            events.abort(); cancelAnimationFrame(frame); this.cancelSelection = undefined; this.selectionSource = undefined;
             if (target.hasPointerCapture(event.pointerId)) target.releasePointerCapture(event.pointerId);
             if (cancel) { this.selected = previous; this.selectionAnchor = anchor; this.paintSelection(arrowSelected); }
             if (dragging || cancel) suppressReleaseClick();
@@ -574,11 +684,8 @@ export class FileView implements View {
         const previous = new Set(this.selected), anchor = this.selectionAnchor, focused = this.focusedPath, arrowSelected = this.arrowSelected;
         const additive = event.ctrlKey || event.metaKey || event.shiftKey, box = el('div', 'file-selection-box');
         const startX = event.clientX - bounds.left, startY = event.clientY - bounds.top + list.scrollTop;
-        // Cache content coordinates once; scrolling must not move the selection's origin.
-        const rows = [...list.querySelectorAll<HTMLElement>('.file-entry')].map(row => {
-            const rect = row.getBoundingClientRect();
-            return { path: row.dataset.path!, left: rect.left - bounds.left, right: rect.right - bounds.left, top: rect.top - bounds.top + list.scrollTop, bottom: rect.bottom - bounds.top + list.scrollTop };
-        });
+        const rect = list.querySelector('.file-entry')?.getBoundingClientRect(), height = this.rowHeight;
+        this.selectionSource = capture;
         let x = event.clientX, y = event.clientY, dragging = false, frame = 0, lastTime = performance.now();
         list.focus({ preventScroll: true }); capture.setPointerCapture(event.pointerId);
         const update = () => {
@@ -588,7 +695,8 @@ export class FileView implements View {
             const left = Math.min(startX, endX), right = Math.max(startX, endX), top = Math.min(startY, endY), bottom = Math.max(startY, endY);
             Object.assign(box.style, { left: `${left}px`, top: `${top}px`, width: `${right - left}px`, height: `${bottom - top}px` });
             this.selected = new Set(additive ? previous : []);
-            const hits = rows.filter(row => row.left < right && row.right > left && row.top < bottom && row.bottom > top);
+            const hits = rect && rect.left - bounds.left < right && rect.right - bounds.left > left
+                ? this.shown.slice(Math.floor(top / height), Math.ceil(bottom / height)) : [];
             for (const row of hits) this.selected.add(row.path);
             this.selectionAnchor = hits[0]?.path || anchor;
             this.focusedPath = hits.at(-1)?.path || focused;
@@ -601,7 +709,7 @@ export class FileView implements View {
             frame = requestAnimationFrame(scroll);
         };
         const finish = (cancel = false) => {
-            events.abort(); cancelAnimationFrame(frame); box.remove(); this.cancelSelection = undefined;
+            events.abort(); cancelAnimationFrame(frame); box.remove(); this.cancelSelection = undefined; this.selectionSource = undefined;
             if (capture.hasPointerCapture(event.pointerId)) capture.releasePointerCapture(event.pointerId);
             if (cancel) { this.selected = previous; this.selectionAnchor = anchor; this.focusedPath = focused; this.paintSelection(arrowSelected); }
             if (dragging) suppressReleaseClick();
@@ -629,20 +737,21 @@ export class FileView implements View {
         row.classList.toggle('file-cut', cut);
         if (cut) row.setAttribute('aria-description', t("common.cut")); else row.removeAttribute('aria-description');
     }
+    private paintRow(row: HTMLElement) {
+        const checked = this.selected.has(row.dataset.path!);
+        row.setAttribute('aria-selected', String(checked));
+        this.paintCut(row);
+        row.querySelector<HTMLInputElement>('input[type=checkbox]')!.checked = checked;
+    }
     private paintSelection(arrowSelected = false) {
         this.arrowSelected = arrowSelected;
-        const rows = this.list.querySelectorAll<HTMLElement>('.file-entry');
+        for (const { row } of this.rows.values()) this.paintRow(row);
+        const count = this.shown.length;
         let selected = 0;
-        for (const row of rows) {
-            const checked = this.selected.has(row.dataset.path!);
-            row.setAttribute('aria-selected', String(checked));
-            this.paintCut(row);
-            row.querySelector<HTMLInputElement>('input[type=checkbox]')!.checked = checked;
-            if (checked) selected++;
-        }
-        this.selectAll.checked = rows.length > 0 && selected === rows.length;
-        this.selectAll.indeterminate = selected > 0 && selected < rows.length;
-        this.selectAll.disabled = !rows.length;
+        if (this.selected.size) for (const entry of this.shown) if (this.selected.has(entry.path)) selected++;
+        this.selectAll.checked = count > 0 && selected === count;
+        this.selectAll.indeterminate = selected > 0 && selected < count;
+        this.selectAll.disabled = !count;
         this.showHidden.disabled = this.inTrash;
         this.showHidden.checked = this.inTrash || this.hiddenFiles;
         this.propertiesButton.disabled = this.inTrash && !this.selected.size;
@@ -659,7 +768,8 @@ export class FileView implements View {
                 : ['empty', 'delete'].includes(action.dataset.action!) ? !this.entries.length
                 : this.inTrash && ['mkdir', 'create', 'upload', 'paste', 'terminal'].includes(action.dataset.action!);
         }
-        this.status.textContent = t("files.selectionSummary", { count: this.filter || rows.length !== this.entries.length ? `${rows.length}/${this.entries.length}` : this.entries.length, selection: this.selected.size ? t('files.selectedCount', { count: this.selected.size }) : '' });
+        this.status.textContent = t("files.selectionSummary", { count: this.filter || count !== this.entries.length ? `${count}/${this.entries.length}` : this.entries.length, selection: this.selected.size ? t('files.selectedCount', { count: this.selected.size }) : '' });
+        if (this.truncated) this.status.textContent += t('files.listTruncated', { count: this.entries.length });
     }
     private single() { const values = this.chosen(); if (values.length !== 1)
         throw new Error(t("files.selectOneItemFirst")); return values[0]; }
@@ -769,35 +879,26 @@ export class FileView implements View {
         }
     }
     private async openFile(entry = this.single(), signal?: AbortSignal, line?: number, column?: number, restored?: EditorSession, edit = false): Promise<boolean> {
-        if (!signal) this.request?.abort();
+        if (!signal) { this.request?.abort(); this.request = undefined; }
         if (entry.directory) return !!await this.navigate(entry.path, '');
         const open = async () => {
             if (this.disposed || signal?.aborted) return false;
             if (!edit && archiveExtension.test(entry.name)) { await this.archiveDialog(true, entry); return true; }
-            this.request?.abort(); this.request = undefined;
             const parent = entry.path.split('/').slice(0, -1).join('/') || '/';
-            // Files opened by path (terminal links, the path bar, restored editors) need
-            // their folder's listing so previous/next can reach the siblings.
-            let listing: Entry[] | undefined;
-            if (parent !== this.panel.path || !this.entries.some(file => file.path === entry.path)) {
-                const request = this.request = new AbortController();
-                try { listing = (await api('/files', 'POST', { operation: 'list', path: parent }, request.signal)).entries || []; }
-                catch { /* An unreadable folder still opens the file alone. */ }
-                if (this.request === request) this.request = undefined;
-                if (this.disposed || request.signal.aborted) return false;
-            }
+            this.batch?.abort(); this.batch = undefined;
             if (parent !== this.panel.path) {
                 this.panel.path = parent; this.entries = []; this.selected.clear(); this.filter = this.filterInput.value = '';
                 this.hooks.changed();
             }
-            if (listing) this.entries = listing;
-            const files = this.visibleEntries().filter(file => !file.directory);
-            if (!files.some(file => file.path === entry.path)) files.push(entry);
             await this.hooks.changed(true);
-            if (this.disposed) return false;
+            if (this.disposed || signal?.aborted) return false;
             await this.inspector?.discard();
             this.inspector?.dispose();
-            this.inspector = new FileInspector(this.root, files, entry.path, async path => {
+            this.inspector = new FileInspector(this.root, entry, async signal => {
+                if (this.entries.some(file => file.path === entry.path)) return this.shown;
+                const listing = await this.listing(parent, signal);
+                return this.visibleEntries(listing.entries || []);
+            }, async path => {
                 if (!await this.navigate(path.split('/').slice(0, -1).join('/') || '/')) return;
                 await this.inspector?.discard();
                 const restoreFocus = document.activeElement === document.body || this.root.contains(document.activeElement);
@@ -853,9 +954,9 @@ export class FileView implements View {
     private async properties() {
         const paths = this.chosen().map(entry => entry.path);
         if (!paths.length) paths.push(this.panel.path);
-        const entries: Entry[] = (await this.fileOperation(t("common.properties"), { operation: 'stat', paths })).map(result => result.entry);
+        const entries: Stat[] = (await this.fileOperation(t("common.properties"), { operation: 'stat', paths })).map(result => result.entry);
         if (this.disposed) return;
-        const common = (get: (entry: Entry) => string) => {
+        const common = (get: (entry: Stat) => string) => {
             const value = get(entries[0]);
             return entries.every(entry => get(entry) === value) ? value : undefined;
         };
@@ -1023,5 +1124,5 @@ export class FileView implements View {
         catch { /* The batch indicator owns upload errors and cancellation. */ }
         this.uploadInput.value = '';
     }
-    dispose() { this.cancelSelection?.(); this.rowMenus.splice(0).forEach(dispose => dispose()); this.inspector?.dispose(); this.disposed = true; this.events.abort(); instances.delete(this); this.request?.abort(); }
+    dispose() { this.batch?.abort(); this.cancelSelection?.(); this.clearRows(); this.inspector?.dispose(); this.disposed = true; this.events.abort(); instances.delete(this); this.request?.abort(); }
 }

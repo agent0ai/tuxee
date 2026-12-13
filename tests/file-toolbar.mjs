@@ -79,7 +79,7 @@ try {
  console.log('PASS default-hidden files/folders, footer placement/counts, visible selection, text filtering, keyboard toggle, refresh/navigation and reload default');
  const path = page.getByRole('textbox', { name: 'File or directory path' });
  const header = page.locator('.panel-header');
- await page.getByRole('button', { name: 'Toggle light or dark theme', exact: true }).focus();
+ await page.locator('.visuals-toggle').focus();
  await path.click();
  await page.waitForTimeout(350);
  assert.ok(await path.evaluate(node => node.closest('.panel').matches(':focus-within') && node !== document.activeElement),
@@ -174,13 +174,13 @@ try {
  await file.locator('..').evaluate(node => node.style.removeProperty('width')); await singleRows();
  await page.setViewportSize({ width: 2560, height: 1000 }); await singleRows();
  assert.equal(await file.locator('.file-actions > button[hidden]').count(), 0);
- await page.getByRole('button', { name: 'Toggle light or dark theme', exact: true }).click();
+ await page.locator('.visuals-toggle').click(); await page.locator('[data-visual=sunlight]').click(); await page.keyboard.press('Escape');
  await page.setViewportSize({ width: 320, height: 844 }); await singleRows(); await more.click();
  await page.screenshot({ path: 'test-results/file-toolbar-menu-light.png' });
  await page.keyboard.press('Escape');
  await page.setViewportSize({ width: 1440, height: 1000 }); await singleRows();
  for (const theme of ['dark', 'light']) {
-  await page.getByRole('button', { name: 'Toggle light or dark theme', exact: true }).click();
+  await page.locator('.visuals-toggle').click(); await page.locator('[data-visual=sunlight]').click(); await page.keyboard.press('Escape');
   await path.dblclick({ delay: 75 }); await page.waitForTimeout(400);
   assert.deepEqual(await geometry(), [0, 0, 4, 2], 'double-click on the path title must expand the panel');
   assert.ok(!await path.evaluate(node => node === document.activeElement), 'double-click must not leave delayed editing behind');
@@ -238,6 +238,86 @@ try {
  assert.ok(await file.locator('.file-list').evaluate(node => node.scrollWidth <= node.clientWidth));
  await file.locator('..').screenshot({path:'test-results/file-columns-mobile.png'});
  console.log('PASS compact file sizes, exact byte tooltips, content-sized aligned metadata, filename priority, sorting and narrow/mobile layouts');
+ await page.setViewportSize({ width: 1440, height: 1000 }); await singleRows();
+ await file.locator('.file-columns [data-column=name]').click();
+ const large = dir + '/large', target = large + '/1500.png';
+ await mkdir(large);
+ for (let i = 0; i < 2500; i++) {
+  const name = large + '/' + String(i).padStart(4, '0') + '.txt';
+  await writeFile(name, '');
+  if (i >= 800) await truncate(name, 10 ** 7);
+  const time = i < 1200 ? 1000000000 : 2000000000;
+  await utimes(name, time, time);
+ }
+ for (const image of [target, large + '/1501.png']) {
+  await copyFile('assets/tuxee-logo-emblem-light.png', image);
+  await utimes(image, 1500000000, 1500000000);
+ }
+ assert.equal(spawnSync('chown', ['-R', user, large]).status, 0);
+ async function withDelayedList(mode, check) {
+  let resume;
+  const delayed = new Promise(resolve => resume = resolve);
+  await page.route('**/api/files', async route => {
+   const data = route.request().postDataJSON();
+   if (data.operation === 'list' && data.mode === mode) await delayed;
+   await route.continue();
+  });
+  try { await check(); }
+  finally { resume(); await page.unrouteAll({ behavior: 'wait' }); }
+ }
+ await withDelayedList('browse', async () => {
+  await path.fill(target); await path.press('Enter');
+  await file.locator('.image-viewport[data-ready]').waitFor();
+ });
+ await file.locator('.inspector-position').filter({ hasText: '1/2' }).waitFor();
+ const list = file.locator('.file-list'), selected = list.locator('.file-entry[aria-selected=true]');
+ async function checkBack(rank, expected = target) {
+  await file.getByRole('button', { name: 'Back to files' }).click();
+  await file.locator('.file-inspector').waitFor({ state: 'detached' });
+  await selected.waitFor();
+  assert.equal(await selected.getAttribute('data-path'), expected);
+  assert.equal(await selected.getAttribute('aria-setsize'), '2502');
+  assert.equal(await selected.getAttribute('aria-posinset'), String(rank));
+  assert.ok(await selected.evaluate(row => row === document.activeElement && Math.abs(row.offsetTop + row.offsetHeight / 2 - row.parentElement.scrollTop - row.parentElement.clientHeight / 2) <= 1));
+  assert.ok(await list.locator('.file-entry').count() < 150);
+ }
+ await withDelayedList('batch', async () => {
+  await checkBack(1501);
+  assert.equal(await selected.locator('.file-size').textContent(), '—');
+ });
+ await selected.locator('.file-size[title]').waitFor();
+ for (const [column, rank] of [['name', 1002], ['size', 801], ['size', 1702], ['modified', 1201], ['modified', 1302]]) {
+  await file.locator(`.file-columns [data-column=${column}]`).click();
+  await file.locator(`.file-columns [data-column=${column}][aria-pressed=true]`).waitFor();
+  await list.locator(':scope > .file-entry').first().waitFor();
+  await list.evaluate((node, rank) => node.scrollTop = (rank - 1) * node.firstElementChild.offsetHeight, rank);
+  await selected.locator('.file-name').dblclick();
+  await file.locator('.image-viewport[data-ready]').waitFor();
+  await checkBack(rank);
+ }
+ await page.keyboard.press('Control+a');
+ await list.evaluate(node => node.scrollTop = node.scrollHeight);
+ await list.locator('.file-entry[aria-posinset="2502"][aria-selected=true]').waitFor();
+ assert.equal(await file.locator('.file-status').textContent(), '2502 items · 2502 selected');
+ await file.locator('.file-columns [data-column=name]').click();
+ await path.fill(target); await path.press('Enter');
+ await file.getByRole('button', { name: 'Next file', exact: true }).click();
+ await file.locator('.inspector-position').filter({ hasText: '2/2' }).waitFor();
+ await page.setViewportSize({ width: 390, height: 844 });
+ await page.locator('.compact-board').waitFor();
+ await checkBack(1503, large + '/1501.png');
+ await selected.locator('.file-size[title]').waitFor();
+ assert.equal(await selected.evaluate(row => row.offsetHeight), 44);
+ // Change directories while the last page of metadata is in flight.
+ await withDelayedList('batch', async () => {
+  const request = page.waitForRequest(r => r.url().endsWith('/api/files') && r.postDataJSON().mode === 'batch');
+  await list.evaluate(node => node.scrollTop = node.scrollHeight);
+  await request;
+  await path.fill(columns); await path.press('Enter');
+  await file.locator('.file-entry[aria-setsize="32"]').first().waitFor();
+ });
+ assert.deepEqual((await file.locator('.file-size').allTextContents()).slice(0, samples.length), samples.map(([, label]) => label));
+ console.log('PASS progressive metadata, bounded rows, offscreen selection and centered preview return across all sorts and mobile sibling navigation');
  assert.deepEqual(errors, []);
  console.log('PASS delayed header editing, double-click expand/shrink, editing selection, click/drag cancellation, mobile path row, navigation/actions overflow, 150px panels, desktop/mobile resize, overflow order/separator, keyboard focus, original menus, real copy and file-picker upload');
 } catch (error) { await page.screenshot({ path: 'test-results/file-toolbar-failure.png' }); throw error; }

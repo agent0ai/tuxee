@@ -145,15 +145,15 @@ try{
  const pathInput=file.locator('..').getByRole('textbox',{name:'File or directory path'});
  const openByPath=async path=>{await pathInput.fill(path);await pathInput.press('Enter');await file.locator('.cm-content').waitFor();};
  const listed=async()=>{await file.locator('.file-inspector').waitFor({state:'detached'});await file.locator('.file-list:not(.loading)').waitFor();};
- const placement=name=>row(name).evaluate(node=>{const list=node.closest('.file-list'),bounds=list.getBoundingClientRect(),rect=node.getBoundingClientRect();return {offset:rect.top+rect.height/2-bounds.top,third:bounds.height/3,row:rect.height,top:list.scrollTop,max:list.scrollHeight-list.clientHeight};});
+ const placement=name=>row(name).evaluate(node=>{const list=node.closest('.file-list'),bounds=list.getBoundingClientRect(),rect=node.getBoundingClientRect();return {offset:rect.top+rect.height/2-bounds.top,middle:bounds.height/2,row:rect.height,top:list.scrollTop,max:list.scrollHeight-list.clientHeight};});
  for(const [name,leave] of [['row-50.txt','back'],['row-00.txt','back'],['row-69.txt','back'],['row-35.txt','parent']]){
   await openByPath(`${controls}/z-rows/${name}`);
   if(leave==='back')await file.getByRole('button',{name:'Back to files',exact:true}).click();else{await pathInput.fill(controls+'/z-rows');await pathInput.press('Enter');}
   await listed();assert.deepEqual(await selected(),[name]);const at=await placement(name);
-  if(name==='row-00.txt')assert.equal(at.top,0);else if(name==='row-69.txt')assert.ok(Math.abs(at.top-at.max)<=1,JSON.stringify(at));else assert.ok(Math.abs(at.offset-at.third)<=at.row,JSON.stringify(at));
+  if(name==='row-00.txt')assert.equal(at.top,0);else if(name==='row-69.txt')assert.ok(Math.abs(at.top-at.max)<=1,JSON.stringify(at));else assert.ok(Math.abs(at.offset-at.middle)<=at.row,JSON.stringify(at));
   if(leave==='back')assert.ok(await row(name).evaluate(node=>node===document.activeElement));
  }
- check('leaving an editor selects its file about a third of the way down the parent folder');
+ check('leaving an editor selects its file in the middle of the parent folder');
  await navigate(controls);
  const clickRow=async(name,area,count=1)=>{
   const point=await row(name).evaluate((node,area)=>{
@@ -323,6 +323,10 @@ try{
  await file.locator('.image-fit-other[data-axis=width]').waitFor();
  assert.equal(await otherFit.getAttribute('aria-label'), 'Fit width');
  assert.ok(await fillsAxis('width'), 'the selected fit follows the viewport and keeps vertical panning');
+ await imageViewport.dblclick();
+ assert.ok(await imageViewport.evaluate(node=>node.scrollHeight<=node.clientHeight+1), 'double-click returns to the whole image');
+ await imageViewport.dblclick();
+ assert.ok(await fillsAxis('width'), 'double-click fits width for a relatively tall image');
  await page.setViewportSize(imageFitViewport);
  await file.locator('.image-fit-other[data-axis=height]').waitFor();
  await file.getByRole('button',{name:'Actual size (100%)',exact:true}).click();assert.equal(await file.locator('.image-scale').textContent(),'100%');
@@ -353,7 +357,7 @@ try{
  assert.ok(await imageViewport.evaluate(node=>node.scrollWidth<=node.clientWidth+1&&node.scrollHeight<=node.clientHeight+1));
  const fittedWidth=await image.evaluate(node=>node.getBoundingClientRect().width);
  await imageViewport.dblclick({position:{x:imageBox.width/2,y:imageBox.height/2}});
- assert.ok((await image.evaluate(node=>node.getBoundingClientRect().width))>fittedWidth);
+ assert.ok(await fillsAxis('height'), 'double-click fits height for a relatively wide image');
  await imageViewport.dblclick({position:{x:imageBox.width/2,y:imageBox.height/2}});
  assert.ok(Math.abs((await image.evaluate(node=>node.getBoundingClientRect().width))-fittedWidth)<1);
  await page.screenshot({path:'test-results/features-image-toolbar.png'});

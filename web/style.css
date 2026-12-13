@@ -568,12 +568,22 @@ h3 {
   text-align: end;
 }
 .file-list {
+  --file-row-height: 35px;
+  overflow-anchor: none;
   position: relative;
   min-height: 0;
   align-content: start;
   overflow: auto;
   padding: 0 12px;
   outline: none;
+}
+.file-list::after {
+  width: 1px;
+  content: "";
+  position: absolute;
+  height: calc(var(--file-count, 0) * var(--file-row-height));
+  top: 0;
+  pointer-events: none;
 }
 .file-list > .empty { grid-column: 1 / -1; }
 .file-selection-box { position: absolute; pointer-events: none; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); z-index: 1; }
@@ -582,7 +592,7 @@ h3 {
   pointer-events: none;
 }
 .file-entry {
-  min-height: 35px;
+  min-height: var(--file-row-height);
   padding: 0 8px;
   border-radius: 5px;
   user-select: none;
@@ -1167,8 +1177,8 @@ h3 {
   inset: 0 !important;
 }
 .compact-board .panel-header { display: none; }
+.compact-board .file-list { --file-row-height: 44px; }
 .compact-board .file-entry {
-  min-height: 43px;
   font-size: 13px;
 }
 .compact-board .file-table {

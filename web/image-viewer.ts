@@ -84,8 +84,7 @@ export class ImageViewer {
         window.addEventListener('blur', () => { this.endDrag(); this.gestureScale = undefined; }, { signal });
         this.viewport.addEventListener('dblclick', event => {
             event.preventDefault();
-            if (this.fitMode === 'full') this.zoomTo(Math.max(1, this.scale * 2), event.clientX, event.clientY);
-            else this.fit();
+            this.fit(this.fitMode === 'full' ? 'other' : 'full');
         }, { signal });
         this.viewport.addEventListener('keydown', event => {
             if (event.ctrlKey || event.metaKey || event.altKey) return;

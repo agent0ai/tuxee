@@ -2,6 +2,7 @@ package files
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -280,5 +281,50 @@ func TestUploadDirectories(t *testing.T) {
 	}
 	if _, _, err := execute(ctx, Request{Operation: "mkdir", Path: file, Parents: true}, nil); err == nil {
 		t.Fatal("used file as uploads folder")
+	}
+}
+
+func TestProgressiveListing(t *testing.T) {
+	dir := t.TempDir()
+	for i := 0; i < detailBatch; i++ {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("%04d", i)), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, target := range map[string]string{"folder": ".", "broken": "missing"} {
+		if err := os.Symlink(target, filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	list := func(mode string, paths ...string) []map[string]any {
+		t.Helper()
+		res, _, err := execute(t.Context(), Request{Operation: "list", Path: dir, Mode: mode, Paths: paths}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var items []map[string]any
+		if err = json.Unmarshal(res.Listing, &items); err != nil {
+			t.Fatal(err)
+		}
+		return items
+	}
+	items := list("browse")
+	if len(items) != detailBatch+2 || items[0]["directory"] != true || items[0]["symlink"] != true || items[detailBatch-1]["size"] != float64(0) || items[detailBatch]["size"] != nil || items[detailBatch+1]["symlink"] != true || items[detailBatch+1]["directory"] != nil {
+		t.Fatal("incorrect ordering, types or detail boundary")
+	}
+	full := list("details")
+	batch := list("batch", "missing", "broken", "0999")
+	if batch[0]["size"] != nil || batch[1]["size"] != float64(len("missing")) || batch[2]["modified"] == nil || batch[2]["modified"] != full[detailBatch]["modified"] {
+		t.Fatal(batch)
+	}
+	for _, paths := range [][]string{nil, {""}, {"."}, {".."}, {"sub/file"}, {"/etc"}, {"bad\x00name"}, make([]string, detailBatch+1)} {
+		if _, _, err := execute(t.Context(), Request{Operation: "list", Path: dir, Mode: "batch", Paths: paths}, nil); err == nil {
+			t.Fatal("accepted invalid batch")
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, _, err := execute(ctx, Request{Operation: "list", Path: dir, Mode: "browse"}, nil); err != context.Canceled {
+		t.Fatal(err)
 	}
 }

@@ -90,6 +90,7 @@ type Response struct {
 	Formats         []ArchiveFormat   `json:"formats,omitempty"`
 	Error           string            `json:"error,omitempty"`
 	Path            string            `json:"path,omitempty"`
+	Listing         json.RawMessage   `json:"listing,omitempty"`
 	Entries         []Entry           `json:"entries,omitempty"`
 	Entry           *Entry            `json:"entry,omitempty"`
 	Truncated       bool              `json:"truncated,omitempty"`
@@ -277,6 +278,10 @@ func execute(ctx context.Context, r Request, body io.Reader) (Response, *os.File
 		response.Path = r.Destination
 		return response, nil, archive(ctx, r)
 	case "list":
+		if r.Mode != "" {
+			err := browse(ctx, r, &response)
+			return response, nil, err
+		}
 		directory, err := os.Open(r.Path)
 		if err != nil {
 			return response, nil, err
