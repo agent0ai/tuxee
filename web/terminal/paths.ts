@@ -6,7 +6,8 @@ type Target = NonNullable<ReturnType<typeof terminalLink>>;
 type Candidate = Target & { text: string; range: ILink['range'] };
 
 export function terminalPath(text: string, hostname = '') {
-    const suffix = text.match(/:(\d+)(?::(\d+))?$/u);
+    // `:line`, `:line:column` and ranges (`:187-214`), which target their first line.
+    const suffix = text.match(/:(\d+)(?:-\d+)?(?::(\d+)(?:-\d+)?)?$/u);
     const token = suffix ? text.slice(0, -suffix[0].length) : text;
     const quoted = token.length > 1 && (token[0] === '"' && token.at(-1) === '"' || token[0] === "'" && token.at(-1) === "'");
     let path = quoted ? token.slice(1, -1) : token;
@@ -20,6 +21,15 @@ export function terminalPath(text: string, hostname = '') {
     }
     if (path === '/' || /[\0\r\n]/u.test(path) || !/^(?:\/|~\/|\.\.?\/)/u.test(path)) return;
     return { path, line: suffix ? Number(suffix[1]) : undefined, column: suffix?.[2] ? Number(suffix[2]) : undefined };
+}
+
+// A name that does not exist may carry other text after a colon (`file.py:12:match`, `file.py:abc`):
+// the file is then what precedes the colon, with a leading line number when there is one.
+export function terminalPathPrefix(path: string) {
+    const name = path.lastIndexOf('/') + 1, colon = path.indexOf(':', name);
+    if (colon <= name) return;
+    const suffix = path.slice(colon).match(/^:(\d+)(?:-\d+)?(?::(\d+))?/u);
+    return { path: path.slice(0, colon), line: suffix ? Number(suffix[1]) : undefined, column: suffix?.[2] ? Number(suffix[2]) : undefined };
 }
 
 export function terminalLink(text: string, hostname = '') {
@@ -54,7 +64,7 @@ export function terminalLinks(term: Terminal, row: number, hostname = ''): Candi
         }
     }
     const result: Candidate[] = [];
-    const tokens = /"[^"\n]+"(?::\d+(?::\d+)?)?|'[^'\n]+'(?::\d+(?::\d+)?)?|[^\s"'<>|]+/gu;
+    const tokens = /"[^"\n]+"(?::\d+(?:-\d+)?(?::\d+(?:-\d+)?)?)?|'[^'\n]+'(?::\d+(?:-\d+)?(?::\d+(?:-\d+)?)?)?|[^\s"'<>|]+/gu;
     for (const match of text.matchAll(tokens)) {
         const raw = match[0], prefix = raw.match(/^[([{]+/u)?.[0].length || 0;
         let token = raw.slice(prefix);

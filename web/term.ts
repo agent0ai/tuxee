@@ -5,7 +5,7 @@ import { Terminal } from '@xterm/xterm';
 import { installTerminalView, installTerminalMetrics, installTerminalUnicode, installTerminalResize, terminalDimensions, restoreTerminal, terminalTheme, setTerminalBackground, retainedScrollback, MAX_SNAPSHOT_BYTES } from './terminal/state';
 import { installTerminalTouch } from './terminal/interaction';
 import { installTerminalClipboard } from './terminal/clipboard';
-import { installTerminalLinks, terminalLink } from './terminal/paths';
+import { installTerminalLinks, terminalLink, terminalPathPrefix } from './terminal/paths';
 import { api, APIError, button, el, notify, ask, popover, confirmAction, focusPanelChrome } from './ui';
 import { registerFileDrop, registerUploadInput, setDropFeedback, shellPaths, animateFileDrop, type DraggedFile } from './file-drag';
 import { readFileClipboard } from './file-clipboard';
@@ -419,7 +419,13 @@ export class TerminalView implements View {
             const cwd = await api<{ path: string }>(`/terminals/${this.panel.terminal}/cwd`);
             path = join(cwd.path, path);
         }
-        if (!this.disposed) await this.hooks.openFileBrowser(path, line, column);
+        if (this.disposed) return;
+        try { await this.hooks.openFileBrowser(path, line, column); }
+        catch (error) {
+            const prefix = error instanceof APIError && terminalPathPrefix(path);
+            if (!prefix || this.disposed) throw error;
+            await this.hooks.openFileBrowser(prefix.path, prefix.line, prefix.column).catch(() => { throw error; });
+        }
     }
     async focus() {
         this.root.tabIndex = -1;

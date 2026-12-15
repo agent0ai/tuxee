@@ -354,8 +354,10 @@ export class FileInspector {
                 await this.turnPage(1);
                 if (this.pageIndex === before) break;
             }
-            if (target && this.editor) {
-                const number = Math.min(this.editor.state.doc.lines, Math.max(1, target - this.lineOffset(this.pageIndex) + 1));
+            // A line the file does not have opens the file at its start.
+            if (target && this.editor && target - this.lineOffset(this.pageIndex) + 1 > this.editor.state.doc.lines) { if (this.pageIndex) await this.loadPage(0); }
+            else if (target && this.editor) {
+                const number = Math.max(1, target - this.lineOffset(this.pageIndex) + 1);
                 const row = this.editor.state.doc.line(number);
                 const offset = Math.min(row.to, row.from + Math.max(0, (this.targetColumn || 1) - 1));
                 this.editor.dispatch({ selection: { anchor: offset }, effects: EditorView.scrollIntoView(offset, { y: 'center' }) });

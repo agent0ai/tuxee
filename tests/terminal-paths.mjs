@@ -3,8 +3,14 @@ import { build } from 'esbuild';
 import headless from '@xterm/headless';
 const { Terminal } = headless;
 const compiled = await build({ entryPoints: ['web/terminal/paths.ts'], bundle: true, format: 'esm', platform: 'node', write: false });
-const { terminalLinks, terminalLink, terminalPath } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`);
+const { terminalLinks, terminalLink, terminalPath, terminalPathPrefix } = await import(`data:text/javascript;base64,${Buffer.from(compiled.outputFiles[0].text).toString('base64')}`);
 assert.deepEqual(terminalPath('"~/spaced name":12:3'), { path: '~/spaced name', line: 12, column: 3 });
+assert.deepEqual(terminalPath('/root/a0lite/terminal.py:187-214'), { path: '/root/a0lite/terminal.py', line: 187, column: undefined }, 'a range targets its first line');
+assert.deepEqual(terminalPath('"./spaced name":3-9:2-5'), { path: './spaced name', line: 3, column: 2 });
+assert.deepEqual(terminalPathPrefix('/tmp/dir:1/a.py:12:match'), { path: '/tmp/dir:1/a.py', line: 12, column: undefined });
+assert.deepEqual(terminalPathPrefix('/tmp/a.py:7-9:4:def'), { path: '/tmp/a.py', line: 7, column: 4 });
+for (const text of ['/tmp/a.py:abc', '/tmp/a.py:', '/tmp/a.py:-4']) assert.deepEqual(terminalPathPrefix(text), { path: '/tmp/a.py', line: undefined, column: undefined });
+for (const text of ['/tmp/a.py', '/tmp/dir:1/a.py', '/tmp/:12']) assert.equal(terminalPathPrefix(text), undefined);
 assert.deepEqual(terminalPath('/tmp/selected name'), { path: '/tmp/selected name', line: undefined, column: undefined });
 for (const text of ['/', '10.2', 'MB/s', 'https://example.com/a', '/tmp/a\n/tmp/b']) assert.equal(terminalPath(text), undefined);
 for (const text of ['http://localhost:8080/a?x=1&y=2#part', 'https://example.com/a_(b)', 'https://[::1]:443/a', 'HTTPS://EXAMPLE.COM'])
@@ -68,5 +74,11 @@ await write('👋 https://example.com/long-folder/this-is-a-long-name?q=1#part')
 const url = terminalLinks(term, 2)[0];
 assert.equal(url.url, 'https://example.com/long-folder/this-is-a-long-name?q=1#part');
 assert.equal(url.range.start.y, 1); assert.equal(url.range.end.y, 2);
+term.reset(); term.resize(120, 10);
+await write('/tmp/terminal.py:187-214, ./grep.py:12:match /tmp/plain.py: /tmp/odd.py:abc');
+assert.deepEqual(terminalLinks(term, 1).map(({ path, line, text }) => [path, line, text]), [
+    ['/tmp/terminal.py', 187, '/tmp/terminal.py:187-214'], ['./grep.py:12:match', undefined, './grep.py:12:match'],
+    ['/tmp/plain.py', undefined, '/tmp/plain.py'], ['/tmp/odd.py:abc', undefined, '/tmp/odd.py:abc'],
+]);
 term.dispose();
-console.log('PASS terminal links: HTTP(S), local file URIs, validation, prefixes, quoted names, line/column and wrapped cells');
+console.log('PASS terminal links: HTTP(S), local file URIs, validation, prefixes, quoted names, line/column, line ranges, names before a colon and wrapped cells');
