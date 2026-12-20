@@ -989,8 +989,19 @@ function updateLayoutButton(advance = false) {
     button.querySelector('svg')!.style.transform = `rotate(${turn * 90}deg)`;
     button.disabled = !current().panels.length && !current().maximized;
 }
+const maximizedHistory = new WeakMap<Workspace, string[]>();
+function selectMaximized(ws: Workspace, id: string) {
+    if (ws.maximized === id) return;
+    const history = ws.maximized ? [ws.maximized, ...(maximizedHistory.get(ws) || [])] : [];
+    maximizedHistory.set(ws, history.filter(previous => previous !== id));
+    ws.maximized = id;
+}
 function layoutChanged(ws: Workspace, before?: Panel[]) {
-    if (ws.maximized && !ws.panels.some(p => p.id === ws.maximized)) ws.maximized = visiblePanels(ws)[0]?.id || ws.panels[0]?.id;
+    if (ws.maximized) {
+        const history = maximizedHistory.get(ws)?.filter(id => ws.panels.some(p => p.id === id));
+        if (history) maximizedHistory.set(ws, history);
+        if (!ws.panels.some(p => p.id === ws.maximized)) ws.maximized = history?.shift() || visiblePanels(ws)[0]?.id || ws.panels[0]?.id;
+    }
     const unchanged = before && before.length === ws.panels.length && before.every(previous => {
         const panel = ws.panels.find(p => p.id === previous.id);
         return panel && !!panel.minimized === !!previous.minimized && panel.x === previous.x && panel.y === previous.y && panel.w === previous.w && panel.h === previous.h;
@@ -1016,7 +1027,7 @@ function addPanel(kind: Kind, path = defaultDirectory(current()), terminal?: Ter
     if (ws.panels.length >= MAX_PANELS) throw new Error(t("app.workspaceFull"));
     if (!addCompact(ws, panel, near, mounted!.gridEl.clientWidth, mounted!.gridEl.clientHeight) && !restorePanel(ws, panel, undefined, mounted!.gridEl.clientWidth, mounted!.gridEl.clientHeight)) throw new Error(t("app.workspaceFull"));
     if (favorite) initialFavorites.set(panel, favorite);
-    ws.active = panel.id; if (ws.maximized) ws.maximized = panel.id; layoutChanged(ws); render();
+    ws.active = panel.id; if (ws.maximized) selectMaximized(ws, panel.id); layoutChanged(ws); render();
     if (kind === 'terminal') focusActivePanel();
     return panel;
 }
@@ -1082,7 +1093,7 @@ async function movePanel(panel: Panel, target: Workspace, preview?: DOMRect) {
         source.ws.panels = source.ws.panels.filter(p => p !== panel);
         if (source.ws.active === panel.id) source.ws.active = source.ws.panels[0]?.id || '';
         target.panels.push(panel); target.active = panel.id;
-        if (target.maximized) target.maximized = panel.id;
+        if (target.maximized) selectMaximized(target, panel.id);
         item.owner = destination; destination.items.set(panel.id, item);
         if (!source.compact && !source.ws.maximized && !vacated.minimized) expandAfterClose(source.ws, vacated, source.ws.panels.filter(p => !source.items.get(p.id)?.node.dataset.closing));
         layoutChanged(source.ws); layoutChanged(target);
@@ -1108,8 +1119,12 @@ async function closePanel(panel: Panel) {
         value.ws.panels = value.ws.panels.filter(p => p.id !== panel.id);
         if (!value.compact && !value.ws.maximized && !panel.minimized) expandAfterClose(value.ws, panel,
             value.ws.panels.filter(p => !value.items.get(p.id)?.node.dataset.closing));
+        const returnFromMaximized = !value.compact && value.ws.maximized === panel.id;
         layoutChanged(value.ws);
-        if (mounted === value) render();
+        if (mounted === value) {
+            render();
+            if (returnFromMaximized) focusActivePanel();
+        }
     } catch (error) { animation.cancel(); delete item.node.dataset.closing; throw error; }
 }
 async function canLeave(value?: Mounted, closing = false) {
@@ -1183,7 +1198,7 @@ function workspaceMenu(ws: Workspace, tab: HTMLElement, position?: { x: number; 
 }
 function activatePanel(panel: Panel) {
     const ws = current();
-    if (!isCompact() && ws.maximized) ws.maximized = panel.id;
+    if (!isCompact() && ws.maximized) selectMaximized(ws, panel.id);
     else if (!isCompact() && panel.minimized) {
         if (!restorePanel(ws, panel, undefined, mounted!.gridEl.clientWidth, mounted!.gridEl.clientHeight)) return;
         layoutChanged(ws);
@@ -1240,7 +1255,7 @@ function toggleMaximize(panel: Panel) {
     if (!item || item.node.dataset.closing || item.node.dataset.moving) return;
     const ws = current();
     if (ws.maximized) delete ws.maximized;
-    else { ws.maximized = panel.id; ws.active = panel.id; }
+    else { selectMaximized(ws, panel.id); ws.active = panel.id; }
     changed(); render(); focusActivePanel();
 }
 function componentMenu(panel: Panel, tab: HTMLElement, position?: { x: number; y: number }, header = false) {

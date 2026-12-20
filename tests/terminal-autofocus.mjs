@@ -122,6 +122,20 @@ try {
         }
     }
     await addTerminal.tap(); await typed('compact-touch'); await closeTerminal();
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await files.locator('[data-action=pin]').click();
+    await files.locator('.window-maximize').click();
+    await addTerminal.click(); await connected();
+    await page.keyboard.type("printf '\\n~/focus.txt\\n'"); await page.keyboard.press('Enter');
+    const link = terminal.locator('.xterm-rows > div').getByText('~/focus.txt', { exact: true });
+    await link.click({ modifiers: ['Control'], force: true }); // xterm handles clicks on the screen above the text.
+    const opened = page.locator('[data-panel]').filter({ has: page.locator('.cm-content') });
+    await opened.locator('.cm-content').getByText('Focus fixture').waitFor();
+    await opened.getByRole('button', { name: 'Close window', exact: true }).click();
+    await terminal.locator('.window-maximize[aria-pressed=true]').waitFor();
+    await typed('maximized-file-return');
+    await closeTerminal();
+    await files.locator('.window-maximize[aria-pressed=true]').waitFor();
     assert.deepEqual(errors, []);
 } finally {
     if (api) for (const terminal of await (await api('/terminals')).json()) await api('/terminals/' + terminal.id, 'DELETE');
