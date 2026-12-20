@@ -736,7 +736,13 @@ finally: termios.tcsetattr(0,termios.TCSANOW,old)
     const beforeSnapshot = await page.evaluate(() => ({text: document.querySelector('.xterm-rows').textContent, viewport: view.term.buffer.active.viewportY}));
     holdOutput = true;
     const beforeReconnect = connections;
-    await page.evaluate(() => window.previousSocket = view.socket);
+    await page.evaluate(() => {
+        window.previousSocket = view.socket;
+        // Simulate a missed visibility transition with an empty DOM but intact scrollback.
+        view.term._core._renderService._isPaused = true;
+        for (const row of document.querySelectorAll('.xterm-rows > div')) row.replaceChildren();
+    });
+    assert.equal(await page.locator('.xterm-rows').textContent(), '');
     await page.getByRole('button', {name:'Reconnect terminal', exact:true}).click();
     await page.locator('#terminal[data-state=connecting]').waitFor();
     assert.equal(await rendering.count(), 0, 'reconnect does not cover a painted terminal');

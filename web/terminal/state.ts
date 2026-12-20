@@ -714,7 +714,7 @@ export function onSynchronizedOutputEnd(
 }
 
 /** Keep the existing DOM and scrollbar stable while a resize redraw is parsed. */
-export function installTerminalResize(terminal: any): { begin(): void; release(): void } {
+export function installTerminalResize(terminal: any): { begin(): void; release(): void; refresh(): void } {
   const core = terminal._core, render = core._renderService;
   const renderer = render._renderer.value, viewport = core._viewport;
   let held = false, synchronized = false;
@@ -727,8 +727,8 @@ export function installTerminalResize(terminal: any): { begin(): void; release()
   });
   const sync = viewport._sync;
   viewport._sync = (...args: any[]) => { if (!held) return sync.apply(viewport, args); };
-  const present = () => {
-    if (!held) return;
+  const present = (force = false) => {
+    if (!held && !force) return;
     held = false;
     clearTimeout(quiet); clearTimeout(deadline);
     render.handleResize(terminal.cols, terminal.rows);
@@ -785,6 +785,15 @@ export function installTerminalResize(terminal: any): { begin(): void; release()
       hold();
     },
     release,
+    refresh() {
+      if (!terminal.element.checkVisibility()) return;
+      // A visible footer can receive clicks even if xterm missed its visibility transition.
+      if (render._isPaused) render._handleIntersectionChange({ isIntersecting: true });
+      // Remeasure cells and invalidate glyph widths even at unchanged pixel dimensions.
+      render.handleDevicePixelRatioChange();
+      expires = 0;
+      present(true);
+    },
   };
 }
 

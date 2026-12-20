@@ -74,7 +74,11 @@ export class TerminalView implements View {
     private starting: Promise<void>;
     private closing = false;
     private resetting = false;
-    private reconnectButton = button(t("term.reconnectTerminal"), 'RefreshCw', () => { if (!this.resetting) this.connect(); });
+    private reconnectButton = button(t("term.reconnectTerminal"), 'RefreshCw', () => {
+        if (this.resetting) return;
+        this.connect();
+        this.resizeDisplay.refresh();
+    });
     private resetButton = button(t("term.resetTerminal"), 'Power', () => this.reset());
     private events = new AbortController();
     private control = button(t("app.takeControl"), 'Hand', () => this.sendControl({ type: 'take-control' }));
