@@ -215,7 +215,7 @@ Report verification against the tested commit and environment, including skips. 
 
 - [experiments/AGENTS.md](experiments/AGENTS.md): Isolated prototypes and reproducible measurements before production integration.
 
-- [.github/AGENTS.md](.github/AGENTS.md): Version-tag releases, daily stable-image rebuilds, commit notes, GitHub/Docker Hub publication, sponsorship configuration and README resources.
+- [.github/AGENTS.md](.github/AGENTS.md): Version-tag releases, daily stable-image rebuilds, commit notes, GitHub/Docker Hub publication, issue and pull request automation, sponsorship configuration and README resources.
 
 - [internal/AGENTS.md](internal/AGENTS.md): Linux identity, file operations, terminal lifecycle, transport, TLS, and service implementation.
 - [web/AGENTS.md](web/AGENTS.md): Embedded frontend and browser dependency builds.

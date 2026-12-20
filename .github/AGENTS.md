@@ -2,7 +2,7 @@ Parent DOX: [project](../AGENTS.md).
 
 # Purpose
 
-Tag-triggered releases, daily stable Docker image rebuilds, repository sponsorship and presentation assets.
+Tag-triggered releases, daily stable Docker image rebuilds, issue and pull request automation, repository sponsorship and presentation assets.
 
 # Ownership
 
@@ -11,6 +11,7 @@ installer; internal/update owns the release-asset contract.
 `resources/` owns the optimized README video hero, screenshots, infographics and their thumbnails.
 
 # Local Contracts
+- `auto-close.yml` labels every new issue and pull request `auto-closed`, comments and closes it. Reopening removes that label without closing again. Never check out or execute contributor code under `pull_request_target`.
 
 - `FUNDING.yml` uses Agent Zero's sponsorship configuration (`github: agent0ai`).
 - Push `vMAJOR.MINOR.PATCH` to release. Build on native amd64/arm64 runners.
@@ -54,7 +55,7 @@ No development-branch publication or external release-note generator.
 
 # Verification
 
-`python3 .github/release-notes.py --self-test`; validate both workflows with
+`python3 .github/release-notes.py --self-test`; validate all workflows with
 actionlint. The nightly workflow embeds runtime smoke checks; full native builds
 on both architectures and registry publication require GitHub Actions.
 

@@ -1,0 +1,48 @@
+name: Close new issues and pull requests
+
+on:
+  issues:
+    types: [opened, reopened]
+  pull_request_target:
+    types: [opened, reopened]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  close:
+    if: >-
+      github.event.action == 'opened' ||
+      contains(github.event.issue.labels.*.name, 'auto-closed') ||
+      contains(github.event.pull_request.labels.*.name, 'auto-closed')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Manage auto-closure
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.issue.number || github.event.pull_request.number }}
+          COMMENT: |
+            Thank you for your contribution!
+
+            To prevent misuse amid a growing volume of AI-generated submissions, we automatically close all new issues and pull requests in this repository.
+
+            Our AI agents periodically review closed submissions. We reopen and follow up on relevant issues and pull requests.
+
+            **Closure does not mean rejection.** There is no need to resubmit.
+          ACTION: ${{ github.event.action }}
+        run: |
+          labels="repos/$GH_REPO/issues/$NUMBER/labels"
+          if [[ "$ACTION" == reopened ]]; then
+            gh api --silent -X DELETE "$labels/auto-closed"
+            exit 0
+          fi
+
+          gh api --silent "repos/$GH_REPO/labels/auto-closed" || gh label create auto-closed
+          gh api --silent "$labels" -f 'labels[]=auto-closed'
+          if [[ "$GITHUB_EVENT_NAME" == issues ]]; then
+            gh issue close "$NUMBER" --comment "$COMMENT"
+          else
+            gh pr close "$NUMBER" --comment "$COMMENT"
+          fi
