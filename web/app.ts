@@ -1738,8 +1738,8 @@ async function openAbout() {
     github.dir = 'ltr'; github.href = 'https://github.com/agent0ai/tuxee'; github.target = '_blank'; github.rel = 'noopener noreferrer';
     githubHeading.scope = 'row'; githubCell.append(github); githubRow.append(githubHeading, githubCell);
     const websiteRow = el('tr'), websiteHeading = el('th', '', t("app.website")), websiteCell = el('td');
-    const website = el('a', '', 'agent-zero.ai');
-    website.dir = 'ltr'; website.href = 'https://agent-zero.ai'; website.target = '_blank'; website.rel = 'noopener noreferrer';
+    const website = el('a', '', 'tuxee.dev');
+    website.dir = 'ltr'; website.href = 'https://tuxee.dev'; website.target = '_blank'; website.rel = 'noopener noreferrer';
     websiteHeading.scope = 'row'; websiteCell.append(website); websiteRow.append(websiteHeading, websiteCell);
     table.append(body);
     content.append(logo, el('p', 'about-tagline muted', t("app.tagline")), table, status);
