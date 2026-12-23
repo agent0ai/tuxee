@@ -36,12 +36,11 @@ const me = async index => {
     assert.equal(response.status(), 200, `instance ${index} lost its login`);
     return response.json();
 };
-const login = async (index, restarted = false) => {
+const login = async index => {
     const page = pages[index];
     await page.locator('[name=username]').fill(user);
     await page.locator('[name=password]').fill(passwords[index]);
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    if (restarted) await page.getByRole('button', { name: 'Restart terminal', exact: true }).first().click();
     await page.locator('.terminal-view[data-state=connected]').first().waitFor();
     const saved = await cookie(index);
     assert.ok(saved && saved.httpOnly && saved.sameSite === 'Strict' && saved.secure === bases[index].startsWith('https:'));
@@ -88,12 +87,12 @@ try {
     await pages[0].locator('[name=username]').waitFor({ timeout: 30000 });
     assert.equal(run(0, 'cat', ['/var/lib/tuxee/instance-id']), ids[0]);
     assert.ok((await cookie(1)).value === secondCookie && (await me(1)).csrf === secondCSRF);
-    await checkTerminal(1); await login(0, true);
+    await checkTerminal(1); await login(0); await checkTerminal(0);
     assert.equal((await context.cookies()).filter(cookie => cookie.name.startsWith('tuxee_session_')).length, 2);
     await mkdir('test-results', { recursive: true });
     for (let i = 0; i < 2; i++) await pages[i].screenshot({ path: `test-results/instance-session-${i}.png` });
     assert.deepEqual(errors, []);
-    console.log('PASS restart preserves the instance ID and cookie name while the other instance stays logged in');
+    console.log('PASS restart preserves the shell PID, instance ID and cookie name while the other instance stays logged in');
 } finally {
     await browser.close();
 }

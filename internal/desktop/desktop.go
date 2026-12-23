@@ -36,6 +36,26 @@ func start(ctx context.Context, user identity.User, dir, password string) (*proc
 	return startOwned(ctx, user, dir, password, nil)
 }
 
+// Skip occupied paths, including sockets left by a killed X server. This is
+// only a hint: Xvnc still owns locking and rejects concurrent collisions.
+func displayNumber(tmp string, first int) (string, error) {
+	for i := range 64 {
+		number := strconv.Itoa(1000 + (first+i)%20000)
+		if _, err := os.Lstat(tmp + "/.X11-unix/X" + number); !os.IsNotExist(err) {
+			if err != nil {
+				return "", err
+			}
+			continue
+		}
+		if _, err := os.Lstat(tmp + "/.X" + number + "-lock"); os.IsNotExist(err) {
+			return ":" + number, nil
+		} else if err != nil {
+			return "", err
+		}
+	}
+	return "", i18n.New("backend.desktop.guiSessionFailedToStartCheckTheServerLog")
+}
+
 func startOwned(ctx context.Context, user identity.User, dir, password string, owner *keeper.Client) (*process, error) {
 	if owner != nil {
 		if job, exited, err := owner.Job(2); err == nil && !exited {
@@ -51,12 +71,14 @@ func startOwned(ctx context.Context, user identity.User, dir, password string, o
 			return nil, i18n.New("backend.desktop.missingRuntimeTool", i18n.Vars{"tool": tool})
 		}
 	}
-	// Let X own its display lock; a collision fails without touching another session.
 	number, err := rand.Int(rand.Reader, big.NewInt(20000))
 	if err != nil {
 		return nil, err
 	}
-	display := ":" + strconv.Itoa(1000+int(number.Int64()))
+	display, err := displayNumber("/tmp", int(number.Int64()))
+	if err != nil {
+		return nil, err
+	}
 	cmd := user.Command(context.Background(), "/bin/sh", "-c", startup, "tuxee-display", dir)
 	cmd.Dir = user.Home
 	cmd.Env = append(cmd.Env, "DISPLAY="+display, "XAUTHORITY="+dir+"/Xauthority", "XDG_RUNTIME_DIR="+dir+"/xdg", "XDG_SESSION_TYPE=x11")

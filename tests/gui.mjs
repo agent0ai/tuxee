@@ -122,20 +122,31 @@ async function panelFocus(id, screenshot) {
         const style = getComputedStyle(node, '::after'), frame = getComputedStyle(node);
         return { id: node.closest('[data-panel]').dataset.panel, focused: node.contains(document.activeElement),
             content: style.content, width: style.borderTopWidth, color: style.borderTopColor,
-            frameWidth: frame.borderTopWidth, overflow: [frame.overflowX, frame.overflowY],
+            frameWidth: frame.borderTopWidth, frameColor: frame.borderTopColor, inset: style.top, overflow: [frame.overflowX, frame.overflowY],
             client: [node.clientWidth, node.clientHeight], scroll: [node.scrollWidth, node.scrollHeight],
             accent: getComputedStyle(document.querySelector('.add-panel')).color };
     }));
     for (const panel of panels) {
         assert.deepEqual(panel.overflow, ['clip', 'clip'], 'the shared panel frame must not create a scrollbar');
-        assert.deepEqual(panel.scroll, panel.client, 'focus must not add overflow to the panel frame');
+        // Chromium counts the outer edge of the focused overlay in scrollWidth
+        // even with overflow:clip. It must not extend past the reserved border.
+        const edge = panel.focused ? parseFloat(panel.frameWidth) : 0;
+        assert.deepEqual(panel.scroll, panel.client.map(size => size + edge), 'unexpected panel overflow');
         assert.equal(panel.focused, panel.id === id);
         assert.equal(panel.content, panel.id === id ? '""' : 'none', `focus border for ${panel.id}`);
-        if (panel.id === id) { assert.equal(parseFloat(panel.width) + parseFloat(panel.frameWidth), 2); assert.equal(panel.color, panel.accent); }
+        if (panel.id === id) {
+            assert.equal(parseFloat(panel.width), 2);
+            assert.equal(parseFloat(panel.inset) + edge, 0);
+            assert.equal(panel.frameColor, 'rgba(0, 0, 0, 0)');
+            assert.equal(panel.color, panel.accent);
+        }
     }
     if (screenshot) {
         const bounds = await page.locator(`[data-panel="${id}"] .panel`).boundingBox();
-        const png = (await page.screenshot({ path: `test-results/${screenshot}.png` })).toString('base64');
+        // Isolate the focus paint from drop shadows cast by adjacent panels.
+        const png = (await page.screenshot({ path: `test-results/${screenshot}.png`,
+            style: '.grid-stack-item-content.panel:not(:focus-within) { box-shadow: none !important; }',
+        })).toString('base64');
         const pixels = await page.evaluate(async ({ png, bounds }) => {
             const image = new Image(); image.src = `data:image/png;base64,${png}`; await image.decode();
             const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
@@ -210,8 +221,13 @@ try {
     appPIDs.push(input.pid); runtimes.push(input.auth.replace('/Xauthority', ''));
     const panelSizes = () => page.locator('.panel, .panel-body').evaluateAll(nodes => nodes.map(node => [node.clientWidth, node.clientHeight]));
     const sizes = await panelSizes(), files = page.locator('[data-panel="files"]');
+    const toggleTheme = async () => {
+        await page.locator('.visuals-toggle').click();
+        await page.locator('[data-visual=sunlight]').click();
+        await page.keyboard.press('Escape');
+    };
     for (const theme of ['dark', 'light']) {
-        if (theme === 'light') await page.getByRole('button', { name: 'Toggle light or dark theme', exact: true }).click();
+        if (theme === 'light') await toggleTheme();
         await files.getByRole('button', { name: 'Refresh files', exact: true }).click();
         await files.locator('.file-entry').filter({ hasText: 'display.txt' }).click();
         await panelFocus('files', `panel-focus-files-${theme}`);
@@ -233,7 +249,7 @@ try {
         await panelFocus('shell', `panel-focus-gui-${theme}`);
         assert.deepEqual(await panelSizes(), sizes, 'focus borders must not resize panel contents');
     }
-    await page.getByRole('button', { name: 'Toggle light or dark theme', exact: true }).click();
+    await toggleTheme();
     console.log('PASS shared component focus border for files, terminal typing and real GUI input in both themes, no layout shift, keyboard row focus and focus leaving panels');
     const env = { PATH: '/usr/bin:/bin', HOME: fields[5], DISPLAY: input.display, XAUTHORITY: input.auth };
     assert.notEqual(spawnSync('xdpyinfo', [], { uid: 65534, gid: 65534, env: { ...env, XAUTHORITY: '/dev/null' }, timeout: 2000 }).status, 0);
@@ -365,6 +381,7 @@ try {
     assert.equal(await firstPanel.locator('.terminal-tab.active .panel-title').isVisible(), true);
     await firstPanel.getByRole('button', { name: 'GUI application proof', exact: true }).click();
     await first.locator('.terminal-display[data-state=connected]').waitFor();
+    assert.ok(await first.locator('.terminal-display canvas').evaluate(canvas => canvas === document.activeElement), 'connected GUI must own keyboard focus after tab layout');
     await page.keyboard.type('FOCUS_RESTORED'); await page.keyboard.press('Enter');
     await poll(async () => (await readFile(`${fixture}/input.json`, 'utf8')).includes('FOCUS_RESTORED'), 'display toggle did not restore keyboard focus');
     console.log('PASS real GTK keyboard input, owner credentials, modal parent, native file chooser and secondary-window switching');
@@ -473,6 +490,7 @@ try {
     await moreWindows.click(); assert.equal(await overflowMenu.count(), 0, 'GUI overflow closes on its second click');
     await moreWindows.click();
     await overflowMenu.getByRole('button', { name: 'Extra window 26', exact: true }).click();
+    assert.equal(await overflowMenu.count(), 0, 'selecting an overflow tab must dismiss the menu');
     await poll(() => firstPanel.locator('.display-window.active').getAttribute('title').then(t => t === 'Extra window 26'), 'overflow selection was not promoted into the header');
     assert.equal(await firstPanel.locator('.display-window.active .display-title').isVisible(), true);
     assert.equal(await firstPanel.locator('.terminal-tab .panel-title').isVisible(), false);
@@ -511,8 +529,11 @@ try {
     assert.ok(await firstPanel.locator('.terminal-tab.active .panel-title').isVisible());
     assert.equal(await first.locator('canvas').count(), 0);
     await moreWindows.click();
+    const keyboardWindow = await overflowMenu.locator('[data-window]').last().getAttribute('data-window');
     await page.keyboard.press('End'); await page.keyboard.press('Enter');
     await first.locator('.terminal-display[data-state=connected]').waitFor();
+    // VNC can connect before the window manager reports the new active window.
+    await firstPanel.locator(`.display-window.active[data-window="${keyboardWindow}"]`).waitFor();
     assert.ok(await headerFits());
     console.log('PASS selected titles, icon-only alternatives, overflow selection/keyboard input and preserved Close space');
 
@@ -562,16 +583,21 @@ try {
     console.log('PASS minimized/mobile GUI icons and titles, hidden metadata updates and terminal selection without renaming the session');
 
     await page.setViewportSize({ width: 1440, height: 950 });
-    const probeOpened = page.waitForEvent('websocket', socket => socket.url().endsWith(`/api/terminals/${panels[0].terminal}/display/ws`));
-    await page.evaluate(id => new Promise((resolve, reject) => {
+    // Keep the probe alive across logout navigation so only server revocation can close it.
+    const probePage = await context.newPage();
+    await probePage.goto(base + '/health');
+    await probePage.evaluate(id => new Promise((resolve, reject) => {
         const socket = new WebSocket(`${location.origin.replace('http', 'ws')}/api/terminals/${id}/display/ws`);
-        socket.onopen = resolve; socket.onerror = reject;
+        window.probe = socket;
+        socket.onopen = () => resolve(); socket.onerror = () => reject(Error('display probe failed'));
     }), panels[0].terminal);
-    const probeClosed = (await probeOpened).waitForEvent('close');
+    await page.bringToFront();
+    assert.equal(await probePage.evaluate(() => window.probe.readyState), 1);
     await page.getByRole('button', { name: 'Tuxee menu', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Log out', exact: true }).click();
     await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor();
-    await probeClosed;
+    await probePage.waitForFunction(() => window.probe.readyState === WebSocket.CLOSED, null, { polling: 100 });
+    await probePage.close();
     assert.ok(await alive(input.pid));
     assert.equal((await api(`/terminals/${panels[0].terminal}/display`)).status(), 401);
     await page.locator('[name=username]').fill(user); await page.locator('[name=password]').fill(password);
@@ -636,16 +662,16 @@ try {
     await writeFile('test-results/gui-memory.json', JSON.stringify(measurements, null, 2));
     console.log('PASS whole-workspace termination and local-only frontend');
 } catch (error) {
-    if (!await page.locator('.login-page').count()) await page.screenshot({ path: 'test-results/gui-failure.png' });
+    if (!page.isClosed() && !await page.locator('.login-page').count()) await page.screenshot({ path: 'test-results/gui-failure.png' });
     console.error(logs); throw error;
 } finally {
-    await page.goto('about:blank');
-    if (original) {
+    if (!page.isClosed()) await page.goto('about:blank');
+    if (browser.isConnected() && original) {
         await api('/login', 'POST', { username: user, password });
         csrf = (await (await api('/me')).json()).csrf;
         await api('/settings', 'PUT', original);
     }
-    for(const terminal of await(await api('/terminals')).json()) if(!terminal.exited) await api(`/terminals/${terminal.id}`,'DELETE');
+    if (browser.isConnected()) for(const terminal of await(await api('/terminals')).json()) if(!terminal.exited) await api(`/terminals/${terminal.id}`,'DELETE');
     await browser.close(); service.kill('SIGTERM'); await stopped;
     for (const pid of appPIDs) await poll(async () => !await alive(pid), 'shutdown left an application running');
     for (const runtime of runtimes) assert.equal(await stat(runtime).catch(() => false), false);

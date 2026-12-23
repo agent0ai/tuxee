@@ -1,9 +1,11 @@
 package terminal
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"io"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -25,10 +27,15 @@ const MaxSnapshotBytes = 64 << 20
 type Engine struct {
 	cached      *snapshotCache
 	outputBytes atomic.Uint64
-	loop        *eventloop.EventLoop
-	vm          *goja.Runtime
-	fault       chan error
 	failed      error
+	native      *nativeScreen
+	*interpreter
+}
+
+type interpreter struct {
+	loop  *eventloop.EventLoop
+	vm    *goja.Runtime
+	fault chan error
 }
 
 type DisplayUpdate struct {
@@ -36,40 +43,69 @@ type DisplayUpdate struct {
 	Synchronized bool   `json:"synchronized"`
 }
 
-// The interpreter exports Uint32Array as []uint32 without boxing each cell.
-// Marshal synchronously while the event loop owns the detached line buffers.
-func encodeLines(lines []*goja.Object) (string, error) {
-	type row struct {
-		Wrapped  bool     `json:"wrapped"`
-		Length   int      `json:"length"`
-		Data     []uint32 `json:"data"`
-		Combined any      `json:"combined"`
-		Extended any      `json:"extended"`
-	}
-	rows := make([]row, len(lines))
+// Export on the event loop. Only the detached Uint32Array backing stores and
+// ordinary Go values may survive the call (including on a timeout).
+type interpreterRow struct {
+	Wrapped  bool     `json:"wrapped"`
+	Length   int      `json:"length"`
+	Data     []uint32 `json:"data"`
+	Combined any      `json:"combined"`
+	Extended any      `json:"extended"`
+}
+
+func exportRows(lines []*goja.Object) ([]interpreterRow, error) {
+	rows := make([]interpreterRow, len(lines))
 	for i, line := range lines {
 		data, ok := line.Get("data").Export().([]uint32)
 		if !ok {
-			return "", i18n.New("engine.invalidTerminalLine")
+			return nil, i18n.New("engine.invalidTerminalLine")
 		}
-		rows[i] = row{line.Get("wrapped").ToBoolean(), len(data) / 3, data, line.Get("combined").Export(), line.Get("extended").Export()}
+		rows[i] = interpreterRow{line.Get("wrapped").ToBoolean(), len(data) / 3, data, line.Get("combined").Export(), line.Get("extended").Export()}
 	}
-	data, err := json.Marshal(rows)
-	return string(data), err
+	return rows, nil
 }
 
 func NewEngine(cols, rows int) (*Engine, error) {
+	if !validSize(cols, rows) {
+		return newInterpreter(cols, rows)
+	}
+	return &Engine{native: newNativeScreen(cols, rows)}, nil
+}
+
+// Transfer state only after the reference interpreter accepts it. Never replay
+// PTY bytes before the handoff point: those queries have already been answered.
+func (e *Engine) handoff(data json.RawMessage) error {
+	n := e.native
+	next, err := newInterpreter(n.cols, n.rows)
+	if err != nil {
+		return err
+	}
+	if data == nil {
+		err = n.transfer(next)
+	} else {
+		err = next.Restore(data)
+	}
+	if err != nil {
+		next.Close()
+		return err
+	}
+	e.interpreter = next.interpreter
+	e.native = nil
+	e.cached = nil
+	return nil
+}
+
+func newInterpreter(cols, rows int) (*Engine, error) {
 	program, err := compiledEngine()
 	if err != nil {
 		return nil, err
 	}
-	e := &Engine{loop: eventloop.NewEventLoop(eventloop.EnableConsole(false)), fault: make(chan error, 1)}
+	e := &Engine{interpreter: &interpreter{loop: eventloop.NewEventLoop(eventloop.EnableConsole(false)), fault: make(chan error, 1)}}
 	ready := make(chan error, 1)
 	e.loop.Start()
 	e.loop.RunOnLoop(func(vm *goja.Runtime) {
 		e.vm = vm
 		_ = vm.Set("__archiveText", archiveText)
-		_ = vm.Set("__encodeLines", encodeLines)
 		_ = vm.Set("__encodeUTF8", func(s string) []byte { return []byte(s) })
 		_ = vm.Set("process", map[string]any{"title": "tuxee"})
 		started := time.Now()
@@ -103,6 +139,14 @@ func (e *Engine) call(name string, args ...any) (string, error) {
 	}
 	if e.failed != nil {
 		return "", e.failed
+	}
+	if e.native != nil {
+		switch name {
+		case "archive":
+			return e.native.archive()
+		case "sampleArchive":
+			return "", nil
+		}
 	}
 	type result struct {
 		text string
@@ -162,15 +206,48 @@ func (e *Engine) call(name string, args ...any) (string, error) {
 
 func (e *Engine) Apply(data []byte, cols, rows int) (DisplayUpdate, error) {
 	e.outputBytes.Add(uint64(len(data)))
+	if e.native != nil {
+		e.cached = nil
+		var update DisplayUpdate
+		if cols == 0 || e.native.resize(cols, rows) {
+			used, u, err := e.native.consume(data)
+			if err != nil || used == len(data) {
+				return u, err
+			}
+			data = data[used:]
+			update = u
+			cols, rows = 0, 0
+		}
+		if err := e.handoff(nil); err != nil {
+			return DisplayUpdate{}, err
+		}
+		tail, err := decodeUpdate(e.call("apply", data, cols, rows))
+		if len(update.Reply) != 0 {
+			tail.Reply = append(update.Reply, tail.Reply...)
+			if len(tail.Reply) > 65536 {
+				return DisplayUpdate{}, i18n.New("engine.terminalQueryResponseLimitExceeded")
+			}
+		}
+		return tail, err
+	}
 	if data == nil {
 		data = []byte{}
 	}
 	return decodeUpdate(e.call("apply", data, cols, rows))
 }
 
-func (e *Engine) Flush() (DisplayUpdate, error) { return decodeUpdate(e.call("flush")) }
+func (e *Engine) Flush() (DisplayUpdate, error) {
+	if e.native != nil {
+		return DisplayUpdate{}, nil
+	}
+	return decodeUpdate(e.call("flush"))
+}
 
 func (e *Engine) SetBackground(color, foreground string) error {
+	if e.native != nil {
+		e.cached = nil
+		return e.native.background(color, foreground)
+	}
 	_, err := e.call("background", color, foreground)
 	return err
 }
@@ -185,19 +262,94 @@ func decodeUpdate(text string, err error) (DisplayUpdate, error) {
 }
 
 func (e *Engine) Capture() (json.RawMessage, error) {
-	s, err := e.call("capture")
-	if len(s) > MaxSnapshotBytes {
-		return nil, i18n.New("backend.terminal.terminalSnapshotExceedsItsByteLimit")
+	if e.native != nil {
+		return e.native.snapshot(false)
 	}
-	return json.RawMessage(s), err
+	return e.interpreterSnapshot("capture")
 }
 
 func (e *Engine) Checkpoint() (json.RawMessage, error) {
-	s, err := e.call("checkpoint")
-	if len(s) > MaxSnapshotBytes {
-		return nil, i18n.New("backend.terminal.terminalSnapshotExceedsItsByteLimit")
+	if e.native != nil {
+		return e.native.snapshot(true)
 	}
-	return json.RawMessage(s), err
+	return e.interpreterSnapshot("checkpoint")
+}
+
+// Keep the decimal cell payload out of Goja strings. A single combined
+// character would otherwise convert the entire JSON result to UTF-16.
+func (e *Engine) interpreterSnapshot(operation string) (json.RawMessage, error) {
+	var out bytes.Buffer
+	if err := e.writeInterpreter(&out, operation); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+// Keep writer ownership on the caller: a timed-out event loop must never
+// write to a checkpoint after the keeper client has discarded it.
+func (e *Engine) writeInterpreter(w io.Writer, operation string) error {
+	var parts [3]string
+	var buffers [2][]interpreterRow
+	var encodeErr error
+	encode := func(prefix string, lines []*goja.Object, middle string, alternate []*goja.Object, suffix string) {
+		parts = [3]string{prefix, middle, suffix}
+		buffers[0], encodeErr = exportRows(lines)
+		if encodeErr == nil {
+			buffers[1], encodeErr = exportRows(alternate)
+		}
+	}
+	if _, err := e.call(operation, encode); err != nil {
+		return err
+	}
+	if encodeErr != nil {
+		return encodeErr
+	}
+	size := len(parts[0]) + len(parts[1]) + len(parts[2])
+	if size == 0 || size > MaxSnapshotBytes {
+		return i18n.New("backend.terminal.terminalSnapshotExceedsItsByteLimit")
+	}
+	if out, ok := w.(*bytes.Buffer); ok {
+		estimate := size + 4
+		for _, rows := range buffers {
+			for _, row := range rows {
+				estimate += 80 + 13*row.Length
+			}
+		}
+		out.Grow(min(estimate, MaxSnapshotBytes))
+	}
+	for i, rows := range buffers {
+		if _, err := io.WriteString(w, parts[i]); err != nil {
+			return err
+		}
+		// Bound the JSON encoder's scratch space, joining batches into one
+		// v1 array. A zero-length alternate buffer must still encode as [].
+		for first := true; ; first = false {
+			n := min(64, len(rows))
+			chunk, err := json.Marshal(rows[:n])
+			if err != nil {
+				return err
+			}
+			rows = rows[n:]
+			if !first {
+				chunk[0] = ','
+			}
+			if len(rows) > 0 {
+				chunk = chunk[:len(chunk)-1]
+			}
+			size += len(chunk)
+			if size > MaxSnapshotBytes {
+				return i18n.New("backend.terminal.terminalSnapshotExceedsItsByteLimit")
+			}
+			if _, err = w.Write(chunk); err != nil {
+				return err
+			}
+			if len(rows) == 0 {
+				break
+			}
+		}
+	}
+	_, err := io.WriteString(w, parts[2])
+	return err
 }
 
 func (e *Engine) Restore(data json.RawMessage) error {
@@ -205,11 +357,41 @@ func (e *Engine) Restore(data json.RawMessage) error {
 	if len(data) > MaxSnapshotBytes {
 		return i18n.New("backend.terminal.terminalSnapshotExceedsItsByteLimit")
 	}
+	if e.native != nil {
+		if screen := restoreNative(data); screen != nil {
+			e.native = screen
+			e.cached = nil
+			return nil
+		}
+		if data == nil {
+			data = json.RawMessage{}
+		}
+		return e.handoff(data)
+	}
+	if meta, rows := splitCheckpointCells(data); rows != nil {
+		decode := func(i int, target goja.Value) bool {
+			dst, ok := target.Export().([]uint32)
+			return ok && i >= 0 && i < len(rows) && rows[i].decode(dst)
+		}
+		result, err := e.call("restoreCells", string(meta), len(rows), decode)
+		if err != nil || result != "retry" {
+			return err
+		}
+	}
 	_, err := e.call("restore", string(data))
 	return err
 }
 
-func (e *Engine) Close() { _, _ = e.call("close"); e.loop.Terminate() }
+func (e *Engine) Close() {
+	if e.interpreter != nil {
+		_, _ = e.call("close")
+		e.loop.Terminate()
+		e.interpreter = nil
+	}
+	e.native = nil
+	e.cached = nil
+	e.failed = i18n.New("backend.terminal.terminalDisplayIsClosed")
+}
 
 func engineError(value goja.Value) error {
 	if object, ok := value.(*goja.Object); ok {

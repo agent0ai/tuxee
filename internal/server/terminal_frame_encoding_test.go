@@ -18,14 +18,16 @@ func TestTerminalSnapshotArrivesAsSingleFrame(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	reader := dialRawTerminal(t, ctx, address)
-	var header [2]byte
-	if _, err := io.ReadFull(reader, header[:]); err != nil {
-		t.Fatalf("reading terminal snapshot frame: %v", err)
-	}
-	opcode, fin, compressed := header[0]&0x0f, header[0]&0x80 != 0, header[0]&0x40 != 0
-	if opcode != 0x1 || !fin || !compressed || header[1]&0x80 != 0 {
-		t.Fatalf("snapshot must be one unmasked compressed text frame: opcode=%d final=%v compressed=%v header=%x", opcode, fin, compressed, header)
+	for query, want := range map[string]byte{"": 1, "?rows=1": 2, "?rows=2": 2, "?rows=3": 2, "?rows=4": 1} {
+		reader := dialRawTerminal(t, ctx, address+query)
+		var header [2]byte
+		if _, err := io.ReadFull(reader, header[:]); err != nil {
+			t.Fatalf("reading terminal snapshot frame: %v", err)
+		}
+		opcode, fin, compressed := header[0]&0x0f, header[0]&0x80 != 0, header[0]&0x40 != 0
+		if opcode != want || !fin || !compressed || header[1]&0x80 != 0 {
+			t.Fatalf("snapshot must be one unmasked compressed frame: want=%d opcode=%d final=%v compressed=%v header=%x", want, opcode, fin, compressed, header)
+		}
 	}
 }
 

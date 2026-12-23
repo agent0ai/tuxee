@@ -354,12 +354,16 @@ func (c *Client) Get(slot uint64) (*os.File, error) {
 }
 
 func sealed(data []byte) (*os.File, error) {
+	return sealWith(func(w io.Writer) error { _, err := w.Write(data); return err })
+}
+
+func sealWith(write func(io.Writer) error) (*os.File, error) {
 	fd, err := unix.MemfdCreate("tuxee-checkpoint", unix.MFD_CLOEXEC|unix.MFD_ALLOW_SEALING)
 	if err != nil {
 		return nil, err
 	}
 	f := os.NewFile(uintptr(fd), "checkpoint")
-	if _, err = f.Write(data); err == nil {
+	if err = write(f); err == nil {
 		_, err = unix.FcntlInt(f.Fd(), unix.F_ADD_SEALS, unix.F_SEAL_WRITE|unix.F_SEAL_GROW|unix.F_SEAL_SHRINK|unix.F_SEAL_SEAL)
 	}
 	if err != nil {
@@ -386,13 +390,28 @@ func (c *Client) Load(slot uint64, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > limit {
+	if !info.Mode().IsRegular() || info.Size() < 0 || info.Size() > limit {
 		return nil, errors.New("invalid keeper checkpoint size")
+	}
+	// Save and Commit seal the size before publication. Allocate the exact
+	// payload once instead of growing and copying multi-MiB checkpoints.
+	const fixed = unix.F_SEAL_GROW | unix.F_SEAL_SHRINK
+	if seals, err := unix.FcntlInt(f.Fd(), unix.F_GET_SEALS, 0); err == nil && seals&fixed == fixed {
+		data := make([]byte, info.Size())
+		if _, err := f.ReadAt(data, 0); err != nil {
+			return nil, err
+		}
+		return data, nil
 	}
 	return io.ReadAll(io.NewSectionReader(f, 0, limit+1))
 }
 func (c *Client) Commit(offset uint64, data []byte) error {
-	f, err := sealed(data)
+	return c.CommitWith(offset, func(w io.Writer) error { _, err := w.Write(data); return err })
+}
+
+// CommitWith publishes only after the entire checkpoint is written and sealed.
+func (c *Client) CommitWith(offset uint64, write func(io.Writer) error) error {
+	f, err := sealWith(write)
 	if err != nil {
 		return err
 	}

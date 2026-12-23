@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -647,6 +648,7 @@ func serve(value *config) error {
 	var servers []*http.Server
 	for i, listener := range listeners {
 		httpServer := &http.Server{Handler: app, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 90 * time.Second, MaxHeaderBytes: 32 << 10}
+		closePreconnectsOnShutdown(httpServer)
 		servers = append(servers, httpServer)
 		scheme := "http"
 		if configs[i].https {
@@ -692,4 +694,38 @@ func serve(value *config) error {
 		return nil
 	}
 	return err
+}
+
+// net/http otherwise waits over five seconds for each fresh preconnection
+// to become idle at shutdown. Leave active requests and hijacked sockets to
+// their normal owners; track only connections awaiting their first request.
+func closePreconnectsOnShutdown(server *http.Server) {
+	var mu sync.Mutex
+	pending := make(map[net.Conn]struct{})
+	server.ConnState = func(conn net.Conn, state http.ConnState) {
+		if state == http.StateIdle {
+			return
+		}
+		mu.Lock()
+		if state != http.StateNew {
+			delete(pending, conn)
+		} else if pending != nil {
+			pending[conn] = struct{}{}
+		} else {
+			// Accept raced the shutdown hook.
+			mu.Unlock()
+			conn.Close()
+			return
+		}
+		mu.Unlock()
+	}
+	server.RegisterOnShutdown(func() {
+		mu.Lock()
+		conns := pending
+		pending = nil
+		mu.Unlock()
+		for conn := range conns {
+			conn.Close()
+		}
+	})
 }

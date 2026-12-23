@@ -12,6 +12,7 @@ import (
 // mutex while waiting for an engine, a credential-dropped worker or a guardian.
 type account struct {
 	mu             sync.Mutex
+	periodic       sync.Mutex // one background archive worker per UID
 	fresh, history captureLane
 	bytes          [2]atomic.Int64
 }
@@ -78,7 +79,7 @@ type sessionMetadata struct {
 func (s *Session) publishLocked() {
 	info := s.info
 	info.Attached = len(s.views)
-	info.Exited = info.Exited || s.archiveDead
+	info.Exited = s.outputEndedLocked()
 	s.metadata.Store(&sessionMetadata{info, s.closed, s.background, s.foreground})
 }
 
@@ -94,7 +95,7 @@ func (s *Session) metadataSnapshot() *sessionMetadata {
 
 func (s *Session) running() bool {
 	v := s.metadataSnapshot()
-	return !v.closed && !v.info.Exited
+	return !v.closed && !v.info.Exited && v.info.TerminatedAt == nil
 }
 
 // Bound concurrent interpreter work per UID, not network or render latency.
@@ -121,8 +122,8 @@ func (l captureLane) acquire(ctx context.Context) (func(), error) {
 	}
 }
 
-// Charge actual serialized bytes only until the single-frame WebSocket write
-// completes. A stalled transport cannot consume the small-snapshot reserve.
+// Charge serialized bytes and pinned history until the last recovery write
+// or disconnect. A stalled large transfer cannot consume the small-snapshot reserve.
 func (m *Manager) chargeSnapshot(a *account, n int64) (func(), error) {
 	lane, perUser, total := 0, int64(128<<20), int64(512<<20)
 	if n <= 256<<10 {

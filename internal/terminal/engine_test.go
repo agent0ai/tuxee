@@ -3,6 +3,7 @@ package terminal
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"strings"
 	"testing"
 	"tuxee/internal/i18n"
@@ -10,11 +11,13 @@ import (
 	"github.com/dop251/goja"
 )
 
-func BenchmarkSnapshotCapture(b *testing.B) {
+func BenchmarkSnapshotCapture(b *testing.B) { benchmarkSnapshot(b, false) }
+func BenchmarkSnapshotPacked(b *testing.B)  { benchmarkSnapshot(b, true) }
+func benchmarkSnapshot(b *testing.B, packed bool) {
 	for _, size := range []struct {
 		name        string
 		cols, lines int
-	}{{"80x5000", 80, 5000}, {"240x2000", 240, 2000}} {
+	}{{"80x0", 80, 0}, {"80x5000", 80, 5000}, {"240x2000", 240, 2000}} {
 		b.Run(size.name, func(b *testing.B) {
 			e, err := NewEngine(size.cols, 24)
 			if err != nil {
@@ -30,7 +33,12 @@ func BenchmarkSnapshotCapture(b *testing.B) {
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				if _, err := e.Capture(); err != nil {
+				if packed {
+					_, _, err = e.native.packedSnapshot()
+				} else {
+					_, err = e.Capture()
+				}
+				if err != nil {
 					b.Fatal(err)
 				}
 			}
@@ -230,19 +238,21 @@ func TestEmojiColumnWidths(t *testing.T) {
 }
 
 func TestSnapshotSerializedByteLimit(t *testing.T) {
-	e, err := NewEngine(80, 24)
+	e, err := newInterpreter(80, 24)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer e.Close()
 	ready := make(chan error, 1)
 	e.loop.RunOnLoop(func(vm *goja.Runtime) {
-		ready <- vm.Set("tuxeeEngine", map[string]any{"capture": func() string { return strings.Repeat(" ", MaxSnapshotBytes+1) }, "close": func() {}})
+		ready <- vm.Set("tuxeeEngine", map[string]any{"capture": func(encode goja.Callable) {
+			_, _ = encode(goja.Undefined(), vm.ToValue(strings.Repeat(" ", MaxSnapshotBytes+1)), vm.NewArray(), vm.ToValue(""), vm.NewArray(), vm.ToValue(""))
+		}, "close": func() {}})
 	})
 	if err := <-ready; err != nil {
 		t.Fatal(err)
 	}
-	if data, err := e.Capture(); err == nil || data != nil {
+	if data, err := e.Capture(); data != nil || i18n.Describe(err) == nil || i18n.Describe(err).Key != "backend.terminal.terminalSnapshotExceedsItsByteLimit" {
 		t.Fatal("oversized serialized snapshot was admitted")
 	}
 }
@@ -329,4 +339,216 @@ func TestViewerSnapshotCache(t *testing.T) {
 	if err = e.SetBackground("#abcdef", ""); err != nil || e.cached != nil {
 		t.Fatal("stale palette", err)
 	}
+}
+
+func BenchmarkInterpreterRestore(b *testing.B) {
+	src, err := NewEngine(80, 24)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer src.Close()
+	if _, err = src.Apply(bytes.Repeat([]byte("normal history\r\n"), 5000), 0, 0); err != nil {
+		b.Fatal(err)
+	}
+	if _, err = src.Apply([]byte("e\u0301\x1b[?1049h\x1b[4m界"), 0, 0); err != nil {
+		b.Fatal(err)
+	}
+	cp, err := src.Checkpoint()
+	if err != nil {
+		b.Fatal(err)
+	}
+	for _, mode := range []string{"json", "cells"} {
+		b.Run(mode, func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				e, err := newInterpreter(80, 24)
+				if err != nil {
+					b.Fatal(err)
+				}
+				if mode == "json" {
+					_, err = e.call("restore", string(cp))
+				} else {
+					err = e.Restore(cp)
+				}
+				e.Close()
+				if err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+func TestInterpreterCellRestore(t *testing.T) {
+	src, err := newInterpreter(80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
+	for _, p := range []string{strings.Repeat("normal 界 e\u0301\r\n", 72), "\x1b]8;;https://example.invalid\x1b\\link\x1b]8;;\x1b\\\x1b[?1049h\x1b[4m👋 alternate\x1b[38;2;1;"} {
+		if _, err = src.Apply([]byte(p), 0, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cp, err := src.Checkpoint()
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta, rows := splitCheckpointCells(cp)
+	if len(rows) < 96 || len(meta) >= len(cp)/2 {
+		t.Fatalf("cell split: %d rows, %d/%d bytes", len(rows), len(meta), len(cp))
+	}
+	original := bytes.Clone(cp)
+	// The legacy JSON reader also accepts whitespace and reordered buffers.
+	a := bytes.Index(cp, []byte(`,"normal":{`))
+	b := bytes.Index(cp, []byte(`,"alternate":{`))
+	c := bytes.Index(cp, []byte(`},"archive":`))
+	if a < 0 || b <= a || c <= b {
+		t.Fatal("checkpoint shape")
+	}
+	swapped := bytes.Join([][]byte{cp[:a], cp[b:c], cp[a:b], cp[c:]}, nil)
+	for name, data := range map[string][]byte{"canonical": cp, "reordered": swapped, "space": bytes.Replace(cp, []byte(`,"data":[`), []byte(`,"data":[ `), 1)} {
+		t.Run(name, func(t *testing.T) {
+			e, err := NewEngine(80, 24)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer e.Close()
+			if err = e.Restore(data); err != nil {
+				t.Fatal(err)
+			}
+			ref, err := newInterpreter(80, 24)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer ref.Close()
+			if _, err = ref.call("restore", string(cp)); err != nil {
+				t.Fatal(err)
+			}
+			compareNative(t, e, ref)
+			for _, v := range []*Engine{e, ref} {
+				if _, err = v.Apply([]byte("2;3mcontinued\x1b[?1049l normal"), 0, 0); err != nil {
+					t.Fatal(err)
+				}
+			}
+			compareNative(t, e, ref)
+		})
+	}
+	if !bytes.Equal(cp, original) {
+		t.Fatal("mutated checkpoint")
+	}
+	for _, bad := range []string{`-1`, `4294967296`, `0.5`, `null`, `"\u00000"`, `1,2`, `01`} {
+		data := bytes.Replace(cp, rows[0], []byte(bad+string(rows[0][bytes.IndexByte(rows[0], ','):])), 1)
+		e, err := NewEngine(80, 24)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = e.Restore(data)
+		e.Close()
+		if err == nil {
+			t.Fatalf("accepted %s", bad)
+		}
+	}
+}
+
+func BenchmarkInterpreterLinks(b *testing.B) {
+	e, err := newInterpreter(80, 24)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer e.Close()
+	batch := []byte(strings.Repeat("\x1b[32m界e\u0301👋\x1b[0m\x1b]8;;https://example.invalid\x1b\\link\x1b]8;;\x1b\\\r\n", 128) + "\x1b[6n")
+	write := func(b *testing.B) {
+		u, err := e.Apply(batch, 0, 0)
+		if err != nil || string(u.Reply) != "\x1b[24;1R" {
+			b.Fatalf("query: %q, %v", u.Reply, err)
+		}
+	}
+	for range 40 {
+		write(b)
+	}
+	b.Run("scroll", func(b *testing.B) {
+		b.ReportAllocs()
+		b.SetBytes(int64(len(batch)))
+		for b.Loop() {
+			write(b)
+		}
+	})
+	b.Run("checkpoint", func(b *testing.B) {
+		b.ReportAllocs()
+		for b.Loop() {
+			cp, err := e.Checkpoint()
+			if err != nil || bytes.Count(cp, []byte(`"uri":"https://example.invalid"`)) != 5023 {
+				b.Fatalf("link count %d, %v", bytes.Count(cp, []byte(`"uri":`)), err)
+			}
+		}
+	})
+	b.Run("retained", func(b *testing.B) {
+		state := retainedState{Version: 1, ShellDirectory: "/fixture"}
+		b.ReportAllocs()
+		for b.Loop() {
+			if err := state.write(io.Discard, e); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+}
+
+func TestInterpreterLinkRollover(t *testing.T) {
+	e, err := newInterpreter(12, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	const link = "\x1b]8;id=shared;https://example.invalid\x1b\\line\x1b]8;;\x1b\\\r\n"
+	var state struct {
+		Display struct {
+			Links []struct {
+				Lines []struct {
+					Buffer string
+					Line   int
+				}
+			}
+		}
+	}
+	check := func(count int) []byte {
+		t.Helper()
+		cp, err := e.Checkpoint()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = json.Unmarshal(cp, &state); err != nil {
+			t.Fatal(err)
+		}
+		links := state.Display.Links
+		if count == 0 && len(links) == 0 {
+			return cp
+		}
+		if len(links) != 1 || len(links[0].Lines) != count {
+			t.Fatal("unexpected link retention")
+		}
+		for i, m := range links[0].Lines {
+			if m.Buffer != "normal" || m.Line != i {
+				t.Fatalf("marker %d: %+v", i, m)
+			}
+		}
+		return cp
+	}
+	write := func(p string) {
+		t.Helper()
+		if _, err := e.Apply([]byte(p), 0, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(strings.Repeat(link, 6))
+	cp := bytes.Replace(check(6), []byte(`"scrollback":5000`), []byte(`"scrollback":3`), 1)
+	if err = e.Restore(cp); err != nil {
+		t.Fatal(err)
+	}
+	write(strings.Repeat(link, 29))
+	check(6)
+	write("\x1b[3J")
+	check(3)
+	write("\x1b[2J")
+	check(0)
 }

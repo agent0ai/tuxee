@@ -1,0 +1,1506 @@
+// Only run as /check inside upgrade.sh's disposable image.
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"github.com/coder/websocket"
+	"golang.org/x/sys/unix"
+	"io"
+	random "math/rand/v2"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+)
+
+const base = "http://127.0.0.1:8080"
+
+func must(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+func require(ok bool, msg string) {
+	if !ok {
+		panic(msg)
+	}
+}
+func read(path string) string { b, e := os.ReadFile(path); must(e); return string(b) }
+func save(path, s string, mode os.FileMode) {
+	f, e := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+	must(e)
+	_, e = f.WriteString(s)
+	must(e)
+	must(f.Close())
+}
+
+type account struct {
+	name, password, csrf string
+	client               *http.Client
+}
+
+func users(n int) []*account {
+	require(os.Getppid() == 1 && read("/upgrade-sandbox") == "fixture\n" && os.Args[0] == "/check", "disposable container only")
+	passwd, group, shadow := "root:x:0:0::/root:/bin/bash\n", "root:x:0:\n", "root:!:19000:0:99999:7:::\n"
+	var input strings.Builder
+	var list []*account
+	for i := 0; i < n; i++ {
+		u := fmt.Sprintf("lab%d", i)
+		id := 1000 + i
+		passwd += fmt.Sprintf("%s:x:%d:%d::/home/%s:/bin/bash\n", u, id, id, u)
+		group += fmt.Sprintf("%s:x:%d:\n", u, id)
+		shadow += u + ":!:19000:0:99999:7:::\n"
+		must(os.Mkdir("/home/"+u, 0700))
+		must(os.Chown("/home/"+u, id, id))
+		a := &account{name: u, password: rand.Text()}
+		list = append(list, a)
+		fmt.Fprintf(&input, "%s:%s\n", u, a.password)
+	}
+	save("/etc/passwd", passwd, 0644)
+	save("/etc/group", group, 0644)
+	save("/etc/shadow", shadow, 0600)
+	cmd := exec.Command("/usr/sbin/chpasswd", "-c", "SHA512")
+	cmd.Stdin = strings.NewReader(input.String())
+	must(cmd.Run())
+	return list
+}
+func (a *account) api(path string, body any, dst any) {
+	method := "GET"
+	if body != nil {
+		method = "POST"
+	}
+	b, e := json.Marshal(body)
+	must(e)
+	r, e := http.NewRequest(method, base+"/api/"+path, bytes.NewReader(b))
+	must(e)
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("X-Tuxee-Client", "web")
+	r.Header.Set("X-Tuxee-CSRF", a.csrf)
+	resp, e := a.client.Do(r)
+	must(e)
+	defer resp.Body.Close()
+	require(resp.StatusCode/100 == 2, path+" "+resp.Status)
+	if dst != nil {
+		must(json.NewDecoder(resp.Body).Decode(dst))
+	} else {
+		_, e = io.Copy(io.Discard, resp.Body)
+		must(e)
+	}
+}
+func (a *account) login() {
+	jar, _ := cookiejar.New(nil)
+	a.client = &http.Client{Jar: jar, Timeout: 45 * time.Second}
+	a.csrf = ""
+	a.api("login", map[string]string{"username": a.name, "password": a.password}, nil)
+	var me struct{ CSRF string }
+	a.api("me", nil, &me)
+	a.csrf = me.CSRF
+}
+
+type info struct {
+	ID  string
+	PID int
+}
+type term struct {
+	*account
+	info
+	kind, identity string
+	n              int
+}
+
+func (a *account) create(kind string) *term {
+	t := &term{account: a, kind: kind}
+	a.api("terminals", map[string]any{"name": kind, "columns": 80, "rows": 24}, &t.info)
+	require(t.PID > 1, "no shell")
+	return t
+}
+func proc(pid int, path string) string { return fmt.Sprintf("/proc/%d/%s", pid, path) }
+func stat(pid int) []string {
+	s := read(proc(pid, "stat"))
+	return strings.Fields(s[strings.LastIndex(s, ")")+2:])
+}
+func inode(path string) uint64 { f, e := os.Stat(path); must(e); return f.Sys().(*syscall.Stat_t).Ino }
+func (t *term) checkIdentity() {
+	var current info
+	t.api("terminals/"+t.ID, nil, &current)
+	require(current == t.info, "shell replaced")
+	s := stat(t.PID)
+	parent, e := strconv.Atoi(s[1])
+	must(e)
+	jobs := strings.Fields(read("/home/" + t.name + "/jobs-" + t.kind))
+	require(len(jobs) == 2, "missing jobs")
+	id := fmt.Sprintf("%d:%s:%s:%s:%s", parent, stat(parent)[19], s[19], s[4], s[5])
+	for _, job := range jobs {
+		pid, e := strconv.Atoi(job)
+		must(e)
+		j := stat(pid)
+		require(j[0] != "Z" && j[4] == s[4], "job lost")
+		id += ":" + job + ":" + j[19]
+	}
+	var socket uint64
+	must(filepath.WalkDir("/home/"+t.name, func(path string, d os.DirEntry, e error) error {
+		if e == nil && d.Name() == "keeper.sock" && strings.Contains(path, t.ID) {
+			socket = inode(path)
+		}
+		return e
+	}))
+	require(socket != 0, "guardian socket missing")
+	id += fmt.Sprintf(":%d:%d", socket, inode("/dev/pts/"+strconv.Itoa(mustInt(s[4])&255)))
+	if t.identity == "" {
+		t.identity = id
+	}
+	require(id == t.identity, "process or device changed")
+}
+func mustInt(s string) int { n, e := strconv.Atoi(s); must(e); return n }
+
+type buffer struct {
+	Lines []struct {
+		Data     []uint32
+		Combined map[string]string
+		Extended map[string]struct{ URL int }
+	}
+}
+
+func (b buffer) text() string {
+	var s strings.Builder
+	for _, l := range b.Lines {
+		for i := 0; i < len(l.Data); i += 3 {
+			if r := l.Data[i] & 0x1fffff; r != 0 {
+				s.WriteRune(rune(r))
+			}
+		}
+		s.WriteByte('\n')
+	}
+	return s.String()
+}
+func (t *term) exercise() {
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	start := time.Now()
+	ws, _, e := websocket.Dial(ctx, base+"/api/terminals/"+t.ID+"/ws", &websocket.DialOptions{HTTPClient: t.client, HTTPHeader: http.Header{"Origin": {base}}, CompressionMode: websocket.CompressionNoContextTakeover})
+	must(e)
+	defer ws.CloseNow()
+	ws.SetReadLimit(64 << 20)
+	var output strings.Builder
+	for {
+		typ, b, e := ws.Read(ctx)
+		must(e)
+		var event struct {
+			Type     string
+			Sequence uint64
+			Snapshot struct {
+				Active            string
+				Parser            struct{ State int }
+				Normal, Alternate buffer
+			}
+		}
+		if typ == websocket.MessageText {
+			must(json.Unmarshal(b, &event))
+		} else {
+			event.Sequence = binary.BigEndian.Uint64(b)
+			output.Write(b[8:])
+		}
+		if event.Sequence != 0 {
+			must(ws.Write(ctx, websocket.MessageText, fmt.Appendf(nil, `{"type":"rendered","sequence":%d}`, event.Sequence)))
+		}
+		if event.Type == "snapshot" {
+			snap := event.Snapshot
+			input := "x"
+			if t.identity == "" {
+				input = "cd ~; PROBE=" + t.kind + " bash /probe " + t.kind + "\n"
+			} else {
+				buf := snap.Normal
+				if t.kind == "rich" {
+					normal := buf.text()
+					require(len(buf.Lines) >= 5000 && strings.Contains(normal, "row00100\n") && strings.Contains(normal, "row05000\n"), "lost rich history")
+					line := buf.Lines[len(buf.Lines)-1]
+					require(line.Combined["0"] == "e\u0301" && line.Extended["1"].URL > 0, "lost combined cell or link")
+					require(strings.Contains(snap.Alternate.text(), "ALT_RICH"), "lost rich alternate")
+				}
+				if t.kind == "alt" || t.kind == "rich" {
+					require(snap.Active == "alternate", "lost alternate")
+					buf = snap.Alternate
+				}
+				text := buf.text()
+				if t.kind == "partial" {
+					require(snap.Parser.State == 4 && !strings.Contains(text, "1mRED"), "CSI checkpoint lost")
+				}
+				require(strings.Count(text, fmt.Sprintf("PASS-%d-%s", t.n, t.kind)) == 1, "marker missing or duplicated: "+t.kind)
+				if t.kind == "history" || t.kind == "delta" {
+					require(len(buf.Lines) >= 5000 && strings.Contains(text, "row00100\n") && strings.Contains(text, "row05000\n"), "history missing")
+				}
+				t.n++
+			}
+			fmt.Printf("%s snapshot=%d bytes attach=%v\n", t.kind, len(b), time.Since(start))
+			must(ws.Write(ctx, websocket.MessageBinary, []byte(input)))
+		}
+		if strings.Contains(output.String(), fmt.Sprintf("PASS-%d-%s", t.n, t.kind)) && (t.kind != "partial" || strings.HasSuffix(output.String(), "\x1b[3")) {
+			if t.kind == "partial" && t.n > 0 {
+				require(strings.Contains(output.String(), "1mRED"), "lost continuation")
+			}
+			break
+		}
+	}
+	t.checkIdentity()
+}
+
+// Keep a real interpreter snapshot unread at the TCP boundary, then withhold
+// its render ACK. The application must still answer exactly once after release.
+func richViewer(t *term, other *account, pid int) {
+	pair := func(label string) {
+		var wg sync.WaitGroup
+		for i, a := range []*account{t.account, other} {
+			wg.Go(func() {
+				start := time.Now()
+				fresh := a.create(label)
+				_, _, _, _ = fresh.ping(label, 0, 80, 0)
+				fmt.Printf("rich-create %s other=%t echo=%v\n", label, i == 1, time.Since(start))
+			})
+		}
+		wg.Wait()
+		phase(label, pid)
+	}
+	pair("idle")
+	ctx, cancel := context.WithTimeout(context.Background(), 110*time.Second)
+	defer cancel()
+	var socket *meter
+	transport := &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+		if err == nil {
+			must(c.(*net.TCPConn).SetReadBuffer(8192))
+		}
+		if err != nil {
+			return nil, err
+		}
+		socket = &meter{Conn: c}
+		return socket, nil
+	}}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport, Jar: t.client.Jar}
+	ws, _, err := websocket.Dial(ctx, base+"/api/terminals/"+t.ID+"/ws?rows=3", &websocket.DialOptions{HTTPClient: client, HTTPHeader: http.Header{"Origin": {base}}})
+	must(err)
+	defer ws.CloseNow()
+	ws.SetReadLimit(64 << 20)
+	started := time.Now()
+	time.Sleep(2 * time.Second)
+	pair("unread")
+	typ, b, err := ws.Read(ctx)
+	fmt.Printf("rich-read duration=%v bytes=%d\n", time.Since(started), socket.received.Load())
+	must(err)
+	var event struct {
+		Type     string
+		Sequence uint64
+	}
+	must(json.Unmarshal(b, &event))
+	require(typ == websocket.MessageText && event.Type == "snapshot" && event.Sequence == 1 && len(b) > 5000000, "missing full rich snapshot")
+	pair("held")
+	must(ws.Write(ctx, websocket.MessageText, []byte(`{"type":"rendered","sequence":1}`)))
+	must(ws.CloseNow())
+	t.exercise()
+	fmt.Println("PASS rich viewer")
+}
+
+func install(version string) {
+	src, e := os.Open("/" + version)
+	must(e)
+	defer src.Close()
+	dst, e := os.OpenFile("/next", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0755)
+	must(e)
+	_, e = io.Copy(dst, src)
+	must(e)
+	must(dst.Close())
+	must(os.Rename("/next", "/tuxee"))
+}
+
+var probe *os.File
+
+func launch(version string) *exec.Cmd {
+	install(version)
+	cmd := exec.Command("/tuxee", "serve", "--http", "--bind", "127.0.0.1:8080", "--state", "/state")
+	cmd.Stderr = os.Stderr
+	if os.Getenv("GC_PROBE") == "1" {
+		require(os.Getenv("SCALE") != "", "GC probe requires scaling")
+		if probe != nil {
+			must(probe.Close())
+		}
+		pair, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_SEQPACKET|syscall.SOCK_CLOEXEC, 0)
+		must(err)
+		probe = os.NewFile(uintptr(pair[0]), "driver")
+		child := os.NewFile(uintptr(pair[1]), "server")
+		defer child.Close()
+		cmd.ExtraFiles = []*os.File{child}
+	}
+	must(cmd.Start())
+	return cmd
+}
+
+// Interrupt a real import, not an arbitrary sleep during server startup.
+// A large checkpoint descriptor is open only while the candidate is loading
+// the existing guardian's state. Do not read the descriptor's contents.
+func interruptImport() {
+	cmd := launch("new")
+	defer cmd.Process.Kill()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		fds, err := filepath.Glob(proc(cmd.Process.Pid, "fd/*"))
+		must(err)
+		for _, fd := range fds {
+			target, _ := os.Readlink(fd)
+			if !strings.Contains(target, "memfd:tuxee-checkpoint") {
+				continue
+			}
+			info, err := os.Stat(fd)
+			if err != nil || info.Size() < 5_000_000 {
+				continue
+			}
+			must(cmd.Process.Kill())
+			err = cmd.Wait()
+			require(err != nil && cmd.ProcessState.Sys().(syscall.WaitStatus).Signal() == syscall.SIGKILL, "import not interrupted")
+			fmt.Println("interrupted candidate during checkpoint import")
+			return
+		}
+		time.Sleep(100 * time.Microsecond)
+	}
+	panic("did not observe checkpoint import")
+}
+
+func start(version string) *exec.Cmd {
+	cmd := launch(version)
+	ready()
+	return cmd
+}
+func ready() {
+	for i := 0; i < 500; i++ {
+		resp, e := http.Get(base + "/")
+		if e == nil {
+			resp.Body.Close()
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	panic("start timeout")
+}
+func memory(pid int) (pss, private int) {
+	for _, line := range strings.Split(read(proc(pid, "smaps_rollup")), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		switch fields[0] {
+		case "Pss:":
+			pss = mustInt(fields[1])
+		case "Private_Clean:", "Private_Dirty:":
+			private += mustInt(fields[1])
+		}
+	}
+	return
+}
+func report(pid int, ts []*term) {
+	sp, sd := memory(pid)
+	var gp, gd, journal, checkpoints int
+	for _, t := range ts {
+		g := mustInt(stat(t.PID)[1])
+		p, d := memory(g)
+		gp += p
+		gd += d
+		for _, line := range strings.Split(read(proc(g, "maps")), "\n") {
+			if strings.Contains(line, ".keeper-journal-") {
+				var lo, hi int
+				_, e := fmt.Sscanf(line, "%x-%x", &lo, &hi)
+				must(e)
+				journal += (hi - lo) / 1024
+			}
+		}
+		fds, e := filepath.Glob(proc(g, "fd/*"))
+		must(e)
+		for _, fd := range fds {
+			target, _ := os.Readlink(fd)
+			if strings.Contains(target, "memfd:tuxee-checkpoint") {
+				f, e := os.Stat(fd)
+				must(e)
+				checkpoints += int(f.Size())
+			}
+		}
+	}
+	fmt.Printf("KiB server PSS/private=%d/%d guardians=%d/%d journal mapped=%d sealed=%d\n", sp, sd, gp, gd, journal, checkpoints/1024)
+}
+func reexec(cmd *exec.Cmd, version string) {
+	install(version)
+	restart := exec.Command("/tuxee", "restart", "--state", "/state")
+	restart.Stderr = os.Stderr
+	must(restart.Run())
+	installed, err := os.Stat("/tuxee")
+	must(err)
+	for i := 0; i < 1500; i++ {
+		// During exec Linux may temporarily deny access to the exe link.
+		running, err := os.Stat(proc(cmd.Process.Pid, "exe"))
+		if err != nil && !os.IsPermission(err) {
+			must(err)
+		}
+		if err == nil && os.SameFile(running, installed) {
+			ready()
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	panic("re-exec timeout")
+}
+func main() {
+	if mode := os.Getenv("LIVE_LOAD"); mode != "" {
+		liveLoad(mode)
+		return
+	}
+	if os.Getenv("STORAGE_FAULT") == "1" {
+		storageFault()
+		return
+	}
+	if n := os.Getenv("SCALE"); n != "" {
+		scale(mustInt(n))
+		return
+	}
+	accounts := users(2)
+	var media mediaProbe
+	var editor, pager, mux term
+	var ts []*term
+	var cmd *exec.Cmd
+	for i, v := range []string{"old", "new", "new", "old", "new"} {
+		if i == 1 && os.Getenv("INTERRUPT") == "1" {
+			interruptImport()
+		}
+		begin := time.Now()
+		if i == 4 {
+			reexec(cmd, v)
+		} else {
+			cmd = start(v)
+		}
+		for _, a := range accounts {
+			a.login()
+		}
+		fmt.Printf("round=%d version=%s startup+login=%v\n", i, v, time.Since(begin))
+		if i == 0 {
+			ts = append(ts, accounts[0].create("history"), accounts[1].create("alt"))
+			if os.Getenv("RICH") == "1" {
+				ts = append(ts, accounts[1].create("rich"))
+			}
+		}
+		if i == 1 {
+			ts = append(ts, accounts[0].create("partial"), accounts[1].create("plain"), accounts[0].create("delta"))
+		}
+		for _, t := range ts {
+			t.exercise()
+		}
+		if i == 1 && os.Getenv("RICH_VIEWER") == "1" {
+			require(os.Getenv("RICH") == "1", "rich viewer requires RICH=1")
+			richViewer(ts[2], accounts[0], cmd.Process.Pid)
+		}
+		if os.Getenv("TUI") == "1" {
+			before := "draft.txt"
+			if i > 0 {
+				before = "Unsaved" + "01234"[:i]
+			}
+			keys := "01234"[i : i+1]
+			if i == 0 {
+				keys = "Unsaved" + keys
+			}
+			editor.tui(accounts[0], "micro", `exec micro -clipboard internal "$HOME/draft.txt"`, before, keys, "Unsaved"+"01234"[:i+1])
+			pager.tui(accounts[1], "less", `exec less /pages`, fmt.Sprintf("PAGER%03d", i+1), "j", fmt.Sprintf("PAGER%03d", i+24))
+			mux.tui(accounts[1], "tmux", `exec tmux -u -f /dev/null new-session /bin/bash /pane`, "PANE"+"01234"[:i]+"!", strconv.Itoa(i), "PANE"+"01234"[:i+1]+"!")
+		}
+		if os.Getenv("MEDIA") == "1" {
+			media.check(accounts[0])
+		}
+		report(cmd.Process.Pid, ts)
+		if i == 3 {
+			continue
+		}
+		if i == 1 {
+			must(cmd.Process.Kill())
+			_ = cmd.Wait()
+		} else {
+			must(cmd.Process.Signal(syscall.SIGTERM))
+			must(cmd.Wait())
+		}
+	}
+	fmt.Println("PASS migration")
+}
+
+// Cgroup counters include the driver, fixture files, workers and jobs. Sample
+// only at phase boundaries; peak and VmHWM are kernel lifetime high waters.
+func counters(path string) map[string]int64 {
+	out := make(map[string]int64)
+	for _, line := range strings.Split(read(path), "\n") {
+		f := strings.Fields(line)
+		if len(f) < 2 {
+			continue
+		}
+		if n, err := strconv.ParseInt(f[1], 10, 64); err == nil {
+			out[strings.TrimSuffix(f[0], ":")] = n
+		}
+	}
+	return out
+}
+
+// Include the whole disposable cgroup, not just the HTTP server. Keep each
+// block device separate; stacked devices may account for the same writes.
+func storageStats(label string, pid int) {
+	fds, err := os.ReadDir(proc(pid, "fd"))
+	must(err)
+	var logical, allocated int64
+	files := 0
+	must(filepath.WalkDir("/home", func(path string, d os.DirEntry, err error) error {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if d.Type().IsRegular() {
+			info, err := d.Info()
+			if os.IsNotExist(err) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			logical += info.Size()
+			allocated += info.Sys().(*syscall.Stat_t).Blocks * 512
+			files++
+		}
+		return nil
+	}))
+	fmt.Printf("storage %s fds=%d files=%d logical=%d allocated=%d\n", label, len(fds), files, logical, allocated)
+	if b, err := os.ReadFile("/sys/fs/cgroup/io.stat"); err == nil {
+		for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+			if line != "" {
+				fmt.Printf("device %s %s\n", label, line)
+			}
+		}
+	}
+}
+
+func phase(label string, pid int) {
+	const cg = "/sys/fs/cgroup/"
+	if pid != 0 {
+		if probe != nil {
+			must(syscall.SetsockoptTimeval(int(probe.Fd()), syscall.SOL_SOCKET, syscall.SO_RCVTIMEO, &syscall.Timeval{Sec: 5}))
+			_, err := probe.Write([]byte{1})
+			must(err)
+			var buf [512]byte
+			n, err := probe.Read(buf[:])
+			must(err)
+			require(n > 0 && buf[n-1] == '\n', "incomplete metrics")
+			fmt.Printf("gc %s %s", label, buf[:n])
+		}
+		storageStats(label, pid)
+		st := stat(pid)
+		status := counters(proc(pid, "status"))
+		io := counters(proc(pid, "io"))
+		fmt.Printf("server %s cpuTicks=%d waitedChildTicks=%d rssKiB=%d peakKiB=%d writeBytes=%d readBytes=%d threads=%d\n", label, mustInt(st[11])+mustInt(st[12]), mustInt(st[13])+mustInt(st[14]), status["VmRSS"], status["VmHWM"], io["write_bytes"], io["read_bytes"], status["Threads"])
+	}
+	m := counters(cg + "memory.stat")
+	cpu := counters(cg + "cpu.stat")
+	events := counters(cg + "memory.events")
+	kib := func(name string) int { return mustInt(strings.TrimSpace(read(cg+name))) / 1024 }
+	fmt.Printf("group %s cpuUs=%d throttledUs=%d currentKiB=%d peakKiB=%d anonKiB=%d fileKiB=%d shmemKiB=%d oomKills=%d\n", label, cpu["usage_usec"], cpu["throttled_usec"], kib("memory.current"), kib("memory.peak"), m["anon"]/1024, m["file"]/1024, m["shmem"]/1024, events["oom_kill"])
+}
+
+// Scale uses only the login shell, not the two extra jobs of the upgrade probe.
+func scale(count int) {
+	require(count >= 1 && count <= 128, "count")
+	version := os.Getenv("VERSION")
+	require(version == "new" || version == "old", "version")
+	lines, cols := mustInt(os.Getenv("LINES")), mustInt(os.Getenv("COLS"))
+	require(lines >= 0 && lines <= 5000 && cols >= 2 && cols <= 500, "dimensions")
+	passes := mustInt(os.Getenv("DENSE_PASSES"))
+	require(passes >= 0 && passes <= 16 && (passes == 0 || lines > 0 && cols >= 16 && (os.Getenv("PACKED") == "2" || os.Getenv("PACKED") == "3") && version == "new"), "dense parameters")
+	storm := os.Getenv("CREATE_STORM") == "1"
+	participants := min(count, 4)
+	if storm {
+		require(count <= 32 && lines == 5000 && cols == 80 && passes == 0 && os.Getenv("ENTROPY") == "0", "storm parameters")
+		participants++ // Reserve a logged-in UID with no recovering sessions.
+	}
+	accounts := users(participants)
+	rate := mustInt(os.Getenv("DOWN_KIB"))
+	require(rate >= 0 && rate <= 100000, "invalid download limit")
+	entropy := os.Getenv("ENTROPY") == "1"
+	if entropy {
+		require(lines > 0 && cols >= 16 && passes == 0, "entropy parameters")
+		rng := random.New(random.NewPCG(1234, 5678))
+		var text strings.Builder
+		for range lines {
+			for range cols - 1 {
+				text.WriteByte(byte('!' + rng.IntN(94)))
+			}
+			text.WriteByte('\n')
+		}
+		save("/synthetic", text.String(), 0644)
+	}
+	fmt.Printf("downKiB=%d entropy=%t\n", rate, entropy)
+	cmd := start(version)
+	login := func() {
+		for _, a := range accounts {
+			a.login()
+		}
+	}
+	login()
+	fmt.Printf("%s terminals=%d users=%d cols=%d lines=%d passes=%d\n", version, count, len(accounts), cols, lines, passes)
+	report(cmd.Process.Pid, nil)
+	phase("login", cmd.Process.Pid)
+	var ts []*term
+	for _, size := range []int{1, 4, 8, 16, 32, 64, 128} {
+		begin := time.Now()
+		for len(ts) < min(size, count) {
+			a := accounts[len(ts)%min(count, 4)]
+			t := &term{account: a, kind: fmt.Sprintf("s%d", len(ts))}
+			command := ""
+			if entropy {
+				command = `while IFS= read -r line; do printf '%s\n' "$line"; done < /synthetic; printf 'NOISE_%s\n' DONE`
+			} else if passes > 0 {
+				command = fmt.Sprintf(`for pass in {1..%d}; do printf '\033[32m%%0%dd\033[0m\n' {1..%d}; done; printf 'DENSE_%%s\n' DONE`, passes, cols-1, lines)
+			} else if lines > 0 {
+				command = fmt.Sprintf(`printf 'row%%05d\n' {1..%d}`, lines)
+			}
+			a.api("terminals", map[string]any{"name": t.kind, "columns": cols, "rows": 24, "command": command}, &t.info)
+			require(t.PID > 1, "create")
+			ts = append(ts, t)
+		}
+		fmt.Printf("n=%d create batch=%v\n", len(ts), time.Since(begin))
+		time.Sleep(time.Second)
+		report(cmd.Process.Pid, ts)
+		phase(fmt.Sprintf("created%d", len(ts)), cmd.Process.Pid)
+		if len(ts) == count {
+			break
+		}
+	}
+	round := func(label string) {
+		begin := time.Now()
+		var wg sync.WaitGroup
+		limit := make(chan struct{}, 8)
+		attach, echo := make([]time.Duration, count), make([]time.Duration, count)
+		sizes := make([]int, count)
+		wire := make([]int64, count)
+		for i, t := range ts {
+			wg.Go(func() {
+				defer func() {
+					if failure := recover(); failure != nil {
+						phase(label+"-failure", 0)
+						panic(failure)
+					}
+				}()
+				limit <- struct{}{}
+				defer func() { <-limit }()
+				attach[i], echo[i], sizes[i], wire[i] = t.ping(label, lines, cols, rate)
+			})
+		}
+		wg.Wait()
+		total := 0
+		for _, v := range sizes {
+			total += v
+		}
+		var network int64
+		for _, v := range wire {
+			network += v
+		}
+		fmt.Printf("%s elapsed=%v snapshotBytes=%d networkBytes=%d\n", label, time.Since(begin), total, network)
+		for _, metric := range []struct {
+			name  string
+			times []time.Duration
+		}{{"attach", attach}, {"echo", echo}} {
+			v := metric.times
+			slices.Sort(v)
+			fmt.Printf("%s median=%v p95=%v p99=%v max=%v\n", metric.name, v[(count-1)/2], v[(95*count-1)/100], v[(99*count-1)/100], v[count-1])
+		}
+		phase(label, cmd.Process.Pid)
+		report(cmd.Process.Pid, ts)
+	}
+	idle := func(label string) {
+		time.Sleep(2 * time.Second)
+		phase(label+"-settled", cmd.Process.Pid)
+		report(cmd.Process.Pid, ts)
+		time.Sleep(5 * time.Second)
+		phase(label+"-idle", cmd.Process.Pid)
+		time.Sleep(5 * time.Second)
+		phase(label+"-late", cmd.Process.Pid)
+	}
+	idle("initial")
+	if storm {
+		creationStorm(ts, accounts[0], accounts[len(accounts)-1], rate)
+		phase("storm", cmd.Process.Pid)
+		must(cmd.Process.Signal(syscall.SIGTERM))
+		must(cmd.Wait())
+		fmt.Println("PASS storm")
+		return
+	}
+	round("cold")
+	round("warm")
+	if rounds := mustInt(os.Getenv("SOAK_ROUNDS")); rounds != 0 {
+		require(rounds > 0 && rounds <= 3600 && passes == 0 && !entropy && lines == 5000 && cols == 80, "soak parameters")
+		// Fresh non-repeating echo markers; keep each cadence at least one
+		// second to include real archive flushes between reconnect storms.
+		for i := 0; i < rounds; i++ {
+			start := time.Now()
+			round(fmt.Sprintf("soak%04d", i))
+			time.Sleep(time.Until(start.Add(time.Second)))
+		}
+		idle("soak")
+	}
+	if os.Getenv("IDLE_DIAL") == "1" {
+		// Simulate a browser preconnect: accepted TCP, no request headers.
+		conn, err := net.DialTimeout("tcp", "127.0.0.1:8080", time.Second)
+		must(err)
+		defer conn.Close()
+		time.Sleep(50 * time.Millisecond)
+	}
+	begin := time.Now()
+	must(cmd.Process.Signal(syscall.SIGTERM))
+	must(cmd.Wait())
+	fmt.Println("detach", time.Since(begin), "server+waited CPU", cmd.ProcessState.UserTime()+cmd.ProcessState.SystemTime(), "peakKiB", cmd.ProcessState.SysUsage().(*syscall.Rusage).Maxrss)
+	phase("detached", 0)
+	begin = time.Now()
+	cmd = start(version)
+	login()
+	fmt.Println("restart+login", time.Since(begin))
+	phase("restart", cmd.Process.Pid)
+	round("restored")
+	idle("restored")
+	must(cmd.Process.Signal(syscall.SIGTERM))
+	must(cmd.Wait())
+	fmt.Println("PASS scale")
+}
+
+type meter struct {
+	net.Conn
+	received atomic.Int64
+	rate     int
+	next     time.Time
+}
+
+func (m *meter) Read(b []byte) (int, error) {
+	n, e := m.Conn.Read(b)
+	if m.rate > 0 && n > 0 {
+		// Pace at the stream boundary, not per message; carry over timer overshoot.
+		if m.next.IsZero() || time.Since(m.next) > 10*time.Millisecond {
+			m.next = time.Now()
+		}
+		m.next = m.next.Add(time.Second * time.Duration(n) / time.Duration(m.rate*1024))
+		time.Sleep(time.Until(m.next))
+	}
+	m.received.Add(int64(n))
+	return n, e
+}
+
+// Keep every recovering viewer at its first render ACK. The first upgraded
+// socket starts the creation pair; count snapshots still pending at each end.
+type stormGate struct {
+	first   chan struct{}
+	once    sync.Once
+	arrived atomic.Int32
+	release chan struct{}
+}
+
+func creationStorm(ts []*term, same, other *account, rate int) {
+	gate := &stormGate{first: make(chan struct{}), release: make(chan struct{})}
+	pair := func(label string) {
+		var wg sync.WaitGroup
+		for i, a := range []*account{same, other} {
+			wg.Go(func() {
+				start := time.Now()
+				before := gate.arrived.Load()
+				fresh := a.create(label)
+				created := time.Since(start)
+				_, echo, _, _ := fresh.ping(label, 0, 80, 0)
+				total := time.Since(start)
+				fmt.Printf("create %s other=%t HTTP=%v viewport=%v echo=%v arrived=%d/%d\n", label, i == 1, created, total-echo, total, before, gate.arrived.Load())
+			})
+		}
+		wg.Wait()
+	}
+	pair("idle")
+	var readers sync.WaitGroup
+	for _, t := range ts {
+		readers.Go(func() { t.pingGated("storm", 5000, 80, rate, gate) })
+	}
+	select {
+	case <-gate.first:
+	case <-time.After(45 * time.Second):
+		panic("no upgraded socket")
+	}
+	pair("recovering")
+	deadline := time.Now().Add(60 * time.Second)
+	for int(gate.arrived.Load()) != len(ts) {
+		require(time.Now().Before(deadline), "missing recovery viewport")
+		time.Sleep(time.Millisecond)
+	}
+	pair("held")
+	close(gate.release)
+	readers.Wait()
+}
+
+func (t *term) ping(label string, lines, cols, rate int) (time.Duration, time.Duration, int, int64) {
+	return t.pingGated(label, lines, cols, rate, nil)
+}
+func (t *term) pingGated(label string, lines, cols, rate int, gate *stormGate) (time.Duration, time.Duration, int, int64) {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	var current info
+	t.api("terminals/"+t.ID, nil, &current)
+	require(current == t.info, "shell changed")
+	var socket *meter
+	transport := &http.Transport{DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
+		c, err := (&net.Dialer{}).DialContext(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		if rate > 0 {
+			must(c.(*net.TCPConn).SetReadBuffer(32768))
+		}
+		socket = &meter{Conn: c, rate: rate}
+		return socket, nil
+	}}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{Transport: transport, Jar: t.client.Jar}
+	var wire int64
+	start := time.Now()
+	ws, _, e := websocket.Dial(ctx, base+"/api/terminals/"+t.ID+"/ws?rows="+os.Getenv("PACKED"), &websocket.DialOptions{HTTPClient: client, HTTPHeader: http.Header{"Origin": {base}}, CompressionMode: websocket.CompressionNoContextTakeover})
+	must(e)
+	defer ws.CloseNow()
+	ws.SetReadLimit(64 << 20)
+	if gate != nil {
+		gate.once.Do(func() { close(gate.first) })
+	}
+	var sent time.Time
+	var echo time.Duration
+	var chunked bool
+	var sequence uint64
+	var size, pending int
+	var output strings.Builder
+	for {
+		typ, b, e := ws.Read(ctx)
+		must(e)
+		var event struct {
+			Type     string
+			Sequence uint64
+			Snapshot struct {
+				Normal struct {
+					Lines    []json.RawMessage
+					Geometry struct{ Ybase int }
+				}
+			}
+		}
+		rows := 0
+		chunk := chunked && bytes.HasPrefix(b, []byte("TXH3"))
+		if typ == websocket.MessageBinary && (sent.IsZero() || pending > 0 && !chunked || chunk) {
+			require(len(b) >= 8, "short frame")
+			end, pos := len(b), 4
+			if sent.IsZero() {
+				magic := string(b[:4])
+				chunked = magic == "TXR3"
+				require(magic == "TXR1" || magic == "TXR2" || chunked, "bad frame")
+				end -= 4 + int(binary.LittleEndian.Uint32(b[len(b)-4:]))
+				require(end >= 4, "bad footer")
+				must(json.Unmarshal(b[end:len(b)-4], &event))
+				if magic == "TXR2" || chunked {
+					pending = event.Snapshot.Normal.Geometry.Ybase
+					require(pending > 0, "missing history count")
+				}
+			} else if chunk {
+				require(len(b) >= 16 && len(b) <= 14+(12<<10), "chunk size")
+				event.Sequence = binary.BigEndian.Uint64(b[4:])
+				pos = 14
+			} else {
+				require(string(b[:4]) == "TXH2", "history ordering")
+				event.Sequence = 2
+			}
+			for pos+2 <= end {
+				n := int(binary.LittleEndian.Uint16(b[pos:]) & 32767)
+				pos += 2 + n
+				rows++
+			}
+			require(pos == end, "row size")
+			if !sent.IsZero() {
+				if chunk {
+					require(rows > 0 && rows <= pending && rows == int(binary.BigEndian.Uint16(b[12:])), "chunk rows")
+				} else {
+					require(rows == pending, "missing history")
+				}
+				pending -= rows
+				size += len(b)
+				wire = socket.received.Load()
+			} else if pending > 0 {
+				require(rows == 24, "wrong viewport")
+			}
+		} else if typ == websocket.MessageText {
+			must(json.Unmarshal(b, &event))
+		} else {
+			event.Sequence = binary.BigEndian.Uint64(b)
+			output.Write(b[8:])
+		}
+		if gate != nil && event.Type == "snapshot" {
+			gate.arrived.Add(1)
+			select {
+			case <-gate.release:
+			case <-ctx.Done():
+				panic("held ACK timed out")
+			}
+		}
+		if event.Sequence != 0 {
+			sequence++
+			require(event.Sequence == sequence, "sequence gap")
+			must(ws.Write(ctx, websocket.MessageText, fmt.Appendf(nil, `{"type":"rendered","sequence":%d}`, event.Sequence)))
+		}
+		if event.Type == "snapshot" {
+			wire = socket.received.Load()
+			if os.Getenv("ENTROPY") == "1" && typ == websocket.MessageBinary {
+				require(bytes.Contains(b, []byte("NOISE_DONE")), "missing entropy marker")
+			}
+			if os.Getenv("DENSE_PASSES") != "0" {
+				require(typ == websocket.MessageBinary && bytes.Contains(b, []byte("DENSE_DONE")), "dense output not complete or not native")
+			}
+			require(rows+pending+len(event.Snapshot.Normal.Lines) >= min(lines, 512000/cols), "short snapshot")
+			size = len(b)
+			sent = time.Now()
+			must(ws.Write(ctx, websocket.MessageBinary, []byte("printf 'echo_%s\\n' "+label+"\n")))
+		}
+		if echo == 0 && strings.Contains(output.String(), "echo_"+label) {
+			echo = time.Since(sent)
+		}
+		if echo != 0 && pending == 0 {
+			return sent.Sub(start), echo, size, wire
+		}
+	}
+}
+
+// Only the disposable container's bounded /home tmpfs may be filled.
+func storageFault() {
+	accounts := users(1)
+	var fs syscall.Statfs_t
+	must(syscall.Statfs("/home", &fs))
+	require(fs.Type == 0x01021994 && fs.Blocks*uint64(fs.Bsize) == 16<<20, "missing bounded tmpfs")
+	cmd := start("new")
+	a := accounts[0]
+	a.login()
+	t := a.create("storage")
+	t.ping("seed", 0, 80, 0)
+	var dir string
+	must(filepath.WalkDir("/home/"+a.name, func(path string, d os.DirEntry, err error) error {
+		if err == nil && d.Name() == "keeper.sock" && filepath.Base(filepath.Dir(path)) == t.ID {
+			dir = filepath.Dir(path)
+		}
+		return err
+	}))
+	require(dir != "", "missing terminal directory")
+	output := filepath.Join(dir, "output.txt")
+	wait := func(label string) {
+		deadline := time.Now().Add(16 * time.Second)
+		for time.Now().Before(deadline) {
+			data, err := os.ReadFile(output)
+			if err == nil && bytes.Contains(data, []byte("echo_"+label)) {
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		panic("archive retry missing: " + label)
+	}
+	wait("seed")
+	faults := []string{"full", "denied"}
+	if os.Getenv("READONLY_HOME") == "1" {
+		faults = append(faults, "readonly")
+	}
+	// A fresh bind has no existing writable descriptors (the guardian holds
+	// the original mount open). Never remount the backing superblock.
+	for _, fault := range faults {
+		before := read(output)
+		if fault == "full" {
+			f, err := os.OpenFile("/home/fill", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+			must(err)
+			must(syscall.Statfs("/home", &fs))
+			// Go preemption can interrupt tmpfs allocation. Retry the same range.
+			for {
+				err = syscall.Fallocate(int(f.Fd()), 0, 0, int64(fs.Bavail)*fs.Bsize)
+				if err != syscall.EINTR {
+					must(err)
+					break
+				}
+			}
+			_, err = f.WriteAt([]byte{1}, 16<<20)
+			require(errors.Is(err, syscall.ENOSPC), "expected ENOSPC")
+			must(f.Close())
+		} else if fault == "readonly" {
+			must(syscall.Mount(dir, dir, "", syscall.MS_BIND, ""))
+			must(syscall.Mount("", dir, "", syscall.MS_REMOUNT|syscall.MS_BIND|syscall.MS_NOSUID|syscall.MS_NODEV|syscall.MS_RDONLY, ""))
+			err := os.WriteFile(filepath.Join(dir, "readonly-probe"), []byte("test"), 0600)
+			require(errors.Is(err, syscall.EROFS), "expected EROFS")
+		} else {
+			must(os.Chmod(dir, 0500))
+		}
+		_, echo, _, _ := t.ping(fault, 0, 80, 0)
+		time.Sleep(6500 * time.Millisecond)
+		require(read(output) == before, "archive changed despite fault")
+		if fault == "full" {
+			must(os.Remove("/home/fill"))
+		} else if fault == "readonly" {
+			must(syscall.Unmount(dir, 0))
+		} else {
+			must(os.Chmod(dir, 0700))
+		}
+		start := time.Now()
+		wait(fault)
+		fmt.Printf("storage %s echo=%v quietRetry=%v\n", fault, echo, time.Since(start))
+	}
+	// Stop the next credential-dropped worker while publication is in flight.
+	// No requests or other dirty terminals during this interval.
+	t.ping("block", 0, 80, 0)
+	deadline := time.Now().Add(9 * time.Second)
+	for {
+		require(time.Now().Before(deadline), "missed archive worker")
+		entries, err := os.ReadDir("/proc")
+		must(err)
+		var stopped bool
+		for _, entry := range entries {
+			pid, err := strconv.Atoi(entry.Name())
+			if err != nil {
+				continue
+			}
+			args, _ := os.ReadFile(proc(pid, "cmdline"))
+			if !bytes.HasSuffix(args, []byte("\x00__files\x00")) {
+				continue
+			}
+			fd, err := unix.PidfdOpen(pid, 0)
+			if err != nil {
+				continue
+			}
+			status, _ := os.ReadFile(proc(pid, "status"))
+			if !bytes.Contains(status, []byte(fmt.Sprintf("\nPPid:\t%d\n", cmd.Process.Pid))) || unix.PidfdSendSignal(fd, unix.SIGSTOP, nil, 0) != nil {
+				unix.Close(fd)
+				continue
+			}
+			time.AfterFunc(2500*time.Millisecond, func() {
+				defer unix.Close(fd)
+				must(unix.PidfdSendSignal(fd, unix.SIGCONT, nil, 0))
+			})
+			stopped = true
+			break
+		}
+		if stopped {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	blockedAt := time.Now()
+	_, echo, _, _ := t.ping("blocked", 0, 80, 0)
+	attach := time.Since(blockedAt)
+	a.create("")
+	fmt.Printf("storage blocked echo=%v attachAndEcho=%v creation=%v\n", echo, attach, time.Since(blockedAt)-attach)
+	require(time.Since(blockedAt) < 2*time.Second, "creation waited for unrelated periodic worker")
+	wait("blocked")
+	// The worker uses O_NONBLOCK, so the lease forces EAGAIN, not a blocking open.
+	lease, err := os.OpenFile(filepath.Join(dir, "meta.json"), os.O_RDWR, 0)
+	must(err)
+	broken := make(chan os.Signal, 1)
+	signal.Notify(broken, syscall.SIGIO)
+	defer signal.Stop(broken)
+	setLease := func(mode uintptr) {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		must(syscall.Setfsuid(1000))
+		defer func() { must(syscall.Setfsuid(0)) }()
+		_, _, errno := syscall.Syscall(syscall.SYS_FCNTL, lease.Fd(), syscall.F_SETLEASE, mode)
+		if errno != 0 {
+			panic(errno)
+		}
+	}
+	setLease(syscall.F_WRLCK)
+	before := read(output)
+	t.ping("trigger", 0, 80, 0)
+	select {
+	case <-broken:
+	case <-time.After(8 * time.Second):
+		panic("archive worker did not contend on metadata")
+	}
+	stallStart := time.Now()
+	_, echo, _, _ = t.ping("stalled", 0, 80, 0)
+	require(time.Since(stallStart) < 4*time.Second, "PTY blocked behind archive worker")
+	created := make(chan time.Duration, 1)
+	go func() {
+		start := time.Now()
+		a.create("") // include automatic naming and history pruning
+		created <- time.Since(start)
+	}()
+	time.Sleep(time.Until(stallStart.Add(5500 * time.Millisecond)))
+	require(read(output) == before, "archive changed during stall")
+	setLease(syscall.F_UNLCK)
+	must(lease.Close())
+	fmt.Printf("storage stalled creation=%v\n", <-created)
+	stallStart = time.Now()
+	wait("stalled")
+	fmt.Printf("storage stalled echo=%v retry=%v\n", echo, time.Since(stallStart))
+	must(cmd.Process.Signal(syscall.SIGTERM))
+	must(cmd.Wait())
+	cmd = start("new")
+	a.login()
+	t.ping("recovered", 0, 80, 0)
+	must(cmd.Process.Signal(syscall.SIGTERM))
+	must(cmd.Wait())
+	require(strings.Contains(read(output), "echo_recovered"), "detach archive missing")
+	fmt.Println("PASS storage")
+}
+
+// Track the same GUI client, X server, audio player and sound server across
+// independent controller generations. No display cookies or media are logged.
+type mediaProbe struct {
+	shell info
+	xid   uint32
+	procs map[string]string
+}
+
+func (m *mediaProbe) check(a *account) {
+	if m.shell.ID == "" {
+		save("/pcm", strings.Repeat("\x00\x01\x00\x02", 48000), 0644)
+		command := `printf 'synthetic-界' | xclip -quiet -selection clipboard & xmessage -title migration-GUI synthetic & while :; do cat /pcm; done | tuxee-pacat --playback --raw --format=s16le --rate=48000 --channels=2 --latency-msec=100 & echo "$!" > "$HOME/player"; wait`
+		a.api("terminals", map[string]any{"name": "media", "columns": 80, "rows": 24, "command": command}, &m.shell)
+	}
+	var current info
+	a.api("terminals/"+m.shell.ID, nil, &current)
+	require(current == m.shell, "media shell replaced")
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	dial := func(path string) *websocket.Conn {
+		c, _, err := websocket.Dial(ctx, base+"/api/"+path, &websocket.DialOptions{HTTPClient: a.client, HTTPHeader: http.Header{"Origin": {base}}})
+		must(err)
+		c.SetReadLimit(64 << 20)
+		return c
+	}
+	view := dial("terminals/" + m.shell.ID + "/ws")
+	defer view.CloseNow()
+	var xid uint32
+	for xid == 0 {
+		kind, b, err := view.Read(ctx)
+		must(err)
+		var event struct {
+			Sequence uint64
+			Display  *struct {
+				Error   string
+				Windows []struct {
+					ID    uint32
+					Title string
+				}
+			}
+		}
+		if kind == websocket.MessageBinary {
+			event.Sequence = binary.BigEndian.Uint64(b)
+		} else {
+			must(json.Unmarshal(b, &event))
+		}
+		if event.Sequence > 0 {
+			must(view.Write(ctx, websocket.MessageText, fmt.Appendf(nil, `{"type":"rendered","sequence":%d}`, event.Sequence)))
+		}
+		if event.Display != nil {
+			require(event.Display.Error == "", "display startup failed")
+			for _, w := range event.Display.Windows {
+				if w.Title == "migration-GUI" {
+					xid = w.ID
+				}
+			}
+		}
+	}
+	require(m.xid == 0 || m.xid == xid, "GUI window replaced")
+	path := "terminals/" + m.shell.ID + "/display/clipboard"
+	changes := dial(path + "/events")
+	defer changes.CloseNow()
+	for {
+		_, b, err := changes.Read(ctx)
+		must(err)
+		var change struct {
+			Version uint64
+			Local   bool
+		}
+		must(json.Unmarshal(b, &change))
+		if change.Local || m.xid == 0 && change.Version == 0 {
+			continue
+		}
+		var clip struct{ Text string }
+		a.api(fmt.Sprintf("%s?version=%d&text=1", path, change.Version), nil, &clip)
+		require(clip.Text == "synthetic-界", "selection lost")
+		break
+	}
+	m.xid = xid
+	audio := dial("audio")
+	defer audio.CloseNow()
+	var last uint64
+	for n := 0; n < 5; {
+		kind, b, err := audio.Read(ctx)
+		must(err)
+		require(kind == websocket.MessageBinary && len(b) == 3848, "audio framing")
+		pos := binary.LittleEndian.Uint64(b)
+		if n > 0 {
+			require(pos > last, "audio position")
+		}
+		last = pos
+		if bytes.Count(b[8:], []byte{0, 1, 0, 2}) > 480 {
+			n++
+		}
+	}
+	player := mustInt(strings.TrimSpace(read("/home/" + a.name + "/player")))
+	found := map[string]string{}
+	paths, err := filepath.Glob("/proc/[0-9]*/comm")
+	must(err)
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		name := strings.TrimSpace(string(data))
+		switch name {
+		case "xclip", "xmessage", "tuxee-Xvnc", "pacat", "pulseaudio":
+			pid := mustInt(filepath.Base(filepath.Dir(path)))
+			if name == "pacat" && pid != player {
+				continue
+			} // Listener capture is per controller.
+			identity := fmt.Sprintf("%d:%s", pid, stat(pid)[19])
+			require(found[name] == "" && (m.procs == nil || m.procs[name] == identity), "media process changed: "+name)
+			found[name] = identity
+		}
+	}
+	require(len(found) == 5, "missing media processes")
+	m.procs = found
+	fmt.Printf("media XID=%d processes=%d PCM packets=5 clipboard=ok\n", m.xid, len(found))
+}
+
+// Reattach after each keystroke so the assertion tests restored cells, not raw PTY bytes.
+func (t *term) tui(a *account, name, command, before, keys, after string) {
+	fresh := t.ID == ""
+	if fresh {
+		t.account = a
+		a.api("terminals", map[string]any{"name": name, "columns": 80, "rows": 24, "command": command}, &t.info)
+	}
+	var current info
+	a.api("terminals/"+t.ID, nil, &current)
+	require(current == t.info, "TUI terminal changed")
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	for {
+		c, _, err := websocket.Dial(ctx, base+"/api/terminals/"+t.ID+"/ws", &websocket.DialOptions{HTTPClient: a.client, HTTPHeader: http.Header{"Origin": {base}}})
+		must(err)
+		c.SetReadLimit(64 << 20)
+		var event struct {
+			Type     string
+			Sequence uint64
+			Snapshot struct {
+				Active    string
+				Alternate buffer
+			}
+		}
+		for event.Type != "snapshot" {
+			_, data, err := c.Read(ctx)
+			must(err)
+			must(json.Unmarshal(data, &event))
+		}
+		screen := event.Snapshot.Alternate.text()
+		found := event.Snapshot.Active == "alternate" && strings.Contains(screen, before)
+		if !fresh && keys != "" {
+			require(found, "missing restored "+name)
+		}
+		if found {
+			s := stat(t.PID)
+			fg := mustInt(s[5])
+			job := stat(fg)
+			comm := name
+			if name == "tmux" {
+				comm = "tmux: client"
+			}
+			require(strings.TrimSpace(read(proc(fg, "comm"))) == comm && job[4] == s[4] && job[0] != "Z", "wrong foreground "+name)
+			id := fmt.Sprintf("%s:%s:%s:%d:%s:%d", s[19], s[1], s[4], fg, job[19], inode(proc(fg, "fd/0")))
+			if t.identity == "" {
+				t.identity = id
+			}
+			require(id == t.identity, "changed foreground "+name)
+			must(c.Write(ctx, websocket.MessageText, fmt.Appendf(nil, `{"type":"rendered","sequence":%d}`, event.Sequence)))
+			if keys == "" {
+				c.CloseNow()
+				if name == "micro" {
+					_, err := os.Stat("/home/" + a.name + "/draft.txt")
+					require(os.IsNotExist(err), "draft unexpectedly saved")
+				}
+				fmt.Println("TUI", name, "foreground and alternate screen ok")
+				return
+			}
+			must(c.Write(ctx, websocket.MessageBinary, []byte(keys)))
+			// Wait for a response before closing the input socket.
+			for {
+				kind, _, err := c.Read(ctx)
+				must(err)
+				if kind == websocket.MessageBinary {
+					break
+				}
+			}
+			before, keys = after, ""
+		}
+		c.CloseNow()
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// Keep two real interactive sockets open while a third, unattached PTY
+// emits batches. A cursor query fences every batch at the backend parser.
+func liveLoad(mode string) {
+	require(mode == "plain" || mode == "rich", "load mode")
+	version := os.Getenv("VERSION")
+	require(version == "new" || version == "old", "version")
+	seconds := mustInt(os.Getenv("LIVE_SECONDS"))
+	require(seconds >= 1 && seconds <= 600, "busy duration")
+	accounts := users(2)
+	cmd := start(version)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(90+seconds)*time.Second)
+	defer cancel()
+	var readers []func(int) time.Duration
+	for _, a := range accounts {
+		a.login()
+		var t info
+		a.api("terminals", map[string]any{"columns": 80, "rows": 24, "command": `stty raw -echo; printf 'READY'; while IFS= read -r -N1 k; do printf '<%s>' "$k"; done`}, &t)
+		ws, _, err := websocket.Dial(ctx, base+"/api/terminals/"+t.ID+"/ws", &websocket.DialOptions{HTTPClient: a.client, HTTPHeader: http.Header{"Origin": {base}}})
+		must(err)
+		defer ws.CloseNow()
+		ws.SetReadLimit(64 << 20)
+		var sequence uint64
+		readUntil := func(marker string) {
+			var received strings.Builder
+			for {
+				kind, b, err := ws.Read(ctx)
+				must(err)
+				var ev struct {
+					Type     string
+					Sequence uint64
+					Snapshot struct{ Normal buffer }
+				}
+				if kind == websocket.MessageBinary {
+					ev.Sequence = binary.BigEndian.Uint64(b)
+					received.Write(b[8:])
+				} else {
+					must(json.Unmarshal(b, &ev))
+					if ev.Type == "snapshot" {
+						received.WriteString(ev.Snapshot.Normal.text())
+					}
+				}
+				if ev.Sequence != 0 {
+					sequence++
+					require(sequence == ev.Sequence, "live sequence")
+					must(ws.Write(ctx, websocket.MessageText, fmt.Appendf(nil, `{"type":"rendered","sequence":%d}`, sequence)))
+				}
+				if strings.Contains(received.String(), marker) {
+					return
+				}
+				require(received.Len() < 65536, "missing live marker")
+			}
+		}
+		readUntil("READY")
+		readers = append(readers, func(i int) time.Duration {
+			key := byte('a' + i%26)
+			begin := time.Now()
+			must(ws.Write(ctx, websocket.MessageBinary, []byte{key}))
+			readUntil("<" + string(key) + ">")
+			return time.Since(begin)
+		})
+	}
+	row := strings.Repeat("x", 78) + "\r\n"
+	if mode == "rich" {
+		row = "\x1b[32m界e\u0301👋\x1b[0m\x1b]8;;https://example.invalid\x1b\\link\x1b]8;;\x1b\\\r\n"
+	}
+	const batch = 256
+	save("/rows", strings.Repeat(row, batch), 0644)
+	var producer info
+	accounts[0].api("terminals", map[string]any{"columns": 80, "rows": 24, "command": `set -eu; stty raw -echo; data=$(</rows); while [[ ! -e /go ]]; do sleep .05; done; n=0; while [[ ! -e /stop ]]; do printf '%s\n\033[6n' "$data"; IFS= read -r -t 25 -d R reply; [[ $reply =~ ^$'\033'\[[0-9]+\;[0-9]+$ ]]; ((++n)); if ((n==1)); then echo 1 > "$HOME/ready"; fi; done; echo "$n" > "$HOME/count"; exec sleep 120`}, &producer)
+	wait := func(name string) int {
+		for ctx.Err() == nil {
+			b, err := os.ReadFile("/home/" + accounts[0].name + "/" + name)
+			if err == nil && len(b) > 0 {
+				return mustInt(strings.TrimSpace(string(b)))
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		panic("producer timeout")
+	}
+	measure := func(label string, duration time.Duration) {
+		var wg sync.WaitGroup
+		for j, echo := range readers {
+			wg.Go(func() {
+				var v []time.Duration
+				end := time.Now().Add(duration)
+				for time.Now().Before(end) {
+					v = append(v, echo(len(v)))
+					time.Sleep(20 * time.Millisecond)
+				}
+				slices.Sort(v)
+				n := len(v)
+				fmt.Printf("live %s uid=%d count=%d median=%v p95=%v p99=%v max=%v\n", label, j, n, v[(n-1)/2], v[(95*n-1)/100], v[(99*n-1)/100], v[n-1])
+			})
+		}
+		wg.Wait()
+	}
+	measure("idle", 8*time.Second)
+	phase("before", cmd.Process.Pid)
+	begin := time.Now()
+	save("/go", "", 0644)
+	wait("ready")
+	// Observe actual published checkpoint replacements, not just emitted bytes.
+	guardian := mustInt(stat(producer.PID)[1])
+	seen := map[uint64]bool{}
+	sample := func() {
+		fds, err := filepath.Glob(proc(guardian, "fd/*"))
+		must(err)
+		for _, fd := range fds {
+			target, _ := os.Readlink(fd)
+			if strings.Contains(target, "memfd:tuxee-checkpoint") {
+				if f, err := os.Stat(fd); err == nil {
+					seen[f.Sys().(*syscall.Stat_t).Ino] = true
+				}
+			}
+		}
+	}
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		for {
+			sample()
+			select {
+			case <-stop:
+				return
+			case <-ticker.C:
+			}
+		}
+	}()
+	measure("busy", time.Duration(seconds)*time.Second)
+	close(stop)
+	<-done
+	save("/stop", "", 0644)
+	n := wait("count")
+	elapsed := time.Since(begin)
+	require(n >= 2, "no progress under load")
+	fmt.Printf("producer %s batches=%d bytes=%d elapsed=%v MBps=%.3f\n", mode, n, n*batch*len(row), elapsed, float64(n*batch*len(row))/1e6/elapsed.Seconds())
+	sample()
+	fmt.Printf("producer checkpoint inodes=%d\n", len(seen))
+	report(cmd.Process.Pid, []*term{{info: producer}})
+	phase("after", cmd.Process.Pid)
+	must(cmd.Process.Signal(syscall.SIGTERM))
+	must(cmd.Wait())
+	fmt.Println("PASS live")
+}

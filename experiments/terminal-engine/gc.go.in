@@ -1,0 +1,62 @@
+// Test-only overlay in cmd/tuxee. Serve numeric counters over an inherited
+// socket in the isolated scale fixture, never via an application endpoint.
+package main
+
+import (
+	"fmt"
+	"os"
+	"runtime/metrics"
+	"syscall"
+)
+
+func init() {
+	if len(os.Args) < 2 || os.Args[0] != "/tuxee" || os.Args[1] != "serve" || os.Getenv("GC_PROBE") != "1" {
+		return
+	}
+	marker, err := os.ReadFile("/upgrade-sandbox")
+	if err != nil || string(marker) != "fixture\n" {
+		panic("missing sandbox")
+	}
+	syscall.CloseOnExec(3)
+	socket := os.NewFile(3, "probe")
+	go func() {
+		defer socket.Close()
+		samples := []metrics.Sample{
+			{Name: "/gc/cycles/total:gc-cycles"},
+			{Name: "/cpu/classes/gc/total:cpu-seconds"},
+			{Name: "/gc/heap/allocs:bytes"},
+			{Name: "/gc/heap/allocs:objects"},
+			{Name: "/gc/heap/live:bytes"},
+			{Name: "/memory/classes/heap/objects:bytes"},
+			{Name: "/sched/pauses/total/gc:seconds"},
+		}
+		var request [1]byte
+		for {
+			if _, err := socket.Read(request[:]); err != nil {
+				return
+			}
+			metrics.Read(samples)
+			h := samples[6].Value.Float64Histogram()
+			var pauses uint64
+			for _, count := range h.Counts {
+				pauses += count
+			}
+			upper := func(p uint64) float64 {
+				if pauses == 0 {
+					return 0
+				}
+				var n uint64
+				for i, count := range h.Counts {
+					n += count
+					if 100*n >= p*pauses {
+						return 1e6 * h.Buckets[i+1]
+					}
+				}
+				panic("invalid histogram")
+			}
+			if _, err := fmt.Fprintf(socket, "cycles=%d gcCPUms=%.3f allocBytes=%d allocObjects=%d liveBytes=%d heapBytes=%d pauses=%d p95UsBelow=%.3f p99UsBelow=%.3f maxUsBelow=%.3f\n", samples[0].Value.Uint64(), 1000*samples[1].Value.Float64(), samples[2].Value.Uint64(), samples[3].Value.Uint64(), samples[4].Value.Uint64(), samples[5].Value.Uint64(), pauses, upper(95), upper(99), upper(100)); err != nil {
+				return
+			}
+		}
+	}()
+}

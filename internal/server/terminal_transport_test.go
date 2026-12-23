@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"golang.org/x/sys/unix"
 	"tuxee/internal/identity"
 	"tuxee/internal/terminal"
 )
@@ -117,6 +118,103 @@ func TestTerminalViewerReplacesUnacknowledgedSnapshot(t *testing.T) {
 	defer replacement.CloseNow()
 	if event, _, err := readTerminalFrame(ctx, replacement); err != nil || !event.Control {
 		t.Fatalf("replacement snapshot: control=%v, error=%v", event.Control, err)
+	}
+}
+
+func waitTerminalViewport(t *testing.T, ctx context.Context, session *terminal.Session, address string) {
+	t.Helper()
+	// Wait for the PTY writer using an independent viewer, never a fixed sleep.
+	observer := dialTerminal(t, ctx, address+"?rows=1")
+	defer observer.CloseNow()
+	var seen []byte
+	for !bytes.Contains(seen, []byte("VISIBLE")) {
+		_, frame, err := observer.Read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seq := uint64(1)
+		if bytes.HasPrefix(frame, []byte("TXR1")) {
+			seen = append(seen, frame...)
+		} else {
+			if len(frame) < 9 {
+				t.Fatal("short output")
+			}
+			seq = binary.BigEndian.Uint64(frame)
+			seen = append(seen, frame[8:]...)
+		}
+		if err := terminalAck(ctx, observer, seq); err != nil {
+			t.Fatal(err)
+		}
+	}
+	observer.CloseNow()
+	for session.Info().Attached != 0 {
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(time.Millisecond):
+		}
+	}
+}
+
+func TestTerminalProgressiveRecovery(t *testing.T) {
+	_, session, address := terminalFixture(t, `printf 'row%05d\n' {1..5000}; printf 'VISIBLE\n'; read -r line; printf 'LIVE:%s\n' "$line"; exec sleep 60`)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	waitTerminalViewport(t, ctx, session, address)
+	url := address + "?rows=2&viewer=" + strings.Repeat("d", 32)
+	visible := func() *websocket.Conn {
+		c := dialTerminal(t, ctx, url)
+		kind, frame, err := c.Read(ctx)
+		if err != nil || kind != websocket.MessageBinary || !bytes.HasPrefix(frame, []byte("TXR2")) || !bytes.Contains(frame, []byte("VISIBLE")) || bytes.Contains(frame, []byte("row00050")) {
+			t.Fatal("invalid viewport", err)
+		}
+		return c
+	}
+	stale := visible()
+	defer stale.CloseNow()
+	c := visible() // Replace before ACK, with unread history.
+	defer c.CloseNow()
+	if err := terminalAck(ctx, c, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Write(ctx, websocket.MessageBinary, []byte("early\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Write(ctx, websocket.MessageText, []byte(`{"type":"resize","columns":95,"rows":28}`)); err != nil {
+		t.Fatal(err)
+	}
+	var live []byte
+	var history, resized bool
+	for !resized || !bytes.Contains(live, []byte("LIVE:early")) {
+		kind, frame, err := c.Read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kind == websocket.MessageBinary && !history {
+			if !bytes.HasPrefix(frame, []byte("TXH2")) || !bytes.Contains(frame, []byte("row00050")) {
+				t.Fatal("history order")
+			}
+			history = true
+			if err := terminalAck(ctx, c, 2); err != nil {
+				t.Fatal(err)
+			}
+		} else if kind == websocket.MessageBinary {
+			if len(frame) < 9 || binary.BigEndian.Uint64(frame) < 3 {
+				t.Fatal("bad live sequence")
+			}
+			live = append(live, frame[8:]...)
+		} else {
+			var event terminal.Event
+			if err := json.Unmarshal(frame, &event); err != nil || event.Type == "error" {
+				t.Fatal("control failure", err)
+			}
+			if event.Type == "resize" {
+				if !history {
+					t.Fatal("early resize")
+				}
+				resized = true
+			}
+		}
 	}
 }
 
@@ -250,6 +348,7 @@ func TestTerminalProtocolRejectsInvalidInput(t *testing.T) {
 		ready bool
 	}{
 		{"before-recovery", websocket.MessageBinary, "x", false},
+		{"early-resize", websocket.MessageText, `{"type":"resize","columns":80,"rows":24}`, false},
 		{"empty-input", websocket.MessageBinary, "", true},
 		{"future-ack", websocket.MessageText, `{"type":"rendered","sequence":999}`, true},
 		{"repeated-ack", websocket.MessageText, `{"type":"rendered","sequence":1}`, true},
@@ -439,9 +538,13 @@ func TestTerminalBlockedInputStillDrainsOutput(t *testing.T) {
 }
 
 func TestTerminalInputPipeline(t *testing.T) {
-	for _, mode := range []string{"ordered", "frames", "bytes"} {
+	for _, mode := range []string{"ordered", "frames", "bytes", "resize", "controls", "invalid-resize"} {
 		t.Run(mode, func(t *testing.T) {
 			command := "exec sleep 60"
+			gate := t.TempDir() + "/drain"
+			if mode == "resize" {
+				command = "while [ ! -f '" + gate + "' ]; do sleep .02; done; dd bs=65536 count=1 iflag=fullblock of=/dev/null 2>/dev/null; exec sleep 60"
+			}
 			if mode == "ordered" {
 				command = "dd bs=64 count=1 iflag=fullblock 2>/dev/null; exec sleep 60"
 			}
@@ -482,6 +585,8 @@ func TestTerminalInputPipeline(t *testing.T) {
 				for range 64 {
 					frames = append(frames, []byte("x"))
 				}
+			case "resize", "controls", "invalid-resize":
+				frames = [][]byte{bytes.Repeat([]byte("x"), 65536)}
 			case "bytes":
 				frames = [][]byte{bytes.Repeat([]byte("x"), 65536), []byte("x")}
 			}
@@ -489,6 +594,54 @@ func TestTerminalInputPipeline(t *testing.T) {
 				if err := c.Write(ctx, websocket.MessageBinary, frame); err != nil {
 					t.Fatal(err)
 				}
+			}
+			wantError := "terminal input window is unavailable"
+			switch mode {
+			case "controls":
+				for range 65 {
+					if err := c.Write(ctx, websocket.MessageText, []byte(`{"type":"take-control"}`)); err != nil {
+						t.Fatal(err)
+					}
+				}
+			case "invalid-resize":
+				wantError = terminal.ValidateSize(0, 0).Error()
+				if err := c.Write(ctx, websocket.MessageText, []byte(`{"type":"resize","columns":0,"rows":0}`)); err != nil {
+					t.Fatal(err)
+				}
+			case "resize":
+				for _, msg := range []string{`{"type":"resize","columns":90,"rows":30}`, `{"type":"ping","nonce":"0123456789abcdef0123456789abcdef"}`} {
+					if err := c.Write(ctx, websocket.MessageText, []byte(msg)); err != nil {
+						t.Fatal(err)
+					}
+				}
+				// The pong proves both mutations arrived before we let the PTY drain.
+				for _, want := range []string{"pong", "ack", "resize-ack"} {
+					for {
+						event, seq, err := readTerminalFrame(ctx, c)
+						if err != nil {
+							t.Fatal(err)
+						}
+						if seq != 0 {
+							if event.Type == "resize" && want != "resize-ack" {
+								t.Fatal("resize overtook input")
+							}
+							if err := terminalAck(ctx, c, seq); err != nil {
+								t.Fatal(err)
+							}
+							continue
+						}
+						if event.Type != want {
+							t.Fatalf("got %s, want %s", event.Type, want)
+						}
+						break
+					}
+					if want == "pong" {
+						if err := os.WriteFile(gate, nil, 0600); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+				return
 			}
 			output = nil
 			acks, rejected := 0, false
@@ -501,7 +654,7 @@ func TestTerminalInputPipeline(t *testing.T) {
 					break
 				}
 				if event.Type == "error" {
-					if event.Message != "terminal input window is unavailable" {
+					if event.Message != wantError {
 						t.Fatal(event.Message)
 					}
 					rejected = true
@@ -606,5 +759,250 @@ func TestSettingsLockIsPerAccount(t *testing.T) {
 	case <-done:
 	case <-time.After(time.Second):
 		t.Fatal("settings lock blocked another account")
+	}
+}
+
+func TestTerminalRecoveryKeepalive(t *testing.T) {
+	_, session, address := terminalFixture(t, `printf '%079d\n' {1..5000}; printf 'VISIBLE\n'; exec sleep 90`)
+	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
+	defer cancel()
+	waitTerminalViewport(t, ctx, session, address)
+	for _, tc := range []struct {
+		mode  string
+		after int
+	}{{"", 1}, {"1", 1}, {"2", 2}, {"3", 0}} {
+		t.Run("rows="+tc.mode, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(ctx)
+			a, err := session.AttachDisplay(ctx, "", tc.mode)
+			if err != nil {
+				cancel()
+				t.Fatal(err)
+			}
+			defer a.Close()
+			pings := make(chan struct{})
+			rendered := make(chan terminalAckRequest)
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				c, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				defer c.CloseNow()
+				_ = terminalOutput(ctx, c, a, rendered, tc.mode, pings)
+			}))
+			defer srv.Close()
+			defer cancel()
+			c := dialTerminal(t, ctx, srv.URL)
+			for seq := 1; seq <= max(1, tc.after); seq++ {
+				if _, _, err := c.Read(ctx); err != nil {
+					t.Fatal(err)
+				}
+				if tc.after == 0 {
+					break
+				}
+				select {
+				case <-pings:
+					t.Fatal("ping can queue behind recovery")
+				default:
+				}
+				ack := terminalAckRequest{uint64(seq), make(chan error, 1)}
+				select {
+				case rendered <- ack:
+				case <-ctx.Done():
+					t.Fatal(ctx.Err())
+				}
+				select {
+				case err := <-ack.done:
+					if err != nil {
+						t.Fatal(err)
+					}
+				case <-ctx.Done():
+					t.Fatal(ctx.Err())
+				}
+			}
+			select {
+			case <-pings:
+			default:
+				t.Fatal("keepalive not started")
+			}
+		})
+	}
+}
+
+func TestTerminalBlockedHistoryInput(t *testing.T) {
+	server, session, address := terminalFixture(t, `printf '%079d\n' {1..5000}; printf 'VISIBLE\n'; read -r line; printf '%s' "$line" > received; exec sleep 60`)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	waitTerminalViewport(t, ctx, session, address)
+	user, err := identity.Lookup("root")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Constrain the actual TCP queues; a proxy holding an already-written frame
+	// would not exercise simultaneous ACK processing and a blocked server Write.
+	accepted := make(chan *net.TCPConn, 1)
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { server.terminalRoute(w, r, &login{user: user}) }))
+	srv.Config.ConnState = func(conn net.Conn, state http.ConnState) {
+		if state == http.StateNew {
+			tcp := conn.(*net.TCPConn)
+			if err := tcp.SetWriteBuffer(4096); err != nil {
+				t.Error(err)
+			}
+			accepted <- tcp
+		}
+	}
+	srv.Start()
+	defer srv.Close()
+	tr := &http.Transport{DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+		conn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		if err = conn.(*net.TCPConn).SetReadBuffer(8192); err != nil {
+			conn.Close()
+			return nil, err
+		}
+		return conn, nil
+	}}
+	c, _, err := websocket.Dial(ctx, srv.URL+"/api/terminals/"+session.Info().ID+"/ws?rows=2", &websocket.DialOptions{HTTPClient: &http.Client{Transport: tr}, HTTPHeader: http.Header{"Origin": {"http://localhost"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.CloseNow()
+	c.SetReadLimit(1 << 20)
+	_, frame, err := c.Read(ctx)
+	if err != nil || !bytes.HasPrefix(frame, []byte("TXR2")) {
+		t.Fatal("viewport", err)
+	}
+	raw, err := (<-accepted).SyscallConn()
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocked := func() bool {
+		var info *unix.TCPInfo
+		var sockErr error
+		if err := raw.Control(func(fd uintptr) { info, sockErr = unix.GetsockoptTCPInfo(int(fd), unix.IPPROTO_TCP, unix.TCP_INFO) }); err != nil || sockErr != nil {
+			t.Fatal(err, sockErr)
+		}
+		return info.Notsent_bytes > 0
+	}
+	for !blocked() {
+		if ctx.Err() != nil {
+			t.Fatal("history did not block")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if err = terminalAck(ctx, c, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err = c.Write(ctx, websocket.MessageBinary, []byte("early\n")); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		data, _ := os.ReadFile(session.Info().Directory + "/received")
+		if string(data) == "early" {
+			break
+		}
+		if ctx.Err() != nil {
+			t.Fatal("stdin blocked behind history")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if !blocked() {
+		t.Fatal("history drained before PTY input")
+	}
+	_, frame, err = c.Read(ctx)
+	if err != nil || !bytes.HasPrefix(frame, []byte("TXH2")) || len(frame) < 350000 {
+		t.Fatal("lost history", err)
+	}
+	if err = terminalAck(ctx, c, 2); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTerminalChunkedRecovery(t *testing.T) {
+	_, session, address := terminalFixture(t, `printf 'row%05d\n' {1..5000}; printf 'VISIBLE\n'; read -r line; printf 'LIVE:%s\n' "$line"; exec sleep 60`)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	waitTerminalViewport(t, ctx, session, address)
+	c := dialTerminal(t, ctx, address+"?rows=3")
+	defer c.CloseNow()
+	kind, frame, err := c.Read(ctx)
+	if err != nil || kind != websocket.MessageBinary || !bytes.HasPrefix(frame, []byte("TXR3")) || !bytes.Contains(frame, []byte("VISIBLE")) {
+		t.Fatal("viewport", err)
+	}
+	end := len(frame) - 4
+	var viewport struct {
+		Snapshot struct {
+			Normal struct{ Geometry struct{ Ybase int } }
+		}
+	}
+	if err := json.Unmarshal(frame[end-int(binary.LittleEndian.Uint32(frame[end:])):end], &viewport); err != nil {
+		t.Fatal(err)
+	}
+	pending := viewport.Snapshot.Normal.Geometry.Ybase
+	if err := terminalAck(ctx, c, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Write(ctx, websocket.MessageBinary, []byte("early\n")); err != nil {
+		t.Fatal(err)
+	}
+	// Hold every cumulative ACK after the viewport until Bash's actual response.
+	var live []byte
+	chunks, sequence := 0, uint64(1)
+	released := false
+	for {
+		kind, frame, err := c.Read(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if kind == websocket.MessageText {
+			var event struct {
+				Type     string
+				Sequence uint64
+			}
+			if err := json.Unmarshal(frame, &event); err != nil {
+				t.Fatal(err)
+			}
+			if event.Type == "ack" || event.Type == "resize-ack" {
+				continue
+			}
+			if event.Type != "resize" || !released || pending != 0 || event.Sequence != sequence+1 {
+				t.Fatal("resize crossed history barrier", event, pending)
+			}
+			break
+		}
+		sequence++
+		if bytes.HasPrefix(frame, []byte("TXH3")) {
+			chunks++
+			if len(frame) < 16 || len(frame) > 14+(12<<10) || binary.BigEndian.Uint64(frame[4:]) != sequence || !released && chunks > 2 {
+				t.Fatal("history window")
+			}
+			count := int(binary.BigEndian.Uint16(frame[12:]))
+			pending -= count
+			if count == 0 || pending < 0 {
+				t.Fatal("history count")
+			}
+		} else {
+			if len(frame) < 9 || binary.BigEndian.Uint64(frame) != sequence {
+				t.Fatal("live sequence")
+			}
+			live = append(live, frame[8:]...)
+		}
+		if !released {
+			if !bytes.Contains(live, []byte("LIVE:early")) {
+				continue
+			}
+			if chunks != 2 || pending == 0 {
+				t.Fatal("echo did not interleave")
+			}
+			if err := c.Write(ctx, websocket.MessageText, []byte(`{"type":"resize","columns":95,"rows":28}`)); err != nil {
+				t.Fatal(err)
+			}
+			released = true
+		}
+		if err := terminalAck(ctx, c, sequence); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

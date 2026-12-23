@@ -178,10 +178,31 @@ func TestExplicitCloseAfterNaturalExit(t *testing.T) {
 	m := NewManager()
 	m.HistoryInstance = "archive-race"
 	defer m.Close()
-	s, err := m.Create(user, user.Home, "exit", 80, 24, "printf final; exit", "", "", user.Shell, false, "en")
+	s, err := m.Create(user, user.Home, "exit", 80, 24, "read trigger; printf final; exit", "", "", user.Shell, false, "en")
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Hold cleanup between its pre-hangup and final checkpoints. Archive GETs
+	// in this window must return the same capture as the eventual dead record.
+	var first json.RawMessage
+	func() {
+		s.hangupMu.Lock()
+		defer s.hangupMu.Unlock()
+		if err := s.keeper.Input([]byte("go\n"), 0); err != nil {
+			t.Fatal(err)
+		}
+		deadline := time.Now().Add(10 * time.Second)
+		for !s.Info().Exited && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond)
+		}
+		if !s.Info().Exited || s.Info().TerminatedAt == nil {
+			t.Fatal("exit not published")
+		}
+		first, err = m.Archive(context.Background(), user, s.Info().ID)
+		if err != nil || !strings.Contains(string(first), "final") {
+			t.Fatalf("incomplete archive: %v", err)
+		}
+	}()
 	select {
 	case <-s.done:
 	case <-time.After(10 * time.Second):
@@ -200,6 +221,9 @@ func TestExplicitCloseAfterNaturalExit(t *testing.T) {
 	archive, err := m.Archive(context.Background(), user, s.Info().ID)
 	if err != nil || !strings.Contains(string(archive), "final") {
 		t.Fatalf("final output lost: %s %v", archive, err)
+	}
+	if string(archive) != string(first) {
+		t.Fatal("drained archive changed during cleanup")
 	}
 	var pending sync.WaitGroup
 	pending.Add(1)
@@ -234,6 +258,7 @@ func TestTerminalUsageRetention(t *testing.T) {
 		{name: "command", command: "sleep 30"},
 		{name: "shutdown", ended: true},
 		{name: "capture-failure", input: "\r", failedCapture: true},
+		{name: "quiet-retry", command: "sleep 120", failedCapture: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			user := identity.User{Name: "root", Home: t.TempDir(), Shell: "/bin/sh"}
@@ -286,7 +311,27 @@ func TestTerminalUsageRetention(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			if tc.name == "quiet-retry" {
+				s.mu.Lock()
+				s.archiveDirty = false // periodic timer has claimed the work
+				s.mu.Unlock()
+			}
 			s.checkpoint()
+			if tc.name == "quiet-retry" {
+				s.mu.Lock()
+				retry := s.archiveDirty
+				s.mu.Unlock()
+				if !retry {
+					t.Error("failed periodic publication lost retry")
+				}
+				if err := os.Remove(filepath.Join(folder, "output.json")); err != nil {
+					t.Fatal(err)
+				}
+				s.checkpoint()
+				if _, err := os.ReadFile(filepath.Join(folder, "output.json")); err != nil {
+					t.Fatal(err)
+				}
+			}
 			if tc.ended {
 				s.close(false)
 				inventory, err := m.ArchiveInventory(ctx, user)
@@ -381,5 +426,53 @@ func TestKeeperRequiresMetadataDirectory(t *testing.T) {
 	data, err := os.ReadFile(state)
 	if err != nil || string(data) != "keep" {
 		t.Fatal("recording failure changed unrelated file")
+	}
+}
+
+// A periodic checkpoint must finish even with a foreground account operation
+// in progress. A queued checkpoint must recheck closure before creating files.
+func TestPeriodicArchiveOrdering(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("credential worker")
+	}
+	t.Setenv("XDG_STATE_HOME", "")
+	u := identity.User{Name: "root", Home: t.TempDir(), Shell: "/bin/sh"}
+	m := NewManager()
+	m.HistoryInstance = "periodic"
+	defer m.Close()
+	s, err := m.Create(u, u.Home, "old", 80, 24, "", "", "", u.Shell, false, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Rename("new"); err != nil {
+		t.Fatal(err)
+	}
+	account := m.account(u.UID)
+	account.mu.Lock()
+	done := make(chan struct{})
+	go func() { s.checkpoint(); close(done) }()
+	select {
+	case <-done:
+		account.mu.Unlock()
+	case <-time.After(10 * time.Second):
+		account.mu.Unlock()
+		<-done
+		t.Fatal("periodic publication waited for account")
+	}
+	path := filepath.Join(u.Home, ".local/state/tuxee/terminals", s.Info().ID, "meta.json")
+	if data, err := os.ReadFile(path); err != nil || !strings.Contains(string(data), `"name":"new"`) {
+		t.Fatal("missing refresh", err)
+	}
+	account.periodic.Lock()
+	late := make(chan struct{})
+	go func() { s.checkpoint(); close(late) }()
+	err = m.CloseArchive(t.Context(), u, s.Info().ID)
+	account.periodic.Unlock()
+	<-late
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("late save recreated unused archive", err)
 	}
 }

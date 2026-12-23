@@ -1,0 +1,72 @@
+// Inserted into the isolated terminal-transport fixture by browser.py.
+    const sample = async (seed, round) => {
+        const page = await context.newPage();
+        page.on('pageerror', error => errors.push(error.message));
+        const cdp = await context.newCDPSession(page);
+        await cdp.send('Performance.enable');
+        const metrics = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map(({name,value}) => [name,value]));
+        await page.goto(base + '/health');
+        await page.setContent('<div class="panel"><header class="panel-header"><svg></svg><span class="panel-title">Terminal</span><div class="panel-tools"></div></header><main id="terminal" style="height:400px;width:800px"></main></div>');
+        for (const path of ['node_modules/@xterm/xterm/css/xterm.css','web/style.css']) await page.addStyleTag({content:await readFile(path,'utf8')});
+        await page.addScriptTag({type:'module',content:bundle.outputFiles[0].text});
+        await page.waitForFunction(()=>typeof window.mount==='function');
+        await cdp.send('HeapProfiler.collectGarbage');
+        const before = await metrics();
+        await page.evaluate(({me,id,seed,round})=>{
+            const start=performance.now();
+            window.times={};
+            const elapsed=()=>Math.round(10*(performance.now()-start))/10;
+            const Native=WebSocket;
+            window.WebSocket=new Proxy(Native,{construct(target,args){
+                const ws=new target(...args);
+                if(!ws.url.includes('/terminals/'))return ws;
+                ws.addEventListener('message',e=>{
+                    if(times.first===undefined){times.first=elapsed();times.binary=typeof e.data!=='string';}
+                });
+                const send=ws.send.bind(ws);
+                ws.send=data=>{
+                    send(data);
+                    if(typeof data!=='string')return;
+                    const control=JSON.parse(data);
+                    if(control.type!=='rendered')return;
+                    if(control.sequence===1){
+                        times.ready=elapsed();
+                        if(!seed)queueMicrotask(()=>view.term.input(`printf 'PROBE_%s\\n' ${round}\n`));
+                    }
+                    if(times.complete===undefined && view.term.buffer.active.getLine(view.term.buffer.active.baseY-10)?.translateToString(true).includes('DATA_'))times.complete=elapsed();
+                    if(times.history===undefined && view.term.buffer.active.getLine(100)?.translateToString(true).includes('DATA_'))times.history=elapsed();
+                };
+                return ws;
+            }});
+            mount(me,id);
+            if(!seed){
+                const observe=()=>{
+                    const text=document.querySelector('.xterm-rows')?.textContent||'';
+                    if(text.includes('MARK_READY') && !view.rendering.isConnected && times.visible===undefined){
+                        times.visible=elapsed();requestAnimationFrame(()=>times.nextFrame=elapsed());
+                    }
+                    if(text.includes('PROBE_'+round))times.echo??=elapsed();
+                    if(times.echo===undefined || times.visible===undefined)requestAnimationFrame(observe);
+                };
+                requestAnimationFrame(observe);
+            }
+        },{me,id:info.id,seed,round});
+        await page.waitForFunction(()=>view.ready && !view.resizing);
+        if(seed){
+            const seedCommand = process.env.ENTROPY === '1' ? 'cat "$HOME/../synthetic"' : "printf 'DATA_%05d\\n' {1..5000}";
+            await page.evaluate(command=>view.term.input(command+"; printf 'MARK_%s\\n' READY\n"),seedCommand);
+            await page.waitForFunction(()=>document.querySelector('.xterm-rows').textContent.includes('MARK_READY'));
+        }else{
+            await page.waitForFunction(()=>times.nextFrame!==undefined && times.echo!==undefined && times.history!==undefined && times.complete!==undefined);
+            const after=await metrics();
+            const times=await page.evaluate(()=>({...window.times,cols:view.term.cols,rows:view.term.rows,base:view.term.buffer.active.baseY}));
+            await cdp.send('HeapProfiler.collectGarbage');
+            const settled=await metrics();
+            console.log('SAMPLE',JSON.stringify({...times,round,taskMs:Math.round((after.TaskDuration-before.TaskDuration)*1000),scriptMs:Math.round((after.ScriptDuration-before.ScriptDuration)*1000),heap:after.JSHeapUsedSize-before.JSHeapUsedSize,settled:settled.JSHeapUsedSize-before.JSHeapUsedSize}));
+        }
+        await page.evaluate(()=>view.dispose());
+        await page.close();
+    };
+    await sample(true,0);
+    for(let i=1;i<=5;i++)await sample(false,i);
+    assert.deepEqual(errors,[]);

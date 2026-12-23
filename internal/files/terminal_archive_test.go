@@ -38,6 +38,14 @@ func TestTerminalArchiveRetentionAndIsolation(t *testing.T) {
 	if err != nil || bytes.Contains(dimensions, []byte("second line")) {
 		t.Fatal("output text leaked into metadata")
 	}
+	for _, op := range []string{"terminal-list", "terminal-prune"} {
+		if result := run(Request{Operation: op, Instance: "one", ManagedIDs: []string{id}}); len(result.Terminals) != 0 {
+			t.Fatal("registered session included in disk reconciliation")
+		}
+	}
+	if record, err := terminalRecord(base, id, "one"); err != nil || record.State != "live" {
+		t.Fatal("registered session marked dead", err)
+	}
 	run(Request{Operation: "terminal-history", Instance: "one", Path: id, Content: "original\n日本語"})
 	run(Request{Operation: "terminal-prune", Instance: "one"})
 	meta, err := terminalRecord(base, id, "one")
@@ -292,5 +300,31 @@ func TestGuardianProtectsUnadoptedArchive(t *testing.T) {
 	guard.Close()
 	if _, err = terminalFiles(ctx, Request{Operation: "terminal-close", Instance: "keeper", Path: id}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestTerminalArchiveBody(t *testing.T) {
+	t.Setenv("XDG_STATE_HOME", t.TempDir())
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	r := Request{Operation: "terminal-record", Instance: "body", Path: strings.Repeat("d", 24), Terminal: &TerminalRecord{State: "live"}, ArchiveTime: &now}
+	for _, text := range []string{strings.Repeat("界 & < > \n", 20000), ""} {
+		r.Size = int64(len(text))
+		if _, _, err := execute(t.Context(), r, strings.NewReader(text)); err != nil {
+			t.Fatal(err)
+		}
+		for _, bad := range []struct {
+			n    int64
+			body string
+		}{{4, "abc"}, {-1, ""}, {MaxTerminalArchiveBytes + 1, ""}, {1, "\xff"}} {
+			r.Size = bad.n
+			if _, _, err := execute(t.Context(), r, strings.NewReader(bad.body)); err == nil {
+				t.Fatal("bad body accepted")
+			}
+		}
+		out, err := terminalFiles(t.Context(), Request{Operation: "terminal-archive", Path: r.Path, Instance: r.Instance})
+		var a TerminalArchive
+		if err != nil || json.Unmarshal(out.Archive, &a) != nil || a.Text != text || a.Version != 2 || !a.CapturedAt.Equal(now) {
+			t.Fatal("archive changed", err)
+		}
 	}
 }

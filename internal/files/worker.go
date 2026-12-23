@@ -18,6 +18,7 @@ import (
 	"tuxee/internal/i18n"
 	"tuxee/internal/security"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/sys/unix"
 )
@@ -28,8 +29,11 @@ type Request struct {
 	EditorID    string          `json:"editorId,omitempty"`
 	Editor      *EditorState    `json:"editor,omitempty"`
 	Draft       *TerminalDraft  `json:"draft,omitempty"`
+	ManagedIDs  []string        `json:"managedIDs,omitempty"`
 	Terminal    *TerminalRecord `json:"terminal,omitempty"`
 	Archive     json.RawMessage `json:"archive,omitempty"`
+	ArchiveTime *time.Time      `json:"archiveTime,omitempty"`
+	archiveText []byte
 	Instance    string          `json:"instance,omitempty"`
 	Content     string          `json:"content,omitempty"`
 	Version     string          `json:"version,omitempty"`
@@ -211,6 +215,18 @@ func execute(ctx context.Context, r Request, body io.Reader) (Response, *os.File
 		return response, nil, err
 	}
 	if strings.HasPrefix(r.Operation, "terminal-") {
+		if r.ArchiveTime != nil {
+			if r.Operation != "terminal-record" || len(r.Archive) != 0 || r.ArchiveTime.IsZero() || r.Size < 0 || r.Size > MaxTerminalArchiveBytes || body == nil {
+				return response, nil, i18n.New("backend.files.invalidWorkerRequest")
+			}
+			r.archiveText = make([]byte, r.Size)
+			if _, err := io.ReadFull(body, r.archiveText); err != nil {
+				return response, nil, err
+			}
+			if !utf8.Valid(r.archiveText) {
+				return response, nil, i18n.New("backend.files.invalidWorkerRequest")
+			}
+		}
 		response, err := terminalFiles(ctx, r)
 		return response, nil, err
 	}

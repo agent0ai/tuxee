@@ -247,38 +247,198 @@ function buffer(value: any, native: boolean) {
     })),
     lines: Array.from({ length: value.lines.length }, (_, index) => {
       const line = value.lines.get(index);
-      if (native && !Object.keys(line._combined).length && !Object.keys(line._extendedAttrs).length) {
-        return {
-          wrapped: line.isWrapped, length: line.length, data: line._data.slice(0, line.length * 3),
-          combined: emptyAttributes, extended: emptyAttributes,
-        };
+      const extended: Record<string, { ext: number; url: number }> = {};
+      const keys = Object.keys(line._extendedAttrs);
+      for (let i = 0; i < keys.length; i++) {
+        const key = keys[i]!;
+        // Assignment to this special key would change the map prototype before validation.
+        if (key === "__proto__") throw new MessageError("engine.invalidTerminalAttributes");
+        const a = line._extendedAttrs[key];
+        extended[key] = { ext: a._ext, url: a._urlId };
       }
       return {
         wrapped: line.isWrapped,
         length: line.length,
         data: native ? line._data.slice(0, line.length * 3) : Array.prototype.slice.call(line._data, 0, line.length * 3),
-        combined: { ...line._combined },
-        extended: Object.fromEntries(
-          Object.entries(line._extendedAttrs).map((
-            [key, a]: [string, any],
-          ) => [key, { ext: a._ext, url: a._urlId }]),
-        ),
+        combined: native && !Object.keys(line._combined).length ? emptyAttributes : { ...line._combined },
+        extended: native && !keys.length ? emptyAttributes : extended,
       };
     }),
   };
 }
 
-function restoreBuffer(value: any, saved: any, attrTemplate: any) {
+// TXR1 is an optional representation of the normal buffer, never a stream
+// of terminal commands. The trailing JSON retains the v1 snapshot metadata.
+export function decodePackedSnapshot(frame: ArrayBuffer) {
+  const invalid = (): never => { throw new MessageError("engine.invalidTerminalLine"); };
+  const view = new DataView(frame);
+  if (frame.byteLength < 10 || frame.byteLength > MAX_SNAPSHOT_BYTES) invalid();
+  const chunked = view.getUint32(0) === 0x54585233;
+  const progressive = chunked || view.getUint32(0) === 0x54585232;
+  if (!progressive && view.getUint32(0) !== 0x54585231) invalid();
+  const length = view.getUint32(frame.byteLength - 4, true);
+  const stop = frame.byteLength - length - 4;
+  if (stop < 6 || length > 2 << 20) invalid();
+  const event = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(frame, stop, length)));
+  if (event?.type !== 'snapshot' || event.sequence !== 1) invalid();
+  const snapshot = event.snapshot;
+  validateSnapshot(snapshot);
+  const { cols, rows, normal, alternate } = snapshot;
+  const count = rows + normal.geometry.ybase;
+  if (snapshot.active !== 'normal' || normal.lines.length || alternate.lines.length ||
+      count > rows + snapshot.scrollback || count * cols > MAX_NORMAL_CELLS) invalid();
+  if (progressive && (!normal.geometry.ybase || normal.geometry.ydisp !== normal.geometry.ybase)) invalid();
+  event.chunked = chunked;
+  event.historyRows = progressive ? normal.geometry.ybase : 0;
+  normal.lines = packedLines(view, stop, cols, count - event.historyRows);
+  return event;
+}
+
+// Use the pinned provider, including its non-BMP tables. ASCII needs no lookup.
+let packedWidth: (code: number) => number;
+function unicodeWidth(code: number) {
+  if (!packedWidth) new Unicode11Addon().activate({ unicode: { register(provider: any) {
+    packedWidth = provider.wcwidth.bind(provider);
+  } } } as any);
+  return packedWidth(code);
+}
+
+function packedLines(view: DataView, stop: number, cols: number, count: number, history?: any, offset = 0, start = 4) {
+  const invalid = (): never => { throw new MessageError("engine.invalidTerminalLine"); };
+  const lines = [];
+  // Validate each history frame completely before touching the live buffer. The second pass
+  // writes directly into the reserved rows without another history-sized array.
+  const passes = history ? 2 : 1;
+  for (let pass = 0; pass < passes; pass++) {
+    let pos = start;
+    for (let i = 0; i < count; i++) {
+      if (pos + 2 > stop) invalid();
+      const header = view.getUint16(pos, true);
+      pos += 2;
+      const end = pos + (header & 0x7fff);
+      if (end > stop || end - pos > cols * 13) invalid();
+      // A trimmed row may already have been recycled as live output.
+      const target = offset + i >= 0 ? history?.get(offset + i) : undefined;
+      if (history && offset + i >= 0 && (!(target?._data instanceof Uint32Array) || target._data.length !== cols * 3)) invalid();
+      const data = history ? (pass ? target?._data : undefined) : new Uint32Array(cols * 3);
+      let wide = false;
+      let fg = 0, bg = 0, cell = 0;
+      while (pos < end) {
+        if (cell >= cols * 3) invalid();
+        if (view.getUint8(pos) === 128) {
+          if (pos + 9 >= end) invalid();
+          fg = view.getUint32(pos + 1, true);
+          bg = view.getUint32(pos + 5, true);
+          if ((fg | bg) >>> 28) invalid();
+          pos += 9;
+        }
+        let code = view.getUint8(pos++);
+        if (code === 129) {
+          code = 0;
+          for (let shift = 0; ; shift += 7) {
+            if (pos === end || shift > 14) invalid();
+            const byte = view.getUint8(pos++);
+            code |= (byte & 127) << shift;
+            if (byte < 128) break;
+          }
+          if (code < 160 || code > 0x110000 || (code >= 0xd800 && code <= 0xdfff)) invalid();
+        } else if (code >= 127 || (code && code < 32)) invalid();
+        if (wide !== (code === 0x110000)) invalid();
+        const width = wide ? 0 : code < 128 ? 1 : unicodeWidth(code);
+        if (!wide && !width) invalid();
+        if (data) {
+          data[cell] = wide ? 0 : (width << 22) | code;
+          data[cell + 1] = fg;
+          data[cell + 2] = bg;
+        }
+        wide = width === 2;
+        cell += 3;
+      }
+      if (wide) invalid();
+      if (!data) continue;
+      const wrapped = !!(header & 0x8000);
+      if (history) target.isWrapped = wrapped;
+      else {
+        for (; cell < data.length; cell += 3) data[cell] = 1 << 22;
+        lines.push({ wrapped, length: cols, data, combined: emptyAttributes, extended: emptyAttributes });
+      }
+    }
+    if (pos !== stop) invalid();
+  }
+  return lines;
+}
+
+// Only the ordered second recovery message may fill these rows. No output or
+// resize has run since restore; leave cursor, viewport and selection untouched.
+export function restoreHistory(terminal: any, frame: ArrayBuffer, count: number) {
+  const buffer = terminal._core._bufferService.buffers.normal;
+  const view = new DataView(frame);
+  if (frame.byteLength < 6 || frame.byteLength > MAX_SNAPSHOT_BYTES || view.getUint32(0) !== 0x54584832 ||
+      !Number.isSafeInteger(count) || count < 1 || count !== buffer.ybase ||
+      count + terminal.rows !== buffer.lines.length || buffer.lines.length * terminal.cols > MAX_NORMAL_CELLS) {
+    throw new MessageError("engine.invalidTerminalBuffer");
+  }
+  packedLines(view, frame.byteLength, terminal.cols, count, buffer.lines);
+  if (buffer.ydisp < buffer.ybase) terminal.refresh?.(0, terminal.rows - 1);
+}
+
+// TXR3 interleaves native output only. Existing history can slide upward
+// or fall off the ring, but cannot reflow or change in any other way.
+export function beginHistory(terminal: any, count: number) {
+  const buffer = terminal._core._bufferService.buffers.normal;
+  const cols = terminal.cols;
+  let received = 0, trimmed = 0;
+  const listener = buffer.lines.onTrim((n: number) => { trimmed += n; });
+  return {
+    dispose: () => listener.dispose(),
+    append(frame: ArrayBuffer) {
+      const view = new DataView(frame);
+      if (frame.byteLength < 16 || frame.byteLength > 14 + (12 << 10) || view.getUint32(0) !== 0x54584833 ||
+          buffer !== terminal._core._bufferService.buffers.normal || terminal.cols !== cols || count - trimmed > buffer.ybase)
+        throw new MessageError("engine.invalidTerminalBuffer");
+      const rows = view.getUint16(12);
+      if (!rows || received + rows > count) throw new MessageError("engine.invalidTerminalBuffer");
+      packedLines(view, frame.byteLength, cols, rows, buffer.lines, received - trimmed, 14);
+      received += rows;
+      if (received === count) listener.dispose();
+      if (buffer.ydisp < buffer.ybase) terminal.refresh?.(0, terminal.rows - 1);
+    }
+  };
+}
+
+type FillRow = (index: number, data: Uint32Array) => boolean;
+function restoreBuffer(value: any, saved: any, attrTemplate: any, pending = 0, fill?: FillRow, owned = false) {
   value.clearAllMarkers();
   value.lines.length = 0;
   Object.assign(value, saved.geometry);
   value.tabs = { ...saved.tabs };
   value.savedCharset = saved.savedCharset;
   restoreAttrs(value.savedCurAttrData, saved.savedAttrs);
+  if (fill) {
+    // Like xterm's BufferLine.clone, skip the per-cell blank initialization:
+    // the in-process Go callback fills every triple in the final array.
+    const template = value.getBlankLine(attrTemplate);
+    const Line = template.constructor;
+    for (let i = 0; i < pending; i++) {
+      const line = new Line(0);
+      line.length = template.length;
+      line._data = new Uint32Array(3 * line.length);
+      line.isWrapped = fill(i, line._data);
+      value.lines.push(line);
+    }
+  } else if (pending) {
+    const blank = value.getBlankLine(attrTemplate);
+    for (let i = 0; i < pending; i++) value.lines.push(blank.clone());
+  }
+  // Only the server decoder transfers exclusive ownership of validated cells.
+  const Line = owned && value.getBlankLine(attrTemplate).constructor;
   for (const line of saved.lines) {
-    const restored = value.getBlankLine(attrTemplate, line.wrapped);
+    const restored = owned ? new Line(0) : value.getBlankLine(attrTemplate, line.wrapped);
+    restored.isWrapped = line.wrapped;
     restored.length = line.length;
-    restored._data = new Uint32Array(line.data);
+    if (owned) restored._data = line.data;
+    else if (restored._data.length === line.data.length) restored._data.set(line.data);
+    else restored._data = new Uint32Array(line.data);
     restored._combined = { ...line.combined };
     restored._extendedAttrs = {};
     for (
@@ -315,6 +475,68 @@ function restoreHandlers(value: any[], saved: any[]) {
   });
 }
 
+// xterm 6 registers three list listeners per marker. With one OSC 8 link
+// per row, each scroll would dispatch thousands of callbacks inside Goja.
+// Keep xterm's marker/disposal API but index normal rows by absolute line.
+export function indexHeadlessMarkers(terminal: any) {
+  const buffers = terminal._core._bufferService.buffers;
+  let current: any;
+  const install = () => {
+    const buffer = buffers.normal;
+    if (buffer === current) return;
+    current = buffer;
+    const probe = buffer.addMarker(0);
+    const Marker = probe.constructor;
+    probe.dispose();
+    let base = 0;
+    const positions = new Map<any, number>();
+    const rows = new Map<number, Set<any>>();
+    const add = (marker: any, row: number) => {
+      let group = rows.get(row);
+      if (!group) rows.set(row, group = new Set());
+      group.add(marker);
+      positions.set(marker, row);
+    };
+    const clear = (row: number) => rows.get(row)?.forEach(marker => marker.dispose());
+    Object.defineProperty(buffer, 'markers', {get: () => Array.from(positions.keys())});
+    buffer.clearMarkers = (y: number) => clear(base + y);
+    buffer.clearAllMarkers = () => positions.forEach((_, marker) => marker.dispose());
+    buffer.addMarker = (y: number) => {
+      const marker = new Marker(y);
+      add(marker, base + y);
+      Object.defineProperty(marker, 'line', {
+        get: () => marker.isDisposed ? -1 : positions.get(marker)! - base,
+        // Marker.dispose sets line to -1 before firing onDispose.
+        set: () => {},
+      });
+      marker.onDispose(() => {
+        const row = positions.get(marker)!;
+        const group = rows.get(row);
+        group?.delete(marker);
+        if (!group?.size) rows.delete(row);
+        positions.delete(marker);
+      });
+      return marker;
+    };
+    buffer.lines.onTrim((amount: number) => {
+      for (let i = 0; i < amount; i++) clear(base++);
+    });
+    // Insert/delete are reflow operations; rebuild once per list event.
+    const shift = (index: number, delta: number) => {
+      rows.clear();
+      positions.forEach((row, marker) => {
+        if (row < base + index) add(marker, row);
+        else if (row + delta < base + index) marker.dispose();
+        else add(marker, row + delta);
+      });
+    };
+    buffer.lines.onInsert(({index, amount}: any) => shift(index, amount));
+    buffer.lines.onDelete(({index, amount}: any) => shift(index, -amount));
+  };
+  buffers.onBufferActivate(install); // reset replaces both buffers
+  install();
+}
+
 export function captureTerminal(terminal: any, native = false) {
   const c = terminal._core;
   const b = c._bufferService.buffers;
@@ -327,6 +549,8 @@ export function captureTerminal(terminal: any, native = false) {
     throw new MessageError("engine.flushXtermWritesBeforeCapturingState");
   }
   const charset = c._charsetService;
+  const normalMarkers = new Set(b.normal.markers);
+  let linkNodes = 0, linkUnits = 0, scalarLinks = native;
   const snapshot = {
     version: "the8020.xterm-6.0.0.2",
     cols: terminal.cols,
@@ -372,26 +596,41 @@ export function captureTerminal(terminal: any, native = false) {
       },
       dcs: { id: p._dcsParser._ident, active: handlers(p._dcsParser._active) },
     },
-    links: [...c._oscLinkService._dataByLinkId.values()].map((entry: any) => ({
-      id: entry.id,
-      key: entry.key,
-      data: entry.data,
-      lines: entry.lines.map((marker: any) => ({
-        buffer: b.normal.markers.includes(marker) ? "normal" : "alternate",
-        line: marker.line,
-      })),
-    })),
+    links: [...c._oscLinkService._dataByLinkId.values()].map((entry: any) => {
+      const { id, key, data } = entry;
+      const lines = entry.lines.map((marker: any) => {
+        const buffer = normalMarkers.has(marker) ? "normal" : "alternate";
+        if (!Number.isSafeInteger(marker.line)) scalarLinks = false;
+        linkUnits += buffer.length;
+        return { buffer, line: marker.line };
+      });
+      // xterm 6 emits {id?, uri}. Detach its scalar fields and omit undefined
+      // like JSON. Preserve nonstandard restored metadata via the full copy.
+      if (typeof id !== "number" || (key !== undefined && typeof key !== "string") ||
+          typeof data?.uri !== "string" || (data.id !== undefined && typeof data.id !== "string") ||
+          Object.keys(data).length !== (Object.prototype.hasOwnProperty.call(data, "id") ? 2 : 1)) {
+        scalarLinks = false;
+        return JSON.parse(JSON.stringify({ id, key, data, lines }));
+      }
+      if (!Number.isSafeInteger(id)) scalarLinks = false;
+      // Entry, id, data, uri, lines, optional key and data.id. Each marker
+      // contributes an object, buffer string and row number.
+      linkNodes += 5 + Number(key !== undefined) + Number(data.id !== undefined) + 3 * lines.length;
+      linkUnits += data.uri.length + (key?.length ?? 0) + (data.id?.length ?? 0);
+      const info = data.id === undefined ? { uri: data.uri } : { id: data.id, uri: data.uri };
+      return key === undefined ? { id, data: info, lines } : { id, key, data: info, lines };
+    }),
     nextLinkId: c._oscLinkService._nextId,
   };
   // Cell arrays are already detached; JSON-copy the remaining engine metadata.
-  const { normal, alternate, ...metadata } = snapshot;
-  const result = { ...JSON.parse(JSON.stringify(metadata)), normal, alternate };
-  validateSnapshot(result, native);
+  const { normal, alternate, links, ...metadata } = snapshot;
+  const result = { ...JSON.parse(JSON.stringify(metadata)), links, normal, alternate };
+  checkSnapshot(result, native, false, scalarLinks ? { nodes: linkNodes, strings: linkUnits } : undefined);
   return result;
 }
 
-export function restoreTerminal(terminal: any, snapshot: any, preserveViewport = false) {
-  validateSnapshot(snapshot);
+export function restoreTerminal(terminal: any, snapshot: any, preserveViewport = false, pending = 0, fill?: FillRow, owned = false) {
+  checkSnapshot(snapshot, false, owned);
   if (snapshot.version !== "the8020.xterm-6.0.0.2") {
     throw new MessageError("engine.unknownStateVersion");
   }
@@ -404,8 +643,11 @@ export function restoreTerminal(terminal: any, snapshot: any, preserveViewport =
   const c = terminal._core;
   const b = c._bufferService.buffers;
   const h = c._inputHandler;
-  restoreBuffer(b.normal, snapshot.normal, h._curAttrData);
-  restoreBuffer(b.alt, snapshot.alternate, h._curAttrData);
+  if (fill) pending = snapshot.rows + snapshot.normal.geometry.ybase;
+  if (pending && (!Number.isSafeInteger(pending) || pending < 0 || pending + snapshot.normal.lines.length !== snapshot.rows + snapshot.normal.geometry.ybase ||
+      snapshot.normal.geometry.ybase > snapshot.scrollback)) throw new MessageError("engine.invalidTerminalBuffer");
+  restoreBuffer(b.normal, snapshot.normal, h._curAttrData, pending, fill, owned);
+  restoreBuffer(b.alt, snapshot.alternate, h._curAttrData, 0, undefined, owned);
   const before = b.active;
   b._activeBuffer = snapshot.active === "alternate" ? b.alt : b.normal;
   b._onBufferActivate.fire({ activeBuffer: b.active, inactiveBuffer: before });
@@ -479,9 +721,17 @@ export function restoreTerminal(terminal: any, snapshot: any, preserveViewport =
 
 // This boundary accepts only bounded JSON data, never objects with behavior.
 // Detailed engine access is intentionally confined to this versioned module.
-export function validateSnapshot(snapshot: any, native = false): void {
-  let nodes = 0;
-  let strings = 0;
+const attributeColumn = /^\d+$/;
+
+export function validateSnapshot(snapshot: any): void {
+  checkSnapshot(snapshot, false, false);
+}
+
+// Exact row and scalar-link charges apply only to locally constructed shapes.
+function checkSnapshot(snapshot: any, native: boolean, decoded: boolean, links?: { nodes: number; strings: number }): void {
+  let nodes = links?.nodes ?? 0;
+  let strings = links?.strings ?? 0;
+  if (strings > MAX_STRING_UNITS) throw new MessageError("engine.terminalStateExceedsTextBounds");
   const cellArrays = new Set<any[] | Uint32Array>();
   const walk = (value: any, depth: number): void => {
     if (++nodes > 3_000_000 || depth > 32) {
@@ -497,23 +747,25 @@ export function validateSnapshot(snapshot: any, native = false): void {
         throw new MessageError("engine.invalidTerminalStateNumber");
       }
     } else if (value !== null && typeof value === "object") {
-      if (native && value.combined === emptyAttributes && value.extended === emptyAttributes) {
-        // Validated below: two scalars, two empty maps, one dense array and its cells.
-        nodes += 5 + value.data.length;
-        if (nodes > 3_000_000) throw new MessageError("engine.terminalStateExceedsStructuralBounds");
-      } else if (Array.isArray(value) || cellArrays.has(value)) {
+      // Only local captures have exact, precharged row shapes. Walk every
+      // external row, even when its cell array was decoded natively.
+      if (links && value === snapshot.links) return;
+      if (native && (value === snapshot.normal.lines || value === snapshot.alternate.lines)) return;
+      if (Array.isArray(value) || cellArrays.has(value)) {
         if (cellArrays.has(value)) {
           // Cells are already validated; retain their structural budget.
           nodes += value.length;
           if (nodes > 3_000_000 || (value.length && depth + 1 > 32)) {
             throw new MessageError("engine.terminalStateExceedsStructuralBounds");
           }
-        } else for (const item of value) walk(item, depth + 1);
+        } else for (let i = 0; i < value.length; i++) walk(value[i], depth + 1);
       } else {
         if (Object.getPrototypeOf(value) !== Object.prototype) {
           throw new MessageError("engine.terminalStateMustBePlainJson");
         }
-        for (const key of Object.keys(value)) {
+        const keys = Object.keys(value);
+        for (let i = 0; i < keys.length; i++) {
+          const key = keys[i]!;
           if (
             key === "__proto__" || key === "constructor" || key === "prototype"
           ) throw new MessageError("engine.invalidTerminalStateKey");
@@ -555,32 +807,45 @@ export function validateSnapshot(snapshot: any, native = false): void {
       }
     }
     for (const line of value.lines) {
-      // Only locally captured Uint32Arrays guarantee dense, exact uint32 cells.
-      const typed = native && line.data instanceof Uint32Array;
+      // Only locally captured or fully decoded Uint32Arrays guarantee exact uint32 cells.
+      const typed = (native || decoded || line.combined === emptyAttributes) && line.data instanceof Uint32Array;
       if (
         !integer(line.length, 0, 500) || (!typed && !Array.isArray(line.data)) ||
         line.data.length !== line.length * 3 ||
         typeof line.wrapped !== "boolean"
       ) throw new MessageError("engine.invalidTerminalLine");
       const data = line.data;
-      if (typed && line.combined === emptyAttributes && line.extended === emptyAttributes) continue;
+      if (native) {
+        // Row, two scalars, two maps, dense array and its cells. Charge
+        // combined strings and extended {ext, url} below while checking them.
+        nodes += 6 + data.length;
+        if (typed && line.combined === emptyAttributes && line.extended === emptyAttributes) continue;
+      }
       if (!typed) for (let index = 0; index < data.length; index++) {
         const n = data[index];
         // Exact uint32 values only; indexed reads also reject sparse entries.
         if ((n >>> 0) !== n) throw new MessageError("engine.invalidTerminalLine");
       }
-      cellArrays.add(data);
-      for (const [key, text] of Object.entries(line.combined)) {
+      if (!native) cellArrays.add(data);
+      const combined = Object.keys(line.combined);
+      for (let i = 0; i < combined.length; i++) {
+        const key = combined[i]!;
         if (
-          !/^\d+$/.test(key) || !integer(Number(key), 0, 499) ||
-          typeof text !== "string"
+          !attributeColumn.test(key) || !integer(Number(key), 0, 499) ||
+          typeof line.combined[key] !== "string"
         ) throw new MessageError("engine.invalidTerminalCombinedText");
+        if (native) strings += line.combined[key].length;
       }
-      for (
-        const [key, attr] of Object.entries(line.extended) as [string, any][]
-      ) {
+      const extended = Object.keys(line.extended);
+      if (native) {
+        nodes += combined.length + 3 * extended.length;
+        if (strings > MAX_STRING_UNITS) throw new MessageError("engine.terminalStateExceedsTextBounds");
+      }
+      for (let i = 0; i < extended.length; i++) {
+        const key = extended[i]!;
+        const attr = line.extended[key];
         if (
-          !/^\d+$/.test(key) || !integer(Number(key), 0, 499) ||
+          !attributeColumn.test(key) || !integer(Number(key), 0, 499) ||
           !integer(attr.ext, 0, 0xffff_ffff) ||
           !integer(attr.url, 0, Number.MAX_SAFE_INTEGER)
         ) throw new MessageError("engine.invalidTerminalAttributes");

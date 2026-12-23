@@ -104,6 +104,27 @@ func TestLazyDisplay(t *testing.T) {
 	}
 }
 
+func TestDisplayNumberSkipsOccupiedPaths(t *testing.T) {
+	tmp := t.TempDir()
+	if err := os.Mkdir(tmp+"/.X11-unix", 0700); err != nil {
+		t.Fatal(err)
+	}
+	paths := []string{tmp + "/.X11-unix/X20999", tmp + "/.X1000-lock"}
+	for _, path := range paths {
+		if err := os.Symlink("missing", path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if display, err := displayNumber(tmp, 19999); err != nil || display != ":1001" {
+		t.Fatalf("display %q: %v", display, err)
+	}
+	for _, path := range paths {
+		if target, err := os.Readlink(path); err != nil || target != "missing" {
+			t.Fatalf("changed occupied path: %v", err)
+		}
+	}
+}
+
 func TestRepeatedDisplayStartup(t *testing.T) {
 	d, err := Prepare(testUser(t))
 	if err != nil || d == nil {

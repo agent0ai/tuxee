@@ -60,7 +60,13 @@ try {
         const response = await api('/settings', 'PUT', { theme: 'dark', howToSeen: true, current: workspaces[0].id, workspaces, panelPosition });
         assert.equal(response.status(), 200, await response.text());
         await page.goto(base); await item(workspaces[0].panels[0].id).waitFor({ state: 'attached' });
-        await page.waitForFunction(() => [...document.querySelectorAll('[data-panel]')].every(n => n.querySelector('.terminal-view') ? n.querySelector('.terminal-view').dataset.state === 'connected' : n.querySelector('.file-entry')));
+        await page.waitForFunction(() => [...document.querySelectorAll('[data-panel]')].every(panel => {
+            const terminal = panel.querySelector('.terminal-view');
+            if (terminal) return terminal.dataset.state === 'connected';
+            // Parked file lists load entries but virtualize all rows until visible.
+            const list = panel.querySelector('.file-list');
+            return list && (panel.checkVisibility() ? list.querySelector('.file-entry') : Number(list.style.getPropertyValue('--file-count')) > 0);
+        }));
         await settled();
     }
     const geometry = ws => ws.panels.map(({ id, x, y, w, h, minimized }) => ({ id, x, y, w, h, minimized: !!minimized }));
@@ -599,7 +605,7 @@ try {
     assert.equal((await current()).maximized, 'files');
     await fixture([workspace('origin', [panel('left', 0, 0, 1, 1), panel('files', 1, 0, 1, 1), { ...shell(), x: 2, y: 0, w: 1, h: 1 }])]);
     await minimize('files');
-    assert.deepEqual(geometry(await current()).find(p => p.id === 'shell'), { id: 'shell', x: 1, y: 0, w: 2, h: 1, minimized: false }, 'minimizing expands the equal-sized terminal first');
+    assert.deepEqual(geometry(await current()).find(p => p.id === 'shell'), { id: 'shell', x: 1, y: 0, w: 3, h: 2, minimized: false }, 'minimizing expands the equal-sized terminal first, then into free space');
     await fixture([workspace('origin', gridPanels())]);
     const gridBounds = await page.locator('.board:not([inert]) .grid-stack').boundingBox();
     const grip = await item('p0').locator('.panel-resize-se').boundingBox();

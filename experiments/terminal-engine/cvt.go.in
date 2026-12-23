@@ -1,0 +1,68 @@
+// Standalone CVT probe; same synthetic stdin and JSON projection as vterm.c.
+package main
+
+import (
+	"bytes"
+	"charm.land/cvt"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"os"
+	"runtime"
+	"strconv"
+	"time"
+)
+
+func must(err error) {
+	if err != nil {
+		panic(err)
+	}
+}
+func main() {
+	n, err := strconv.Atoi(os.Args[1])
+	must(err)
+	chunk, err := strconv.Atoi(os.Args[2])
+	must(err)
+	p, err := io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
+	must(err)
+	if n < 1 || chunk < 1 || len(p) == 0 || len(p) == 1<<20 {
+		panic("bad workload")
+	}
+	var before, idle, start, end, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	e := cvt.NewEmulator(80, 24)
+	e.SetScrollbackSize(5000)
+	var replies bytes.Buffer
+	done := make(chan struct{})
+	go func() { _, err := io.Copy(&replies, e); must(err); close(done) }()
+	runtime.GC()
+	runtime.ReadMemStats(&idle)
+	runtime.ReadMemStats(&start)
+	t := time.Now()
+	for i := 0; i < n; i++ {
+		for j := 0; j < len(p); j += chunk {
+			block := p[j:min(len(p), j+chunk)]
+			written, err := e.Write(block)
+			must(err)
+			if written != len(block) {
+				panic("short write")
+			}
+		}
+	}
+	ns := time.Since(t).Nanoseconds() / int64(n)
+	runtime.ReadMemStats(&end)
+	runtime.GC()
+	runtime.ReadMemStats(&after)
+	pos := e.CursorPosition()
+	first := []int{}
+	if c := e.CellAt(0, 0); c != nil && c.Content != " " {
+		for _, r := range c.Content {
+			first = append(first, int(r))
+		}
+	}
+	lines := e.ScrollbackLen()
+	must(e.Close())
+	<-done
+	must(json.NewEncoder(os.Stdout).Encode(map[string]any{"ns": ns, "initial": int64(idle.HeapAlloc) - int64(before.HeapAlloc), "extra": end.TotalAlloc - start.TotalAlloc, "calls": end.Mallocs - start.Mallocs, "retained": int64(after.HeapAlloc) - int64(idle.HeapAlloc), "lines": lines, "x": pos.X, "y": pos.Y, "reply": hex.EncodeToString(replies.Bytes()), "first": first}))
+}

@@ -2,7 +2,7 @@ import { formatDateTime, t, errorText } from './i18n';
 import { TerminalDisplay } from './display';
 import { TerminalInputDraft } from './terminal-draft';
 import { Terminal } from '@xterm/xterm';
-import { installTerminalView, installTerminalMetrics, installTerminalUnicode, installTerminalResize, terminalDimensions, restoreTerminal, terminalTheme, setTerminalBackground, retainedScrollback, MAX_SNAPSHOT_BYTES } from './terminal/state';
+import { installTerminalView, installTerminalMetrics, installTerminalUnicode, installTerminalResize, terminalDimensions, decodePackedSnapshot, beginHistory, restoreHistory, restoreTerminal, terminalTheme, setTerminalBackground, retainedScrollback, MAX_SNAPSHOT_BYTES } from './terminal/state';
 import { installTerminalTouch } from './terminal/interaction';
 import { installTerminalClipboard } from './terminal/clipboard';
 import { installTerminalLinks, terminalLink, terminalPathPrefix } from './terminal/paths';
@@ -678,12 +678,24 @@ export class TerminalView implements View {
         this.resizing = false; this.lastSize = '';
         this.state('connecting');
         const terminal = this.panel.terminal;
-        const url = new URL(`api/terminals/${terminal}/ws?viewer=${this.viewer}`, location.href);
+        const buffer = this.term.buffer.active;
+        const rows = buffer.viewportY < buffer.baseY ? 1 : 3;
+        const url = new URL(`api/terminals/${terminal}/ws?viewer=${this.viewer}&rows=${rows}`, location.href);
         url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
         const ws = this.socket = new WebSocket(url);
         ws.binaryType = 'arraybuffer';
-        let received = 0, queuedBytes = 0, queuedFrames = 0;
+        let history: ReturnType<typeof beginHistory> | undefined;
+        let chunked = false;
+        let received = 0, historyRows = 0, queuedBytes = 0, queuedFrames = 0;
         const current = () => !this.disposed && this.socket === ws && ws.readyState === WebSocket.OPEN;
+        // A socket can close while exit is waiting for xterm's final write.
+        // The archive is authoritative after exit, even if the render queue is abandoned.
+        let exitReceived = false, archiveStarted = false;
+        const openArchive = () => {
+            if (archiveStarted || this.closing || this.resetting) return;
+            archiveStarted = true;
+            void this.showArchive(terminal).catch(this.notice);
+        };
         let pendingRender = 0;
         const acknowledge = () => {
             const sequence = pendingRender; pendingRender = 0;
@@ -696,13 +708,29 @@ export class TerminalView implements View {
                 let value, bytes: number;
                 if (event.data instanceof ArrayBuffer) {
                     bytes = event.data.byteLength;
-                    if (bytes < 9 || bytes > 32776) throw Error(t("term.invalidTerminalOutputFrame"));
-                    value = { type: 'data', sequence: Number(new DataView(event.data).getBigUint64(0)), data: new Uint8Array(event.data, 8) };
+                    if (!received) {
+                        value = decodePackedSnapshot(event.data);
+                        historyRows = value.historyRows;
+                        chunked = value.chunked;
+                    } else if (chunked && historyRows && bytes >= 16 && new DataView(event.data).getUint32(0) === 0x54584833) {
+                        const frame = new DataView(event.data), count = frame.getUint16(12);
+                        if (!count || count > historyRows || bytes > 14 + (12 << 10)) throw Error(t("term.invalidTerminalMessage"));
+                        value = { type: 'history', sequence: Number(frame.getBigUint64(4)), frame: event.data };
+                        historyRows -= count;
+                    } else if (!chunked && historyRows) {
+                        if (bytes > MAX_SNAPSHOT_BYTES) throw Error(t("term.terminalMessageIsTooLarge"));
+                        value = { type: 'history', sequence: 2, frame: event.data, historyRows };
+                        historyRows = 0;
+                    } else {
+                        if (bytes < 9 || bytes > 32776) throw Error(t("term.invalidTerminalOutputFrame"));
+                        value = { type: 'data', sequence: Number(new DataView(event.data).getBigUint64(0)), data: new Uint8Array(event.data, 8) };
+                    }
                 } else {
                     bytes = event.data.length;
                     if (bytes > (received ? 1 << 20 : MAX_SNAPSHOT_BYTES + (1 << 20))) throw Error(t("term.terminalMessageIsTooLarge"));
                     value = JSON.parse(event.data);
-                    if (!value || typeof value !== 'object') throw Error(t("term.invalidTerminalMessage"));
+                    if (value?.type === 'snapshot') value.historyRows = 0;
+                    if (!value || typeof value !== 'object' || value.type === 'history' || (historyRows && value.sequence !== undefined)) throw Error(t("term.invalidTerminalMessage"));
                     if (value.type !== 'snapshot' && bytes > 1 << 20) throw Error(t("term.terminalMessageIsTooLarge"));
                 }
                 const unsequenced = value.type === 'pong' || value.type === 'ack' || value.type === 'resize-ack' || (value.type === 'error' && value.sequence === undefined);
@@ -728,6 +756,7 @@ export class TerminalView implements View {
                         this.discardInput(); this.notice(errorText(value));
                         if (value.sequence === undefined) return;
                         break;
+                    case 'history': break;
                     case 'snapshot':
                         if (received !== 1 || typeof value.control !== 'boolean') throw Error(t("term.unexpectedTerminalSnapshot"));
                         break;
@@ -745,8 +774,8 @@ export class TerminalView implements View {
                         if (!Number.isInteger(value.columns) || value.columns < 2 || value.columns > 500 ||
                             !Number.isInteger(value.rows) || value.rows < 1 || value.rows > 200) throw Error(t("term.invalidTerminalSize"));
                         break;
-                    case 'exit': this.ended = true; this.clipboard.clear(); this.display.update(); break;
-                    case 'closed': this.ended = true; this.clipboard.clear(); void this.showArchive(terminal).catch(this.notice); return;
+                    case 'exit': exitReceived = this.ended = true; this.clipboard.clear(); this.display.update(); break;
+                    case 'closed': this.ended = true; this.clipboard.clear(); openArchive(); return;
                     case 'display': break;
                     case 'clipboard':
                         if (!Number.isSafeInteger(value.clipboard) || value.clipboard < 1) throw Error(t("term.invalidTerminalMessage"));
@@ -760,7 +789,7 @@ export class TerminalView implements View {
                         break;
                     default: throw Error(t("term.unknownTerminalMessage"));
                 }
-                if (value.type === 'snapshot') bytes = 0; // Recovery has its own size/admission limit.
+                if (value.type === 'snapshot' || value.type === 'history') bytes = 0; // Recovery has its own size/admission limit.
                 queuedBytes += bytes;
                 if (++queuedFrames > 512 || queuedBytes > 1 << 20) throw Error(t("term.terminalRendererIsFallingBehind"));
                 this.state(this.ended ? 'ended' : this.ready ? this.controller ? 'connected' : 'viewing' : 'connecting');
@@ -782,14 +811,19 @@ export class TerminalView implements View {
                     switch (value.type) {
                         case 'snapshot':
                             this.resizeDisplay.begin();
-                            try { restoreTerminal(this.term, value.snapshot, this.renderedTerminal === terminal); }
+                            try { restoreTerminal(this.term, value.snapshot, this.renderedTerminal === terminal, value.historyRows); }
                             finally { this.resizeDisplay.release(); }
+                            if (chunked) history = beginHistory(this.term, value.historyRows);
                             this.display.update(value.display);
                             this.ready = true; this.controller = value.control; this.attempt = 0;
                             if (this.uncertainInput) {
                                 this.notice(t("term.connectionRestored"));
                                 this.uncertainInput = false;
                             }
+                            break;
+                        case 'history':
+                            if (history) history.append(value.frame);
+                            else restoreHistory(this.term, value.frame, value.historyRows);
                             break;
                         case 'data': {
                             // Let xterm batch consecutive writes; metadata and recovery remain barriers.
@@ -809,17 +843,19 @@ export class TerminalView implements View {
                     if (!current()) return;
                     rendered();
                     if (value.type === 'snapshot') this.resize();
-                    if (value.type === 'exit') await this.showArchive(terminal);
+                    if (value.type === 'exit') openArchive();
                 }).catch(failed);
             } catch (error) { failed(error); }
         };
         ws.onclose = () => {
+            history?.dispose();
             if (this.disposed || this.socket !== ws)
                 return;
             this.clearProbe();
             this.clipboard.clear();
             this.socket = undefined; this.ready = false; this.discardInput();
             if (this.ended) {
+                if (exitReceived) openArchive();
                 this.state('ended');
                 return;
             }

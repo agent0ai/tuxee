@@ -183,6 +183,8 @@ assert.ok(place(hole, added, { x: 0, y: 0, w: 2, h: 2 }));
 assert.ok(validGrid(hole));
 console.log('PASS pointer grid targets: single cells, adjacent pairs, crossings, bounds and resizing into a smaller hole without moving neighbors');
 await build({ stdin: { contents: "import { setTranslations } from './web/i18n'; import catalog from './internal/i18n/locales/en.json'; setTranslations({ language: 'en', direction: 'ltr', texts: catalog.texts, languages: [], cookie: '' }); export * from './web/file-drag';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, platform: 'node', format: 'esm', outfile: '.test-state/file-drag.mjs' });
+// Both UI bundles initialize the Fast mode attribute at import time.
+globalThis.document = { querySelector: () => null, documentElement: { toggleAttribute() {} } };
 const { shellPaths, fileGroupLabel } = await import('../.test-state/file-drag.mjs');
 const files = [{path:"/tmp/it's a file.txt",name:"it's a file.txt",directory:false}];
 assert.equal(shellPaths(files), "'/tmp/it'\\''s a file.txt' ");
@@ -191,6 +193,7 @@ console.log('PASS file drag group labels and shell quoting');
 
 await build({ entryPoints: ['web/overflow.ts'], bundle: true, platform: 'node', format: 'esm', outfile: '.test-state/overflow.mjs' });
 const { fittingHeaderItemCount } = await import('../.test-state/overflow.mjs');
+delete globalThis.document;
 assert.equal(fittingHeaderItemCount([100,100,100], 308, 30, 4), 3);
 assert.equal(fittingHeaderItemCount([100,100,100], 250, 30, 4), 2);
 assert.equal(fittingHeaderItemCount([100,100], 120, 30, 4), 0);
@@ -310,7 +313,7 @@ console.log(`PASS ${closeChecks} terminal closures: every side of pairs, T layou
     const terminal = { ...newPanel('terminal', '/'), x: 2, y: 0, w: 1, h: 1 };
     const ws = { columns: 4, rows: 2, panels: [files, terminal, closed] };
     expandAfterClose(ws, closed);
-    assert.deepEqual([terminal.x, terminal.w, files.w], [1, 2, 1], 'terminal wins an equal-size expansion tie');
+    assert.deepEqual([terminal.x, terminal.w, terminal.h, files.w], [1, 3, 2, 1], 'terminal wins an equal-size expansion tie');
 }
 
 function fixture(width, height, files, terminals) {

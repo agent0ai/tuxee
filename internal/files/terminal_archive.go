@@ -106,7 +106,7 @@ func reconcileTerminals(ctx context.Context, base string, r Request) (Response, 
 		if err := ctx.Err(); err != nil {
 			return Response{}, err
 		}
-		if !entry.IsDir() || !terminalID(entry.Name()) {
+		if !entry.IsDir() || !terminalID(entry.Name()) || slices.Contains(r.ManagedIDs, entry.Name()) {
 			continue
 		}
 		if r.Operation == "terminal-keepers" {
@@ -193,8 +193,8 @@ func terminalArchive(base string, r Request) (Response, error) {
 			return Response{}, i18n.New("backend.files.invalidWorkerRequest")
 		}
 		value.ID, value.InstanceID, value.ClosedAt = r.Path, r.Instance, nil
-		if len(r.Archive) > 0 {
-			if err := writeTerminalArchive(path, r.Archive); err != nil {
+		if r.ArchiveTime != nil || len(r.Archive) > 0 {
+			if err := writeTerminalArchive(path, r); err != nil {
 				return Response{}, err
 			}
 		}
@@ -239,15 +239,23 @@ func validateTerminalArchive(value TerminalArchive) error {
 	return nil
 }
 
-func writeTerminalArchive(path string, data []byte) error {
+func writeTerminalArchive(path string, r Request) error {
 	var value TerminalArchive
-	if err := json.Unmarshal(data, &value); err != nil {
+	text := r.archiveText
+	if r.ArchiveTime != nil {
+		if int64(len(text)) != r.Size || len(text) > MaxTerminalArchiveBytes {
+			return i18n.New("backend.files.invalidWorkerRequest")
+		}
+		value = TerminalArchive{Version: 2, CapturedAt: *r.ArchiveTime}
+	} else if err := json.Unmarshal(r.Archive, &value); err != nil {
 		return err
+	} else {
+		text = []byte(value.Text)
 	}
 	if err := validateTerminalArchive(value); err != nil {
 		return err
 	}
-	if err := replaceFile(filepath.Join(path, "output.txt"), []byte(value.Text)); err != nil {
+	if err := replaceFile(filepath.Join(path, "output.txt"), text); err != nil {
 		return err
 	}
 	value.Text = ""

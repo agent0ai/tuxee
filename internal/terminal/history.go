@@ -14,8 +14,12 @@ func (m *Manager) InputDraft(ctx context.Context, user identity.User, id string,
 	account := m.account(user.UID)
 	account.mu.Lock()
 	defer account.mu.Unlock()
-	if session := m.lookup(id); session != nil && session.user.UID != user.UID {
-		return nil, i18n.New("backend.terminal.terminalNotFound")
+	if session := m.lookup(id); session != nil {
+		if session.user.UID != user.UID {
+			return nil, i18n.New("backend.terminal.terminalNotFound")
+		}
+		session.archiveMu.Lock()
+		defer session.archiveMu.Unlock()
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -49,15 +53,27 @@ func (m *Manager) reconcileHistory(user identity.User, adopt bool) {
 	}
 	live := []string{}
 	for _, s := range m.owned(user) {
-		if s.running() {
+		if s.keeper == nil && s.running() {
 			live = append(live, s.info.ID)
 		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if _, err := files.Run(ctx, user, files.Request{Operation: "terminal-prune", Instance: m.HistoryInstance, Paths: live}); err != nil {
+	if _, err := files.Run(ctx, user, files.Request{Operation: "terminal-prune", Instance: m.HistoryInstance, Paths: live, ManagedIDs: m.managedTerminals(user)}); err != nil {
 		log.Printf("terminal history cleanup for uid %d: %v", user.UID, err)
 	}
+}
+
+// With account.mu held, registered guardians already have a private folder
+// and own its lifecycle. Only unregistered records need disk reconciliation.
+func (m *Manager) managedTerminals(user identity.User) []string {
+	var ids []string
+	for _, s := range m.owned(user) {
+		if s.keeper != nil {
+			ids = append(ids, s.info.ID)
+		}
+	}
+	return ids
 }
 
 // InputHistory appends one drawer submission; empty text only reads the history.
@@ -69,6 +85,8 @@ func (s *Session) InputHistory(ctx context.Context, text string) ([]string, erro
 	account := s.manager.account(s.user.UID)
 	account.mu.Lock()
 	defer account.mu.Unlock()
+	s.archiveMu.Lock()
+	defer s.archiveMu.Unlock()
 	alive := s.running()
 	if !alive {
 		if text == "" {

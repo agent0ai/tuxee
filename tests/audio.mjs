@@ -226,7 +226,11 @@ audio.resume(); const canvas=document.querySelector('canvas'),ctx=canvas.getCont
     const bounds = await page.locator('.volume-popover').boundingBox(), header = await page.locator('.topbar').boundingBox(), toggle = await page.locator('.volume-toggle').boundingBox();
     assert.equal(bounds.height, header.height * 4);
     const speakerBounds = await page.locator('.volume-channel[data-channel=speaker] input').boundingBox();
-    assert.ok(bounds.y > toggle.y + toggle.height && Math.abs(speakerBounds.x + speakerBounds.width / 2 - toggle.x - toggle.width / 2) < 1, 'speaker must open centered below its button');
+    // The microphone shares the mixer. At the viewport edge the entire
+    // popover is clamped, not just the speaker channel.
+    const offset = speakerBounds.x + speakerBounds.width / 2 - bounds.x;
+    const expectedX = Math.max(4, Math.min(toggle.x + toggle.width / 2 - offset, page.viewportSize().width - bounds.width - 4));
+    assert.ok(bounds.y > toggle.y + toggle.height && Math.abs(bounds.x - expectedX) < 1, 'speaker must center below its button subject to viewport bounds');
     const muteIcon = await page.locator('.volume-channel[data-channel=speaker] button svg').innerHTML();
     await (await soundMenu('Mute')).click();
     assert.equal(await page.locator('.volume-channel[data-channel=speaker] button svg').innerHTML(), muteIcon, 'mute icon stays fixed');
@@ -245,13 +249,18 @@ audio.resume(); const canvas=document.querySelector('canvas'),ctx=canvas.getCont
     await (await soundMenu('Unmute')).click(); assert.equal(await slider.inputValue(), '25');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('.volume-toggle').evaluate(node => node === document.activeElement), true, 'Escape returns focus to the speaker');
-    await page.getByRole('button', { name: 'Toggle light or dark theme' }).click();
+    const toggleTheme = async () => {
+        await page.locator('.visuals-toggle').click();
+        await page.locator('[data-visual=sunlight]').click();
+        await page.keyboard.press('Escape');
+    };
+    await toggleTheme();
     await soundMenu('Mute'); assert.equal(await slider.inputValue(), '25', 'header rebuild preserves volume');
     await page.screenshot({ path: `test-results/audio-volume-light-${results.protocol}.png` });
     await slider.focus(); await page.keyboard.press('End'); assert.equal(await slider.inputValue(), '100');
     assert.equal(await page.locator('.volume-toggle svg').innerHTML(), fullIcon);
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Toggle light or dark theme' }).click();
+    await toggleTheme();
     await poll(async () => (await spectrum()).every(v => v.rms > .1), 'restoring 100% must restore full output');
     await soundMenu('Mute'); await page.keyboard.press('Escape');
     if (!plain) await page.evaluate(async module => {
@@ -399,7 +408,7 @@ audio.resume(); const canvas=document.querySelector('canvas'),ctx=canvas.getCont
     await writeFile(`test-results/audio-server-${results.protocol}.log`, logs);
     console.error(logs); console.error((await readFile(`${fixture}/chromium.log`, 'utf8').catch(() => '')).slice(-4000)); throw error;
 } finally {
-    await page.unrouteAll({ behavior: 'wait' });
+    if (!page.isClosed()) await page.unrouteAll({ behavior: 'wait' });
     if (secondTerminal) await api(`/terminals/${secondTerminal.id}`, 'DELETE').catch(() => {});
     if (terminal) await api(`/terminals/${terminal.id}`, 'DELETE').catch(() => {});
     if (original) await api('/settings', 'PUT', original).catch(() => {});

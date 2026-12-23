@@ -1,0 +1,608 @@
+package terminal
+
+import (
+	"bytes"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"math/rand"
+	"os"
+	"os/exec"
+	"reflect"
+	"runtime"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// Synthetic printable rows only. CRLF terminates each unwrapped row.
+func labCorpus(cols, n int) []byte {
+	var b bytes.Buffer
+	for i := 0; i < n; i++ {
+		fmt.Fprintf(&b, "%06d %s\r\n", i, strings.Repeat(string(byte('A'+i%26)), cols-8))
+	}
+	return b.Bytes()
+}
+func labFeed(t testing.TB, e *Engine, data []byte) {
+	t.Helper()
+	for len(data) > 0 {
+		n := min(len(data), 8192)
+		if _, err := e.Apply(data[:n], 0, 0); err != nil {
+			t.Fatal(err)
+		}
+		data = data[n:]
+	}
+}
+func labEngine(t testing.TB, cols int) *Engine {
+	t.Helper()
+	e, err := NewEngine(cols, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
+}
+func labCheck(t testing.TB, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+func TestLabIdle(t *testing.T) {
+	labEngine(t, 80).Close()
+	runtime.GC()
+	var start, end runtime.MemStats
+	runtime.ReadMemStats(&start)
+	for i := 0; i < 16; i++ {
+		defer labEngine(t, 80).Close()
+	}
+	runtime.GC()
+	runtime.ReadMemStats(&end)
+	t.Logf("idle heap delta per engine %.0f B", (float64(end.HeapAlloc)-float64(start.HeapAlloc))/16)
+}
+func BenchmarkLab(b *testing.B) {
+	b.Run("open-close", func(b *testing.B) {
+		for b.Loop() {
+			labEngine(b, 80).Close()
+		}
+	})
+	for _, cols := range []int{80, 240} {
+		n := min(5000, 512000/cols-24)
+		data := labCorpus(cols, n)
+		b.Run(fmt.Sprint(cols), func(b *testing.B) {
+			e := labEngine(b, cols)
+			defer e.Close()
+			labFeed(b, e, data)
+			b.Run("apply", func(b *testing.B) {
+				b.SetBytes(int64(len(data)))
+				for b.Loop() {
+					labFeed(b, e, data)
+				}
+			})
+			for _, c := range []struct {
+				name string
+				fn   func() (json.RawMessage, error)
+			}{{"capture", e.Capture}, {"checkpoint", e.Checkpoint}, {"cached", e.viewerSnapshot}} {
+				b.Run(c.name, func(b *testing.B) {
+					buf, err := c.fn()
+					labCheck(b, err)
+					for b.Loop() {
+						buf, err = c.fn()
+						labCheck(b, err)
+					}
+					b.ReportMetric(float64(len(buf)), "encoded-B")
+				})
+			}
+			cp, err := e.Checkpoint()
+			labCheck(b, err)
+			b.Run("open-restore-close", func(b *testing.B) {
+				for b.Loop() {
+					other := labEngine(b, cols)
+					labCheck(b, other.Restore(cp))
+					other.Close()
+				}
+			})
+		})
+	}
+}
+
+// Fixed-width row labRing. A nil file selects memory; the disk variant stages
+// complete pages and overlays its pending tail during a read.
+type labRing struct {
+	file             *os.File
+	buf              []byte
+	pos, used, limit int
+}
+
+func (r *labRing) append(p []byte) error {
+	for len(p) > 0 {
+		n := min(len(p), len(r.buf)-r.used, r.limit-r.pos-r.used)
+		copy(r.buf[r.used:], p[:n])
+		r.used += n
+		p = p[n:]
+		if r.used == len(r.buf) || r.pos+r.used == r.limit {
+			if r.file != nil {
+				if _, err := r.file.WriteAt(r.buf[:r.used], int64(r.pos)); err != nil {
+					return err
+				}
+			}
+			r.pos = (r.pos + r.used) % r.limit
+			r.used = 0
+		}
+	}
+	return nil
+}
+func (r *labRing) stream(w io.Writer, scratch []byte) error {
+	for _, span := range [][2]int{{r.pos + r.used, r.limit}, {0, r.pos}} {
+		a, z := span[0], span[1]
+		if a == z {
+			continue
+		}
+		if r.file == nil {
+			if _, err := w.Write(r.buf[a:z]); err != nil {
+				return err
+			}
+		} else {
+			for a < z {
+				p := scratch[:min(z-a, len(scratch))]
+				if _, err := r.file.ReadAt(p, int64(a)); err != nil {
+					return err
+				}
+				if _, err := w.Write(p); err != nil {
+					return err
+				}
+				a += len(p)
+			}
+		}
+	}
+	_, err := w.Write(r.buf[:r.used])
+	return err
+}
+func labPlain(r *labRing, p []byte, width int) error {
+	for len(p) > 0 {
+		i := bytes.IndexByte(p, '\r')
+		if i != width-1 || len(p) <= width || p[width] != '\n' {
+			return fmt.Errorf("unsupported row")
+		}
+		for _, c := range p[:i] {
+			if c < 32 || c > 126 {
+				return fmt.Errorf("unsupported byte")
+			}
+		}
+		if err := r.append(p[:i]); err != nil {
+			return err
+		}
+		p = p[width+1:]
+	}
+	return nil
+}
+func BenchmarkRows(b *testing.B) {
+	const width = 80
+	data := labCorpus(width, 5000)
+	want := bytes.ReplaceAll(data, []byte("\r\n"), nil)
+	for _, mode := range []string{"memory", "file"} {
+		b.Run(mode, func(b *testing.B) {
+			r := labRing{limit: len(want), buf: make([]byte, len(want))}
+			scratch := make([]byte, 32768)
+			if mode == "file" {
+				f, err := os.CreateTemp(b.TempDir(), "synthetic")
+				labCheck(b, err)
+				defer f.Close()
+				labCheck(b, os.Remove(f.Name()))
+				r.file = f
+				r.buf = make([]byte, 32768)
+			}
+			labCheck(b, labPlain(&r, data, width))
+			labCheck(b, labPlain(&r, data[:(width+1)*777], width))
+			var got bytes.Buffer
+			labCheck(b, r.stream(&got, scratch))
+			k := (width - 1) * 777
+			if !bytes.Equal(got.Bytes(), append(want[k:len(want):len(want)], want[:k]...)) {
+				b.Fatal("ring order")
+			}
+			b.Run("apply", func(b *testing.B) {
+				b.SetBytes(int64(len(data)))
+				for b.Loop() {
+					labCheck(b, labPlain(&r, data, width))
+				}
+			})
+			b.Run("stream", func(b *testing.B) {
+				b.SetBytes(int64(len(want)))
+				for b.Loop() {
+					got.Reset()
+					labCheck(b, r.stream(&got, scratch))
+				}
+			})
+		})
+	}
+}
+
+// A narrow native normal-buffer candidate. Unsupported input must stop BEFORE
+// consumption: the reference engine can resume from the projected checkpoint.
+type labScreen struct {
+	cols, x, head, count int
+	preceding            int
+	cells                []byte
+	wrapped              []bool
+}
+
+func labNew(cols int) *labScreen {
+	limit := min(5024, 512000/cols)
+	return &labScreen{cols: cols, count: 1, cells: make([]byte, cols*limit), wrapped: make([]bool, limit)}
+}
+func (s *labScreen) down(wrap bool) {
+	s.head = (s.head + 1) % len(s.wrapped)
+	s.count = min(len(s.wrapped), s.count+1)
+	s.wrapped[s.head] = wrap
+	clear(s.cells[s.head*s.cols:][:s.cols])
+}
+func (s *labScreen) apply(p []byte) int {
+	for i, c := range p {
+		switch c {
+		case '\r':
+			s.preceding = 0
+			s.x = 0
+		case '\n':
+			s.preceding = 0
+			s.down(false)
+			s.x = min(s.x, s.cols-1)
+		default:
+			if c < 32 || c > 126 {
+				return i
+			}
+			if s.x == s.cols {
+				s.down(true)
+				s.x = 0
+			}
+			s.cells[s.head*s.cols+s.x] = c
+			s.preceding = 2
+			s.x++
+		}
+	}
+	return len(p)
+}
+func (s *labScreen) lines(dst []byte) []byte {
+	dst = append(dst, '[')
+	for i := 0; i < max(24, s.count); i++ {
+		if i > 0 {
+			dst = append(dst, ',')
+		}
+		k := (s.head + 1 - s.count + i + len(s.wrapped)) % len(s.wrapped)
+		dst = append(dst, `{"wrapped":`...)
+		dst = strconv.AppendBool(dst, s.wrapped[k])
+		dst = append(dst, `,"length":`...)
+		dst = strconv.AppendInt(dst, int64(s.cols), 10)
+		dst = append(dst, `,"data":[`...)
+		for j, c := range s.cells[k*s.cols:][:s.cols] {
+			if j > 0 {
+				dst = append(dst, ',')
+			}
+			dst = strconv.AppendUint(dst, 1<<22+uint64(c), 10)
+			dst = append(dst, ",0,0"...)
+		}
+		dst = append(dst, `],"combined":{},"extended":{}}`...)
+	}
+	return append(dst, ']')
+}
+func (s *labScreen) project(t testing.TB, seed []byte) []byte {
+	var cp map[string]any
+	labCheck(t, json.Unmarshal(seed, &cp))
+	cp["display"].(map[string]any)["parser"].(map[string]any)["preceding"] = s.preceding
+	normal := cp["display"].(map[string]any)["normal"].(map[string]any)
+	g := normal["geometry"].(map[string]any)
+	g["x"] = s.x
+	g["y"] = min(23, s.count-1)
+	g["ybase"] = max(0, s.count-24)
+	g["ydisp"] = g["ybase"]
+	normal["lines"] = json.RawMessage(s.lines(nil))
+	p, err := json.Marshal(cp)
+	labCheck(t, err)
+	return p
+}
+func labEqual(t testing.TB, a, b []byte) {
+	t.Helper()
+	var x, y any
+	labCheck(t, json.Unmarshal(a, &x))
+	labCheck(t, json.Unmarshal(b, &y))
+	if !reflect.DeepEqual(x, y) {
+		p, _ := json.Marshal(x)
+		q, _ := json.Marshal(y)
+		i := 0
+		for i < min(len(p), len(q)) && p[i] == q[i] {
+			i++
+		}
+		t.Fatalf("checkpoint at %d: %.100s != %.100s", i, p[i:], q[i:])
+	}
+}
+func TestLabNative(t *testing.T) {
+	for _, cols := range []int{2, 17, 80, 240} {
+		t.Run(strconv.Itoa(cols), func(t *testing.T) {
+			e := labEngine(t, cols)
+			defer e.Close()
+			seed, err := e.Checkpoint()
+			labCheck(t, err)
+			s := labNew(cols)
+			rng := rand.New(rand.NewSource(42))
+			for j := 0; j < 20; j++ {
+				p := make([]byte, 1+rng.Intn(137))
+				for i := range p {
+					p[i] = "AB Cx\r\n1234567"[rng.Intn(14)]
+				}
+				labFeed(t, e, p)
+				if s.apply(p) != len(p) {
+					t.Fatal("short")
+				}
+				ref, err := e.Checkpoint()
+				labCheck(t, err)
+				labEqual(t, ref, s.project(t, seed))
+			}
+			if cols == 2 {
+				p := bytes.Repeat([]byte("X\r\n"), 5030)
+				labFeed(t, e, p)
+				s.apply(p)
+			}
+			other := labEngine(t, cols)
+			defer other.Close()
+			labCheck(t, other.Restore(s.project(t, seed)))
+			for _, p := range []string{"\x1b[", "31m界é\x1b[6n", "\x1b[?1049hvim\x1b[?1049l"} {
+				if p[0] == 27 && s.apply([]byte(p)) != 0 {
+					t.Fatal("escape consumed")
+				}
+				a, err := e.Apply([]byte(p), 0, 0)
+				labCheck(t, err)
+				b, err := other.Apply([]byte(p), 0, 0)
+				labCheck(t, err)
+				if !reflect.DeepEqual(a, b) {
+					t.Fatal("reply")
+				}
+				r, err := e.Checkpoint()
+				labCheck(t, err)
+				q, err := other.Checkpoint()
+				labCheck(t, err)
+				labEqual(t, r, q)
+			}
+		})
+	}
+}
+func BenchmarkNative(b *testing.B) {
+	s := labNew(80)
+	p := labCorpus(80, 5000)
+	s.apply(p)
+	b.Run("apply", func(b *testing.B) {
+		b.SetBytes(int64(len(p)))
+		for b.Loop() {
+			if s.apply(p) != len(p) {
+				b.Fatal("short")
+			}
+		}
+	})
+	b.Run("lines", func(b *testing.B) {
+		for b.Loop() {
+			buf := s.lines(make([]byte, 0, len(s.cells)*12+len(s.wrapped)*80))
+			runtime.KeepAlive(buf)
+		}
+	})
+}
+
+type labProbeResult struct {
+	NS, Initial, Extra, Calls, Pushed, Ring, Lines, Retained, X, Y int
+	Reply                                                          string
+	First                                                          []int
+}
+
+func labProbe(t *testing.T, name string, data []byte, n, chunk int) labProbeResult {
+	t.Helper()
+	cmd := exec.Command("/"+name, strconv.Itoa(n), strconv.Itoa(chunk))
+	cmd.Stdin = bytes.NewReader(data)
+	p, err := cmd.Output()
+	labCheck(t, err)
+	var r labProbeResult
+	labCheck(t, json.Unmarshal(p, &r))
+	return r
+}
+func TestLabLibraries(t *testing.T) {
+	for _, name := range []string{"vterm", "cvt"} {
+		t.Run(name, func(t *testing.T) {
+			if os.Getenv("LAB_"+strings.ToUpper(name)) == "" {
+				t.Skip("optional library probe")
+			}
+			labLibrary(t, name)
+		})
+	}
+}
+func labLibrary(t *testing.T, name string) {
+	for _, tc := range []struct{ name, input string }{
+		{"cursor", "test\x1b[6n"}, {"device", "\x1b[c\x1b[>c"}, {"palette", "\x1b]10;?\x07\x1b]11;?\x07"}, {"modes", "\x1b[?2004h\x1b[?2004$p"}, {"emoji", "🫠界🇺🇸✌️\x1b[6n"}, {"combining", "e" + strings.Repeat("́", 9)}, {"wrap", strings.Repeat("x", 80)}, {"alt", "abc\x1b[?1049hvim\x1b[?1049l\x1b[6n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := labEngine(t, 80)
+			defer e.Close()
+			var reply []byte
+			for _, c := range []byte(tc.input) {
+				u, err := e.Apply([]byte{c}, 0, 0)
+				labCheck(t, err)
+				reply = append(reply, u.Reply...)
+			}
+			p, err := e.Capture()
+			labCheck(t, err)
+			var snapshot struct {
+				Normal struct {
+					Geometry struct{ X, Y int }
+					Lines    []struct {
+						Data     []uint32
+						Combined map[string]string
+					}
+				}
+			}
+			labCheck(t, json.Unmarshal(p, &snapshot))
+			g := snapshot.Normal.Geometry
+			line := snapshot.Normal.Lines[0]
+			first := []int{}
+			if text := line.Combined["0"]; text != "" {
+				for _, r := range text {
+					first = append(first, int(r))
+				}
+			} else if c := line.Data[0] & 0x1fffff; c != 0 {
+				first = append(first, int(c))
+			}
+			r := labProbe(t, name, []byte(tc.input), 1, 1)
+			if r.X != g.X || r.Y != g.Y || r.Reply != hex.EncodeToString(reply) || !reflect.DeepEqual(r.First, first) {
+				t.Logf("mismatch xterm=(%d,%d) %x %v candidate=(%d,%d) %s %v", g.X, g.Y, reply, first, r.X, r.Y, r.Reply, r.First)
+				if tc.name == "cursor" {
+					t.Fatal("control case differs")
+				}
+			}
+		})
+	}
+	for _, p := range [][]byte{labCorpus(80, 5000), bytes.Repeat([]byte("\x1b[38;2;100;40;150m界 prompt\x1b[0m\r\n"), 5000)} {
+		r := labProbe(t, name, p, 50, 8192)
+		if (name == "vterm" && r.Pushed != 5000*50-23) || (name == "cvt" && r.Lines != 5000) {
+			t.Fatal(r)
+		}
+		t.Logf("%d bytes: %.2f MB/s %+v", len(p), float64(len(p))*1000/float64(r.NS), r)
+	}
+}
+
+// Browser-first candidate: forward non-querying runs, materialize canonical state
+// on a barrier. Never defer a byte after an unrecognized or partial control.
+// A real integration would also fence snapshots, colors, archive samples and EOF.
+type labJournal struct {
+	e       *Engine
+	pending []byte
+	direct  bool
+}
+
+func labDelayable(p []byte) bool {
+	for len(p) > 0 {
+		c := p[0]
+		p = p[1:]
+		if c == '\r' || c == '\n' || (c >= 32 && c <= 126) {
+			continue
+		}
+		if c != 27 || len(p) < 2 || p[0] != '[' {
+			return false
+		}
+		p = p[1:]
+		if bytes.HasPrefix(p, []byte("?2004h")) || bytes.HasPrefix(p, []byte("?2004l")) {
+			p = p[6:]
+			continue
+		}
+		n := 0
+		for n < len(p) && n < 64 && (p[n] == ';' || (p[n] >= '0' && p[n] <= '9')) {
+			n++
+		}
+		if n == len(p) || p[n] != 'm' {
+			return false
+		}
+		p = p[n+1:]
+	}
+	return true
+}
+func (j *labJournal) drain(t testing.TB) {
+	if len(j.pending) == 0 {
+		return
+	}
+	if j.e == nil {
+		j.e = labEngine(t, 80)
+	}
+	for len(j.pending) > 0 {
+		n := min(len(j.pending), 8192)
+		u, err := j.e.Apply(j.pending[:n], 0, 0)
+		labCheck(t, err)
+		if len(u.Reply) != 0 || u.Synchronized {
+			t.Fatal("deferred a control")
+		}
+		j.pending = j.pending[n:]
+	}
+	j.pending = nil
+}
+func (j *labJournal) apply(t testing.TB, p []byte, cols, rows int) DisplayUpdate {
+	if !j.direct && cols == 0 && len(p) <= 65536 && labDelayable(p) {
+		if len(j.pending)+len(p) > 65536 {
+			j.drain(t)
+		}
+		if j.pending == nil {
+			j.pending = make([]byte, 0, 65536)
+		}
+		j.pending = append(j.pending, p...)
+		return DisplayUpdate{}
+	}
+	j.drain(t)
+	j.direct = true
+	if j.e == nil {
+		j.e = labEngine(t, 80)
+	}
+	u, err := j.e.Apply(p, cols, rows)
+	labCheck(t, err)
+	return u
+}
+func TestLabJournal(t *testing.T) {
+	for _, split := range []bool{false, true} {
+		e := labEngine(t, 80)
+		defer e.Close()
+		var j labJournal
+		events := []string{"\x1b[?2004h$ ", "\x1b[31mred\x1b[0m\r\n", "\x1b[?2004l"}
+		if split {
+			events = append(events, "\x1b[", "6n")
+		} else {
+			events = append(events, "\x1b[6n")
+		}
+		events = append(events, "\x1b[?1049h\x1b[?2026h", "\xe7", "\x95\x8c", "\x1b]11;?\x07", "", "\x1b[?2026l\x1b[?1049l", "\x1bP$qm\x1b", "\\")
+		for i, event := range events {
+			c, r := 0, 0
+			if event == "" {
+				c, r = 91, 20
+			}
+			want, err := e.Apply([]byte(event), c, r)
+			labCheck(t, err)
+			got := j.apply(t, []byte(event), c, r)
+			if !bytes.Equal(want.Reply, got.Reply) || want.Synchronized != got.Synchronized {
+				t.Fatalf("reply at %d", i)
+			}
+			if i == 2 && j.e != nil {
+				t.Fatal("early barrier")
+			}
+			if i >= 3 {
+				a, err := e.Checkpoint()
+				labCheck(t, err)
+				b, err := j.e.Checkpoint()
+				labCheck(t, err)
+				labEqual(t, a, b)
+			}
+		}
+		j.e.Close()
+	}
+}
+func BenchmarkJournal(b *testing.B) {
+	p := labCorpus(80, 800)
+	if len(p) > 65536 {
+		b.Fatal("oversize")
+	}
+	for _, mode := range []string{"forward", "query-barrier", "direct", "continuous"} {
+		b.Run(mode, func(b *testing.B) {
+			data := p
+			if mode == "continuous" {
+				data = labCorpus(80, 5000)
+			}
+			b.SetBytes(int64(len(data)))
+			query := []byte("\x1b[6n")
+			for b.Loop() {
+				var j labJournal
+				j.direct = mode == "direct"
+				for i := 0; i < len(data); i += 8192 {
+					j.apply(b, data[i:min(len(data), i+8192)], 0, 0)
+				}
+				if mode == "forward" {
+					if j.e != nil {
+						b.Fatal("early drain")
+					}
+					continue
+				}
+				if len(j.apply(b, query, 0, 0).Reply) == 0 {
+					b.Fatal("no reply")
+				}
+				j.e.Close()
+			}
+		})
+	}
+}

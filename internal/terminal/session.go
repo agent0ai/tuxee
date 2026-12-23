@@ -28,18 +28,22 @@ import (
 )
 
 type Event struct {
-	Text       *i18n.Message   `json:"text,omitempty"`
-	Display    *desktop.State  `json:"display,omitempty"`
-	Type       string          `json:"type"`
-	Data       []byte          `json:"data,omitempty"`
-	Snapshot   json.RawMessage `json:"snapshot,omitempty"`
-	Columns    int             `json:"columns,omitempty"`
-	Rows       int             `json:"rows,omitempty"`
-	Control    bool            `json:"control"`
-	Message    string          `json:"message,omitempty"`
-	Background string          `json:"background,omitempty"`
-	Foreground string          `json:"foreground,omitempty"`
-	Clipboard  uint64          `json:"clipboard,omitempty"`
+	Text        *i18n.Message   `json:"text,omitempty"`
+	Display     *desktop.State  `json:"display,omitempty"`
+	Type        string          `json:"type"`
+	Data        []byte          `json:"data,omitempty"`
+	Snapshot    json.RawMessage `json:"snapshot,omitempty"`
+	HistorySafe bool            `json:"-"` // Native output may scroll but never rewrites older history.
+	History     *PackedHistory  `json:"-"`
+	HistoryRows int             `json:"-"`
+	PackedRows  []byte          `json:"-"`
+	Columns     int             `json:"columns,omitempty"`
+	Rows        int             `json:"rows,omitempty"`
+	Control     bool            `json:"control"`
+	Message     string          `json:"message,omitempty"`
+	Background  string          `json:"background,omitempty"`
+	Foreground  string          `json:"foreground,omitempty"`
+	Clipboard   uint64          `json:"clipboard,omitempty"`
 }
 
 // Bytes charges live output; serialized snapshots use separate recovery admission.
@@ -94,37 +98,42 @@ type Session struct {
 	Display  *desktop.Display
 	mu       sync.Mutex
 	// hangupMu serializes guardian hangup across concurrent closers.
-	hangupMu       sync.Mutex
-	hungUp         bool
-	manager        *Manager
-	user           identity.User
-	info           Info
-	cmd            *exec.Cmd
-	pty            *os.File
-	engine         *Engine
-	views          map[string]*Attachment
-	controller     string
-	input          chan inputFrame
-	done           chan struct{}
-	exited         chan struct{}
-	closed         bool
-	redrawTimer    *time.Timer
-	background     string
-	foreground     string
-	archiveVersion atomic.Uint64
-	archiveDirty   bool
-	archiveDead    bool
-	used           bool
-	keeper         *keeper.Client
-	job            *keeper.Job
-	offset         uint64
-	committed      uint64
-	detached       bool
-	readDone       chan struct{}
-	releaseShell   func()
-	releaseAudio   func()
-	releaseOnce    sync.Once
-	shellDirectory string
+	hangupMu         sync.Mutex
+	hungUp           bool
+	manager          *Manager
+	user             identity.User
+	info             Info
+	cmd              *exec.Cmd
+	pty              *os.File
+	engine           *Engine
+	views            map[string]*Attachment
+	controller       string
+	input            chan inputFrame
+	done             chan struct{}
+	exited           chan struct{}
+	closed           bool
+	redrawTimer      *time.Timer
+	background       string
+	foreground       string
+	archiveMu        sync.Mutex // capture through publication, before the output lock
+	archiveDirty     bool
+	archiveDead      bool
+	archiveSaved     bool // final output published; guarded by account.mu
+	used             bool
+	keeper           *keeper.Client
+	job              *keeper.Job
+	offset           uint64
+	committed        uint64
+	rotationRetry    *time.Timer
+	committedName    string
+	uncommittedReply bool
+	replayed         chan struct{} // immutable after publication; closes at the adoption watermark
+	detached         bool
+	readDone         chan struct{}
+	releaseShell     func()
+	releaseAudio     func()
+	releaseOnce      sync.Once
+	shellDirectory   string
 }
 
 type Attachment struct {
@@ -156,8 +165,8 @@ func newID() string {
 
 func (m *Manager) Create(user identity.User, directory, name string, columns, rows int, command, background, foreground, shell string, prompt bool, language string) (*Session, error) {
 	defer m.PruneHistory(user)
-	if !validSize(columns, rows) {
-		return nil, i18n.New("backend.terminal.invalidTerminalDimensions")
+	if err := ValidateSize(columns, rows); err != nil {
+		return nil, err
 	}
 	if directory == "" {
 		directory = user.Home
@@ -352,7 +361,7 @@ func (m *Manager) SetBackground(user identity.User, color, foreground string) {
 			continue
 		}
 		s.mu.Lock()
-		if !s.closed && (s.background != color || s.foreground != foreground) {
+		if !s.closed && !s.detached && !s.archiveDead && (s.background != color || s.foreground != foreground) {
 			if s.keeper != nil {
 				data, _ := json.Marshal([2]string{color, foreground})
 				if err := s.retainedEventLocked(backgroundRecord, data); err != nil {
@@ -433,6 +442,9 @@ func (s *Session) Rename(name string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.closed || s.detached || s.archiveDead {
+		return i18n.New("terminal.closed")
+	}
 	s.info.Name = name
 	s.publishLocked()
 	s.archiveDirty = true
@@ -447,6 +459,25 @@ func (s *Session) Attach(ctx context.Context) (*Attachment, error) {
 }
 
 func (s *Session) AttachViewer(ctx context.Context, viewer string) (*Attachment, error) {
+	return s.AttachDisplay(ctx, viewer, "")
+}
+
+// AttachDisplay negotiates native recovery; unknown formats use JSON.
+func (s *Session) AttachDisplay(ctx context.Context, viewer string, rowsMode string) (*Attachment, error) {
+	// Do not queue a partial snapshot plus replay as live output. Wait only
+	// for bytes already present at HELLO, before taking any recovery permit.
+	if s.replayed != nil {
+		select {
+		case <-s.replayed:
+		case <-s.readDone:
+			// Failed cleanup may leave the session registered without a reader.
+			return nil, i18n.New("backend.terminal.terminalIsClosed")
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-s.done:
+			return nil, i18n.New("backend.terminal.terminalIsClosed")
+		}
+	}
 	account := s.manager.account(s.user.UID)
 	lane := account.history
 	if s.engine.outputBytes.Load() < 16<<10 {
@@ -477,18 +508,30 @@ func (s *Session) AttachViewer(ctx context.Context, viewer string) (*Attachment,
 		return nil, i18n.New("backend.terminal.tooManyTerminalAttachments")
 	}
 	a := &Attachment{session: s, ID: newID(), viewer: viewer, Events: make(chan Event, 512), Done: make(chan struct{})}
-	snapshot, err := s.engine.viewerSnapshot()
+	event := Event{Type: "snapshot", Display: s.Display.State()}
+	if (rowsMode == "1" || rowsMode == "2" || rowsMode == "3") && s.engine.native != nil {
+		event.HistoryRows = s.engine.native.used
+		if rowsMode == "3" && event.HistoryRows >= 256 {
+			event.History = &PackedHistory{}
+		}
+		event.Snapshot, event.PackedRows, err = s.engine.native.pack(event.History)
+	} else {
+		event.Snapshot, err = s.engine.viewerSnapshot()
+	}
 	if err != nil {
 		return nil, err
 	}
-	event := Event{Type: "snapshot", Snapshot: snapshot, Display: s.Display.State()}
 	if event.Bytes() > 1<<20 {
 		return nil, i18n.New("backend.terminal.terminalDisplayMetadataIsTooLarge")
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	a.releaseSnapshot, err = s.manager.chargeSnapshot(account, int64(len(snapshot)))
+	size := len(event.Snapshot) + len(event.PackedRows)
+	if event.History != nil {
+		size += event.History.bytes
+	}
+	a.releaseSnapshot, err = s.manager.chargeSnapshot(account, int64(size))
 	if err != nil {
 		return nil, err
 	}
@@ -500,7 +543,7 @@ func (s *Session) AttachViewer(ctx context.Context, viewer string) (*Attachment,
 	event.Control = s.controller == a.ID
 	a.queued = event.Bytes()
 	a.Events <- event
-	if s.info.Exited {
+	if s.outputEndedLocked() {
 		s.sendLocked(a, Event{Type: "exit", Message: i18n.New("terminal.exited").Error(), Text: i18n.Describe(i18n.New("terminal.exited"))})
 	}
 	return a, nil
@@ -528,7 +571,7 @@ func (a *Attachment) Release(event Event) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	a.queued -= event.Bytes()
-	if event.Type == "snapshot" {
+	if event.Type == "snapshot" && event.HistoryRows == 0 {
 		a.releaseSnapshot()
 	}
 	if a.queued < 0 {
@@ -558,7 +601,7 @@ func (s *Session) detachLocked(a *Attachment) {
 func (a *Attachment) Write(ctx context.Context, data []byte) error {
 	s := a.session
 	s.mu.Lock()
-	if a.closed || s.closed || s.info.Exited {
+	if a.closed || s.closed || s.archiveDead || s.info.Exited {
 		s.mu.Unlock()
 		return i18n.New("backend.terminal.terminalIsNotRunning")
 	}
@@ -605,14 +648,23 @@ func (s *Session) enqueueInputLocked(data []byte, consumed chan error) error {
 	}
 }
 func validSize(cols, rows int) bool { return cols >= 2 && cols <= 500 && rows >= 1 && rows <= 200 }
-func (a *Attachment) Resize(cols, rows int) error {
+
+// ValidateSize lets transports reject malformed geometry before queueing a resize.
+func ValidateSize(cols, rows int) error {
 	if !validSize(cols, rows) {
 		return i18n.New("backend.terminal.invalidTerminalDimensions")
+	}
+	return nil
+}
+
+func (a *Attachment) Resize(cols, rows int) error {
+	if err := ValidateSize(cols, rows); err != nil {
+		return err
 	}
 	s := a.session
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if a.closed || s.closed {
+	if a.closed || s.closed || s.archiveDead {
 		return i18n.New("backend.terminal.attachmentClosed")
 	}
 	if s.controller != a.ID {
@@ -660,7 +712,7 @@ func (s *Session) syncDisplayLocked(update DisplayUpdate) {
 			s.mu.Lock()
 			defer s.mu.Unlock()
 			s.redrawTimer = nil
-			if !s.closed {
+			if !s.closed && !s.detached && !s.archiveDead {
 				if s.keeper != nil {
 					_ = s.retainedEventLocked(flushRecord, nil)
 					return
@@ -712,7 +764,7 @@ func (s *Session) readOutput() {
 					return
 				}
 			}
-			s.broadcastLocked(Event{Type: "data", Data: data})
+			s.broadcastLocked(Event{Type: "data", Data: data, HistorySafe: s.engine.native != nil})
 			s.syncDisplayLocked(update)
 			s.mu.Unlock()
 		}
@@ -722,8 +774,7 @@ func (s *Session) readOutput() {
 				if update, err := s.engine.Flush(); err == nil {
 					s.syncDisplayLocked(update)
 				}
-				s.archiveDead = true
-				s.publishLocked()
+				s.endOutputLocked()
 				s.broadcastLocked(Event{Type: "exit", Message: i18n.New("terminal.exited").Error(), Text: i18n.Describe(i18n.New("terminal.exited"))})
 			}
 			s.mu.Unlock()
@@ -755,8 +806,23 @@ func (s *Session) writeInput() {
 
 func (s *Session) Close() error { return s.close(true) }
 
+// Process wait can win the race with the last journal records. Only the
+// drained PTY is ready for post-mortem reads, even when the PID is gone.
+func (s *Session) outputEndedLocked() bool {
+	return s.archiveDead || s.info.Exited && (s.manager == nil || s.manager.HistoryInstance == "" || s.closed)
+}
+
+func (s *Session) endOutputLocked() {
+	s.archiveDead = true
+	s.recordTerminationLocked()
+}
+
 func (s *Session) recordExitLocked() {
 	s.info.Exited = true
+	s.recordTerminationLocked()
+}
+
+func (s *Session) recordTerminationLocked() {
 	if s.info.TerminatedAt == nil {
 		terminated := time.Now().UTC()
 		s.info.TerminatedAt = &terminated
@@ -811,11 +877,7 @@ func (s *Session) close(explicit bool) error {
 		wasClosed = s.closed
 	}
 	s.closed = true
-	if s.info.TerminatedAt == nil {
-		terminated := time.Now().UTC()
-		s.info.TerminatedAt = &terminated
-	}
-	s.publishLocked()
+	s.recordTerminationLocked()
 	record := s.archiveRecordLocked()
 	s.mu.Unlock()
 	if !wasClosed {
@@ -844,6 +906,7 @@ func (s *Session) destroy() {
 	defer s.manager.closing.Done()
 	defer s.manager.PruneHistory(s.user)
 	s.mu.Lock()
+	s.stopRotationRetryLocked()
 	if s.redrawTimer != nil {
 		s.redrawTimer.Stop()
 	}

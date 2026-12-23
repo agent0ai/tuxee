@@ -122,6 +122,10 @@ export function overflowTabs(host: HTMLElement, items: HTMLElement[], label: str
         if ((!menu.matches(':popover-open') && !(nested && strips.get(nested)?.menu.matches(':popover-open'))) || bound.length !== items.length || items.some(item => !bound.includes(item))) fit();
     }); };
     const observer = new ResizeObserver(schedule);
+    // A selected tab must be eligible for promotion even when activation is asynchronous.
+    menu.onclick = event => {
+        if (items.some(item => item.firstElementChild?.contains(event.target as Node))) close();
+    };
     menu.addEventListener('toggle', schedule);
     window.addEventListener('tuxee-tabs-changed', schedule);
     observer.observe(host); observer.observe(host.parentElement!); fit();

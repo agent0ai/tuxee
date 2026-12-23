@@ -229,13 +229,22 @@ sh -c 'trap ":" HUP; echo F $$; while :; do sleep 0.05; done'`)
 // Jobs start with default signal dispositions even though the guardian ignores SIGPIPE.
 func TestJobsStartWithDefaultSIGPIPE(t *testing.T) {
 	c, _, _, _ := fixture(t, "grep '^SigIgn' /proc/self/status")
-	record := next(t, c, c.Head)
-	fields := strings.Fields(string(record.Data))
+	// PTY read boundaries need not match grep's output line.
+	var status strings.Builder
+	for offset := c.Head; !strings.Contains(status.String(), "\n"); {
+		record := next(t, c, offset)
+		if record.Kind != Output || status.Len()+len(record.Data) > 256 {
+			t.Fatal("incomplete or oversized signal status")
+		}
+		status.Write(record.Data)
+		offset = record.Offset
+	}
+	fields := strings.Fields(status.String())
 	if len(fields) != 2 {
-		t.Fatalf("unexpected status %q", record.Data)
+		t.Fatalf("unexpected status %q", status.String())
 	}
 	mask, err := strconv.ParseUint(fields[1], 16, 64)
 	if err != nil || mask&(1<<(unix.SIGPIPE-1)) != 0 {
-		t.Fatalf("job inherited ignored SIGPIPE: %q %v", record.Data, err)
+		t.Fatalf("job inherited ignored SIGPIPE: %q %v", status.String(), err)
 	}
 }

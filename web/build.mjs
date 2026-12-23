@@ -1,3 +1,5 @@
+import { runInNewContext } from 'node:vm';
+import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { build } from 'esbuild';
 import { mkdir, readFile, writeFile, rm, cp } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
@@ -7,6 +9,27 @@ import { dirname } from 'node:path';
 import { check } from '../internal/i18n/check.mjs';
 await check();
 await build({ entryPoints: ['web/terminal/runtime.ts'], bundle: true, format: 'iife', globalName: 'tuxeeEngine', platform: 'browser', target: 'es2015', minify: true, outfile: 'internal/terminal/engine.js', banner: { js: 'globalThis.TextEncoder = class { encode(s) { return new Uint8Array(__encodeUTF8(s)); } };' } });
+// Keep the native engine's defaults and widths tied to the exact runtime bundle.
+// Only the empty template is needed: Go supplies the actual cell arrays.
+const runtime = runInNewContext(`${await readFile('internal/terminal/engine.js', 'utf8')}; tuxeeEngine`, {
+  process: { title: "tuxee" }, setTimeout, clearTimeout, performance, __encodeUTF8: s => Buffer.from(s),
+});
+runtime.init(2, 1);
+let template;
+await runtime.checkpoint((prefix, _lines, middle, _alternate, suffix) => {
+  template = JSON.parse(`${prefix}[]${middle}[]${suffix}`);
+});
+await runtime.close();
+const widths = [];
+new Unicode11Addon().activate({ unicode: { register(provider) {
+  assert.equal(provider.version, '11');
+  for (let cp = 0; cp <= 0x10ffff; cp++) {
+    const width = provider.wcwidth(cp);
+    if (widths.at(-1)?.[1] !== width) widths.push([cp, width]);
+  }
+} } });
+assert.ok(widths.length);
+await writeFile('internal/terminal/native.json', JSON.stringify({template, widths}));
 await rm('web/dist', { recursive: true, force: true });
 await mkdir('web/dist', { recursive: true });
 const bundle = await build({ entryPoints: ['web/app.ts'], bundle: true, format: 'esm', platform: 'browser', target: 'es2022', minify: true, outdir: 'web/dist', write: false, metafile: true, legalComments: 'eof', loader: { '.webp': 'file', '.svg': 'file', '.worklet.js': 'file' }, assetNames: 'assets/[name]-[hash]', publicPath: './' });

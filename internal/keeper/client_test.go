@@ -644,3 +644,41 @@ func BenchmarkPTYRoundTrip(b *testing.B) {
 		}
 	})
 }
+
+func BenchmarkCheckpointLoad(b *testing.B) {
+	c, _, _, _ := fixture(b, "exec sleep 120")
+	const size = 5 << 20
+	if err := c.Commit(0, bytes.Repeat([]byte{'x'}, size)); err != nil {
+		b.Fatal(err)
+	}
+	if _, err := c.Load(0, size-1); err == nil {
+		b.Fatal("oversized checkpoint accepted")
+	}
+	b.SetBytes(size)
+	b.ReportAllocs()
+	for b.Loop() {
+		data, err := c.Load(0, 64<<20)
+		if err != nil || len(data) != size || data[size-1] != 'x' {
+			b.Fatal("checkpoint load", err)
+		}
+	}
+}
+
+func TestFailedCheckpointStream(t *testing.T) {
+	c, _, _, _ := fixture(t, "exec sleep 120")
+	if err := c.Commit(0, []byte("original")); err != nil {
+		t.Fatal(err)
+	}
+	err := c.CommitWith(0, func(w io.Writer) error {
+		if _, err := w.Write(bytes.Repeat([]byte{'x'}, 65536)); err != nil {
+			return err
+		}
+		return unix.ENOSPC
+	})
+	if err != unix.ENOSPC {
+		t.Fatal(err)
+	}
+	if data, err := c.Load(0, 64); err != nil || string(data) != "original" {
+		t.Fatal("lost previous checkpoint", err)
+	}
+}

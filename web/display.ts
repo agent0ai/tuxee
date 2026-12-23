@@ -58,7 +58,12 @@ export class TerminalDisplay {
         this.visibility.observe(this.frame);
         document.addEventListener('visibilitychange', () => this.updateStreaming(), { signal: this.events.signal });
         this.update();
-        document.addEventListener('focusin', event => { this.focusOnConnect = this.root.contains(event.target as Node); }, { signal: this.events.signal });
+        document.addEventListener('focusin', event => {
+            // Overflow layout reattaches and refocuses the selected tab during the VNC handshake.
+            const target = event.target as HTMLElement;
+            if (this.focusOnConnect && this.visible && this.windows.contains(target) && target.matches('.display-window.active')) return;
+            this.focusOnConnect = this.root.contains(target);
+        }, { signal: this.events.signal });
         this.observer.observe(this.frame);
         this.disposeOverflow = overflowTabs(this.windows, this.items, t("display.moreWindows"), () => {});
     }

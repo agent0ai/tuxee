@@ -22,6 +22,7 @@ RUN go mod download
 COPY . .
 COPY --from=frontend /build/web/dist ./web/dist
 COPY --from=frontend /build/internal/terminal/engine.js ./internal/terminal/engine.js
+COPY --from=frontend /build/internal/terminal/native.json ./internal/terminal/native.json
 COPY --from=keeper /build/keeper.bin ./internal/keeper/keeper.bin
 ARG VERSION=0.0.0
 RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w -X main.version=${VERSION#v}" -o /tuxee ./cmd/tuxee

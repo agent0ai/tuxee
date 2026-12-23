@@ -16,6 +16,7 @@ test-results
 coverage
 web/dist
 internal/terminal/engine.js
+internal/terminal/native.json
 internal/keeper/keeper.bin
 docs
 assets

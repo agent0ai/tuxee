@@ -23,21 +23,79 @@ type terminalAckRequest struct {
 	done     chan error
 }
 
-func terminalOutput(ctx context.Context, connection *websocket.Conn, attachment *terminal.Attachment, rendered <-chan terminalAckRequest) error {
+func terminalOutput(ctx context.Context, connection *websocket.Conn, attachment *terminal.Attachment, rendered <-chan terminalAckRequest, rowsMode string, startPings chan<- struct{}) error {
 	type sentEvent struct {
 		event    terminal.Event
 		sequence uint64
 		deadline time.Time
 	}
+	var historyWritten <-chan error
+	var chunks *terminal.PackedHistory
+	var chunkFrame []byte
+	var outstanding int
+	var deadline time.Time
 	var sent []sentEvent
 	var next *terminal.Event
-	var sequence, acknowledged uint64
+	var sequence, acknowledged, pingAfter uint64
 	bytes := 0
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
-		if next != nil && (len(sent) == 0 || len(sent) < 64 && bytes+next.Bytes() <= 256<<10) {
+		// TXR3 limits queued history even when TCP can buffer the entire snapshot.
+		// Live native bytes may pass; a resize or interpreter transition is a barrier.
+		if chunks != nil && acknowledged > 0 && outstanding < 2 && len(sent) < 64 {
+			frame, count, done := chunks.AppendChunk(chunkFrame)
 			sequence++
+			copy(frame, "TXH3")
+			binary.BigEndian.PutUint64(frame[4:], sequence)
+			binary.BigEndian.PutUint16(frame[12:], uint16(count))
+			writeCtx, stop := context.WithDeadline(ctx, deadline)
+			err := connection.Write(writeCtx, websocket.MessageBinary, frame)
+			stop()
+			if err != nil {
+				return err
+			}
+			outstanding++
+			sent = append(sent, sentEvent{sequence: sequence, deadline: deadline})
+			if done {
+				chunkFrame = nil
+				chunks = nil
+				attachment.SnapshotWritten()
+			}
+			continue
+		}
+		if next != nil && (chunks == nil || next.HistorySafe) && (len(sent) == 0 || len(sent) < 64 && bytes+next.Bytes() <= 256<<10) {
+			sequence++
+			var history []byte
+			if next.History != nil {
+				chunks = next.History
+				next.History = nil
+				chunkFrame = make([]byte, 14, 14+(12<<10))
+				deadline = time.Now().Add(2 * time.Minute)
+			} else if rowsMode == "2" && next.HistoryRows >= 256 {
+				// The detached TXR1 backing array becomes the history message.
+				// Only copy the viewport, never the (potentially much larger) prefix.
+				rows := next.PackedRows
+				end := 4
+				for range next.HistoryRows {
+					end += 2 + int(binary.LittleEndian.Uint16(rows[end:])&0x7fff)
+				}
+				history = rows[:end:end]
+				copy(history, "TXH2")
+				next.PackedRows = append([]byte("TXR2"), rows[end:]...)
+			}
+			// A native ping cannot overtake a single large WebSocket frame. Its
+			// short control deadline would cancel a progressing recovery, even
+			// after Write returns with megabytes still queued in TCP.
+			if sequence == 1 {
+				if len(history) > 0 {
+					pingAfter = 2
+				} else if len(next.Snapshot)+len(next.PackedRows) > 256<<10 {
+					pingAfter = 1
+				} else {
+					close(startPings)
+				}
+			}
 			timeout := 10 * time.Second
 			if next.Type == "snapshot" {
 				timeout = 2 * time.Minute
@@ -71,47 +129,82 @@ func terminalOutput(ctx context.Context, connection *websocket.Conn, attachment 
 					data = append(data, snapshot...)
 					frame = append(data, '}')
 				}
-				err = connection.Write(writeCtx, websocket.MessageText, frame)
+				kind := websocket.MessageText
+				if next.PackedRows != nil {
+					kind = websocket.MessageBinary
+					n := len(frame)
+					frame = append(next.PackedRows, frame...)
+					frame = binary.LittleEndian.AppendUint32(frame, uint32(n))
+					next.PackedRows = nil
+				}
+				err = connection.Write(writeCtx, kind, frame)
 			}
 			stop()
 			if err != nil {
 				return err
 			}
-			if next.Type == "snapshot" {
+			if next.Type == "snapshot" && history == nil && chunks == nil {
 				attachment.SnapshotWritten()
 			}
 			bytes += next.Bytes()
 			sent = append(sent, sentEvent{*next, sequence, time.Now().Add(timeout)})
 			next = nil
+			if history != nil {
+				// Keep processing the visible ACK (and thus enabling stdin) even
+				// when the history write is blocked by a slow receiver.
+				sequence++
+				sent = append(sent, sentEvent{sequence: sequence, deadline: time.Now().Add(timeout)})
+				written := make(chan error, 1)
+				historyWritten = written
+				go func() {
+					writeCtx, stop := context.WithTimeout(ctx, timeout)
+					defer stop()
+					written <- connection.Write(writeCtx, websocket.MessageBinary, history)
+				}()
+			}
 			continue
 		}
 		var events <-chan terminal.Event
-		if next == nil && (sequence == 0 || acknowledged > 0) && len(sent) < 64 && bytes < 256<<10 {
+		if historyWritten == nil && next == nil && (sequence == 0 || acknowledged > 0) && len(sent) < 64 && bytes < 256<<10 {
 			events = attachment.Events
 		}
 		select {
 		case <-ctx.Done():
 			return ctx.Err()
+		case err := <-historyWritten:
+			if err != nil {
+				return err
+			}
+			historyWritten = nil
+			attachment.SnapshotWritten()
 		case event, ok := <-events:
 			if !ok {
 				return nil
 			}
 			next = &event
 		case ack := <-rendered:
-			if ack.sequence <= acknowledged || ack.sequence > sequence {
+			if ack.sequence <= acknowledged || ack.sequence > sequence || acknowledged == 0 && ack.sequence != 1 {
 				ack.done <- i18n.New("backend.server.invalidTerminalRenderAcknowledgement")
 				return i18n.New("backend.server.invalidTerminalRenderAcknowledgement")
 			}
 			acknowledged = ack.sequence
+			if pingAfter != 0 && acknowledged >= pingAfter {
+				close(startPings)
+				pingAfter = 0
+			}
 			for len(sent) > 0 && sent[0].sequence <= acknowledged {
-				bytes -= sent[0].event.Bytes()
-				attachment.Release(sent[0].event)
+				if sent[0].event.Type != "" { // History shares the snapshot's charge.
+					bytes -= sent[0].event.Bytes()
+					attachment.Release(sent[0].event)
+				} else if rowsMode == "3" {
+					outstanding--
+				}
 				sent[0] = sentEvent{}
 				sent = sent[1:]
 			}
 			ack.done <- nil
 		case now := <-ticker.C:
-			if len(sent) > 0 && now.After(sent[0].deadline) {
+			if chunks != nil && now.After(deadline) || len(sent) > 0 && now.After(sent[0].deadline) {
 				return i18n.New("backend.server.terminalRendererTimedOut")
 			}
 		}
@@ -281,7 +374,8 @@ func (s *Server) terminalRoute(w http.ResponseWriter, r *http.Request, session *
 		ctx, cancel := context.WithCancel(r.Context())
 		defer cancel()
 		recovery, finishRecovery := context.WithTimeout(ctx, 2*time.Minute)
-		attachment, err = value.AttachViewer(recovery, viewer)
+		rows := r.URL.Query().Get("rows")
+		attachment, err = value.AttachDisplay(recovery, viewer, rows)
 		finishRecovery()
 		if err != nil {
 			connection.Close(websocket.StatusTryAgainLater, err.Error())
@@ -294,7 +388,13 @@ func (s *Server) terminalRoute(w http.ResponseWriter, r *http.Request, session *
 			case <-ctx.Done():
 			}
 		}()
+		startPings := make(chan struct{})
 		go func() {
+			select {
+			case <-ctx.Done():
+				return
+			case <-startPings:
+			}
 			ticker := time.NewTicker(20 * time.Second)
 			defer ticker.Stop()
 			for {
@@ -313,9 +413,16 @@ func (s *Server) terminalRoute(w http.ResponseWriter, r *http.Request, session *
 			}
 		}()
 		rendered := make(chan terminalAckRequest)
-		go func() { defer cancel(); _ = terminalOutput(ctx, connection, attachment, rendered) }()
-		inputQueue := make(chan []byte, 64)
-		var inputFrames, inputBytes atomic.Int64
+		go func() { defer cancel(); _ = terminalOutput(ctx, connection, attachment, rendered, rows, startPings) }()
+		type mutation struct {
+			data          []byte
+			control       string
+			columns, rows int
+		}
+		// Reserve separate control slots: a resize is legal even with a full input window.
+		const window = 64
+		inputQueue := make(chan mutation, 2*window)
+		var inputFrames, inputBytes, controls atomic.Int64
 		ready := false
 		notice := func(err error) {
 			data, _ := json.Marshal(terminal.Event{Type: "error", Message: err.Error(), Text: i18n.Describe(err)})
@@ -330,18 +437,35 @@ func (s *Server) terminalRoute(w http.ResponseWriter, r *http.Request, session *
 				select {
 				case <-ctx.Done():
 					return
-				case data := <-inputQueue:
+				case op := <-inputQueue:
 					if ctx.Err() != nil {
 						return
 					}
-					if err := attachment.Write(ctx, data); err != nil {
+					var err error
+					var reply string
+					switch op.control {
+					case "take-control":
+						err = attachment.TakeControl()
+						controls.Add(-1)
+					case "resize":
+						err = attachment.Resize(op.columns, op.rows)
+						controls.Add(-1)
+						reply = `{"type":"resize-ack"}`
+					default:
+						err = attachment.Write(ctx, op.data)
+						inputBytes.Add(-int64(len(op.data)))
+						inputFrames.Add(-1)
+						reply = `{"type":"ack"}`
+					}
+					if err != nil {
 						notice(err)
 						return
 					}
-					inputBytes.Add(-int64(len(data)))
-					inputFrames.Add(-1)
+					if reply == "" {
+						continue
+					}
 					writeCtx, stop := context.WithTimeout(ctx, 10*time.Second)
-					err := connection.Write(writeCtx, websocket.MessageText, []byte(`{"type":"ack"}`))
+					err = connection.Write(writeCtx, websocket.MessageText, []byte(reply))
 					stop()
 					if err != nil {
 						return
@@ -355,12 +479,12 @@ func (s *Server) terminalRoute(w http.ResponseWriter, r *http.Request, session *
 				return
 			}
 			if kind == websocket.MessageBinary {
-				if !ready || len(data) == 0 || inputFrames.Add(1) > 64 || inputBytes.Add(int64(len(data))) > 65536 {
+				if !ready || len(data) == 0 || inputFrames.Add(1) > window || inputBytes.Add(int64(len(data))) > 65536 {
 					notice(i18n.New("backend.server.terminalInputWindowIsUnavailable"))
 					return
 				}
 				select {
-				case inputQueue <- data:
+				case inputQueue <- mutation{data: data}:
 				case <-ctx.Done():
 					return
 				}
@@ -404,19 +528,21 @@ func (s *Server) terminalRoute(w http.ResponseWriter, r *http.Request, session *
 				if err == nil && input.Sequence == 1 {
 					ready = true
 				}
-			case "resize":
-				if !ready {
-					err = i18n.New("backend.server.terminalIsRecovering")
+			case "resize", "take-control":
+				if input.Type == "resize" {
+					if !ready {
+						err = i18n.New("backend.server.terminalIsRecovering")
+						break
+					}
+					if err = terminal.ValidateSize(input.Columns, input.Rows); err != nil {
+						break
+					}
+				}
+				if controls.Add(1) > window {
+					err = i18n.New("backend.server.terminalInputWindowIsUnavailable")
 				} else {
-					err = attachment.Resize(input.Columns, input.Rows)
+					inputQueue <- mutation{control: input.Type, columns: input.Columns, rows: input.Rows}
 				}
-				if err == nil {
-					writeCtx, stop := context.WithTimeout(ctx, 10*time.Second)
-					err = connection.Write(writeCtx, websocket.MessageText, []byte(`{"type":"resize-ack"}`))
-					stop()
-				}
-			case "take-control":
-				err = attachment.TakeControl()
 			default:
 				err = i18n.New("backend.server.unknownTerminalControlMessage")
 			}

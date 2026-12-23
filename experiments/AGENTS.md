@@ -23,3 +23,4 @@ Use each experiment's documented checks.
 # Child DOX Index
 
 - [terminal-keeper/AGENTS.md](terminal-keeper/AGENTS.md): Minimal native PTY ownership, descriptor transfer, crash recovery and Docker footprint measurements.
+- [terminal-engine/AGENTS.md](terminal-engine/AGENTS.md): Engine profiles, differential checkpoints, storage comparisons, real binary upgrades and multi-user PTY scaling.

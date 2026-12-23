@@ -43,6 +43,7 @@ try {
     page.on('pageerror', error => errors.push(error.message));
     const sent = [], resizeRequests = [], trace=[], snapshots=[];
     let client, upstream, connections = 0, holdAcks = false, heldAcks = [], holdResize = false, heldResize = [];
+    let closeOnExit = false, delayHistory = false, delayedAck, chunks = 0;
     let holdOutput = true, heldOutput = [], keepUpstream = false, holdPongs = false, heldPongs = [], holdRendered = false;
     await page.routeWebSocket('**/api/terminals/*/ws*', ws => {
         client = ws; upstream = ws.connectToServer(); connections++;
@@ -51,6 +52,9 @@ try {
         ws.onMessage(message => {
             sent.push(message); trace.push(typeof message === 'string' ? ['send',message] : ['input',message.length]);
             if (typeof message === 'string' && JSON.parse(message).type === 'resize') resizeRequests.push(JSON.parse(message));
+            if (delayHistory && typeof message === 'string' && JSON.parse(message).type === 'rendered' && JSON.parse(message).sequence > 1) {
+                delayedAck = message; return;
+            }
             if (holdRendered && typeof message === 'string' && JSON.parse(message).type === 'rendered') return;
             server.send(message);
         });
@@ -60,10 +64,17 @@ try {
             // Intercepted old frames must not be delivered into a replacement socket.
             if (server !== upstream) return;
             if (holdOutput) { heldOutput.push(message); return; }
+            if (delayHistory && Buffer.isBuffer(message) && message.toString('ascii', 0, 4) === 'TXH3') chunks++;
             trace.push(['receive',typeof message === 'string' ? message.slice(0,100) : message.length]);
             if (typeof message === 'string') {
                 const value = JSON.parse(message);
                 if(value.type==='snapshot') snapshots.push(message.length);
+                if (closeOnExit && value.type === 'exit') {
+                    ws.send(message);
+                    ws.close({code:4000});
+                    return;
+                }
+                if (closeOnExit && value.type === 'closed') return;
                 if (holdPongs && value.type === 'pong') { heldPongs.push(message); return; }
                 if (holdAcks && value.type === 'ack') { heldAcks.push(message); return; }
                 if (holdResize && value.type === 'resize-ack') { heldResize.push(message); return; }
@@ -222,6 +233,32 @@ try {
     await page.evaluate(() => watcher.dispose());
     console.log('PASS automatic recovery from a half-open socket without replaying uncertain input or replacing the shell');
 
+    await input("printf '\\033[31m界%04d\\033[0m\\n' {1..5000}; printf 'VISIBLE_%s\\n' FIRST\n");
+    await page.waitForFunction(() => document.querySelector('.xterm-rows').textContent.includes('VISIBLE_FIRST'));
+    await idle();
+    delayHistory = true;
+    client.close({code:4000}); upstream.close({code:4000});
+    await page.locator('#terminal[data-state=disconnected]').waitFor(); await connected();
+    await page.waitForFunction(() => document.querySelector('.xterm-rows').textContent.includes('VISIBLE_FIRST'));
+    await input("printf 'EARLY_%s\\n' INPUT\n"); await idle();
+    await page.waitForFunction(() => document.querySelector('.xterm-rows').textContent.includes('EARLY_INPUT'));
+    assert.equal(chunks, 2, 'bounded history window while PTY echoed input');
+    assert.equal(await page.evaluate(() => view.term.buffer.active.getLine(3000).translateToString(true)), '');
+    assert.ok(await page.evaluate(() => view.term.buffer.active.baseY > 4000));
+    await page.evaluate(() => view.term.scrollToLine(100));
+    delayHistory = false;
+    upstream.send(delayedAck);
+    await page.waitForFunction(() => view.term.buffer.active.getLine(3000).translateToString().includes('界'));
+    await page.waitForFunction(() => view.term.buffer.active.getLine(100).translateToString().includes('界'));
+    assert.deepEqual(await page.evaluate(() => {
+        const line = view.term.buffer.active.getLine(100);
+        return [line.getCell(0).getWidth(), line.getCell(0).getFgColor(), line.getCell(1).getWidth()];
+    }), [2,1,0]);
+    await page.evaluate(() => view.term.scrollToBottom());
+    await page.waitForFunction(() => document.querySelector('.xterm-rows').textContent.includes('EARLY_INPUT'));
+    await input("printf '\\033[3J'\n"); await idle();
+    console.log('PASS visible-first native recovery, input before history, styled wide scrollback and ordered echo');
+
     let linkReferer;
     await context.route('https://terminal-link.invalid/**',route=>{linkReferer=route.request().headers().referer;return route.fulfill({body:'Terminal link test'});});
     await input("printf '\\033]8;;https://terminal-link.invalid/check\\aOPEN_TEST_LINK\\033]8;;\\a\\n'\n");
@@ -235,7 +272,7 @@ try {
     const popup=await opened; await popup.waitForLoadState();
     assert.equal(await popup.evaluate(()=>window.opener),null); assert.equal(linkReferer,undefined); await popup.close();
     assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.xterm-scrollable-element')).overscrollBehavior),'contain');
-    await page.evaluate(()=>{view.term.focus();view.term.select(0,0,4);});
+    await page.evaluate(()=>{view.term.focus();view.term.select(0,view.term.buffer.active.viewportY,4);});
     await page.locator('.xterm-selection > div').first().waitFor({state:'attached'});
     assert.ok(await page.locator('.xterm-selection > div').first().evaluate(node=>Number(getComputedStyle(node).backgroundColor.match(/[\d.]+/g).at(-1))>=.4));
     await page.evaluate(()=>view.term.clearSelection());
@@ -982,6 +1019,21 @@ finally: termios.tcsetattr(0,termios.TCSANOW,old)
     await toggle.click();
     await drawer.waitFor({state:'hidden'});
     assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+    // The guardian can finish and close the socket before xterm drains its last write.
+    await page.evaluate(async () => {
+        await view.displayQueue;
+        const write = view.term.write.bind(view.term);
+        view.term.write = (data, callback) => {
+            view.term.write = write;
+            window.finishExitDraw = () => write(data, callback);
+        };
+    });
+    closeOnExit = true;
+    await input("printf 'FINAL_%s\\n' ARCHIVE; sleep 0.3; exit\n");
+    await page.waitForFunction(() => window.finishExitDraw && !view.socket && view.ended);
+    await page.evaluate(async () => { finishExitDraw(); await view.displayQueue; });
+    await page.locator('.terminal-archive pre').filter({hasText:'FINAL_ARCHIVE'}).waitFor({timeout:10000});
+    console.log('PASS exit before the final renderer callback still opens the complete archive');
     assert.deepEqual(errors, []);
     await page.evaluate(()=>view.dispose());
 } finally {
