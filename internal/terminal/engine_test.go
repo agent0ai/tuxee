@@ -259,3 +259,74 @@ func TestEngineErrorTranslation(t *testing.T) {
 		t.Fatalf("engine lost translation metadata: %#v, %v", message, err)
 	}
 }
+
+func TestSnapshotRichCells(t *testing.T) {
+	e, err := NewEngine(80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	if _, err = e.Apply([]byte("e\u0301\x1b]8;;https://example.org\x1b\\link\x1b]8;;\x1b\\\r\n"+strings.Repeat("z", 85)), 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := e.Capture()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var state struct {
+		Normal struct {
+			Lines []struct {
+				Combined map[string]string
+				Extended map[string]struct{ URL int }
+				Wrapped  bool
+			}
+		}
+	}
+	if err = json.Unmarshal(snapshot, &state); err != nil {
+		t.Fatal(err)
+	}
+	lines := state.Normal.Lines
+	if len(lines) != 24 || lines[0].Combined["0"] != "e\u0301" || lines[0].Extended["1"].URL == 0 || !lines[2].Wrapped {
+		t.Fatal("lost combined text, link or wrap")
+	}
+	saved, err := e.Checkpoint()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = e.Restore(saved); err != nil {
+		t.Fatal(err)
+	}
+	restored, err := e.Capture()
+	if err != nil || !bytes.Equal(snapshot, restored) {
+		t.Fatalf("rich snapshot round trip: %v", err)
+	}
+}
+
+func TestViewerSnapshotCache(t *testing.T) {
+	e, err := NewEngine(80, 24)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	if _, err = e.Apply([]byte(strings.Repeat("cached\r\n", 600)), 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	first, err := e.viewerSnapshot()
+	if err != nil || e.cached == nil || len(e.cached.packed) > 128<<10 {
+		t.Fatal("cache not populated", err)
+	}
+	again, err := e.viewerSnapshot()
+	if err != nil || !bytes.Equal(first, again) {
+		t.Fatal("inconsistent cached recovery", err)
+	}
+	if _, err = e.Apply([]byte("new"), 0, 0); err != nil || e.cached != nil {
+		t.Fatal("stale cache", err)
+	}
+	latest, err := e.viewerSnapshot()
+	if err != nil || !strings.Contains(snapshotText(t, latest, "normal"), "new") {
+		t.Fatal("stale recovery", err)
+	}
+	if err = e.SetBackground("#abcdef", ""); err != nil || e.cached != nil {
+		t.Fatal("stale palette", err)
+	}
+}

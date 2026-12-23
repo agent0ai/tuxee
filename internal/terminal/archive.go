@@ -21,23 +21,31 @@ func (s *Session) archiveRecordLocked() files.TerminalRecord {
 	return files.TerminalRecord{ID: s.info.ID, Name: s.info.Name, Directory: s.info.Directory, State: state, Used: &used, StartedAt: s.info.StartedAt, TerminatedAt: s.info.TerminatedAt}
 }
 
-// The manager lock orders checkpoints, input history and explicit closure.
+// The account lock orders checkpoints, input history and explicit closure.
 // Never hold the output lock during filesystem I/O.
 func (s *Session) checkpointLocked() {
 	if s.manager.HistoryInstance == "" {
 		return
 	}
 	s.mu.Lock()
+	record, data, err := s.captureArchiveLocked()
+	s.mu.Unlock()
+	s.saveArchive(record, data, err)
+}
+
+func (s *Session) captureArchiveLocked() (files.TerminalRecord, string, error) {
+	s.archiveVersion.Add(1)
 	record := s.archiveRecordLocked()
 	data, err := s.engine.call("archive")
-	s.mu.Unlock()
+	return record, data, err
+}
+
+func (s *Session) saveArchive(record files.TerminalRecord, data string, err error) {
 	if len(data) > files.MaxTerminalArchiveBytes {
 		err = fmt.Errorf("terminal archive exceeds %d bytes", files.MaxTerminalArchiveBytes)
 	}
 	if err != nil {
 		data = ""
-	}
-	if err != nil {
 		log.Printf("terminal archive capture %s: %v", s.info.ID, err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -48,14 +56,25 @@ func (s *Session) checkpointLocked() {
 	}
 }
 
+// A periodic checkpoint must not queue account operations behind a busy
+// interpreter. A newer capture (including final close/detach) wins publication.
 func (s *Session) checkpoint() {
-	s.manager.mu.Lock()
-	defer s.manager.mu.Unlock()
+	if s.manager.HistoryInstance == "" {
+		return
+	}
 	s.mu.Lock()
-	closed := s.closed
+	if s.closed || s.detached {
+		s.mu.Unlock()
+		return
+	}
+	record, data, err := s.captureArchiveLocked()
+	version := s.archiveVersion.Load()
 	s.mu.Unlock()
-	if !closed {
-		s.checkpointLocked()
+	account := s.manager.account(s.user.UID)
+	account.mu.Lock()
+	defer account.mu.Unlock()
+	if s.archiveVersion.Load() == version {
+		s.saveArchive(record, data, err)
 	}
 }
 
@@ -95,19 +114,19 @@ func (m *Manager) ArchiveInventory(ctx context.Context, user identity.User) ([]I
 	if m.HistoryInstance == "" {
 		return m.List(user), nil
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	account := m.account(user.UID)
+	account.mu.Lock()
+	defer account.mu.Unlock()
 	response, err := files.Run(ctx, user, files.Request{Operation: "terminal-list", Instance: m.HistoryInstance})
 	if err != nil {
 		return nil, err
 	}
 	result := []Info{}
 	seen := map[string]bool{}
-	for _, s := range m.sessions {
-		if s.user.UID == user.UID {
-			result = append(result, s.Info())
-			seen[s.info.ID] = true
-		}
+	for _, s := range m.owned(user) {
+		info := s.Info()
+		result = append(result, info)
+		seen[info.ID] = true
 	}
 	for _, record := range response.Terminals {
 		if !seen[record.ID] {
@@ -122,9 +141,10 @@ func archivedInfo(record files.TerminalRecord) Info {
 }
 
 func (m *Manager) Archive(ctx context.Context, user identity.User, id string) (json.RawMessage, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if s := m.sessions[id]; s != nil && s.user.UID == user.UID {
+	account := m.account(user.UID)
+	account.mu.Lock()
+	defer account.mu.Unlock()
+	if s := m.lookup(id); s != nil && s.user.UID == user.UID {
 		s.checkpointLocked()
 	}
 	response, err := files.Run(ctx, user, files.Request{Operation: "terminal-archive", Instance: m.HistoryInstance, Path: id})
@@ -132,8 +152,9 @@ func (m *Manager) Archive(ctx context.Context, user identity.User, id string) (j
 }
 
 func (m *Manager) CloseArchive(ctx context.Context, user identity.User, id string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	account := m.account(user.UID)
+	account.mu.Lock()
+	defer account.mu.Unlock()
 	if owner, err := keeper.Connect(user, id, m.HistoryInstance); err == nil {
 		defer owner.Close()
 		if err = owner.Hangup(); err != nil {
@@ -145,9 +166,10 @@ func (m *Manager) CloseArchive(ctx context.Context, user identity.User, id strin
 }
 
 func (m *Manager) DeleteArchive(ctx context.Context, user identity.User, id string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if s := m.sessions[id]; s != nil && s.user.UID == user.UID {
+	account := m.account(user.UID)
+	account.mu.Lock()
+	defer account.mu.Unlock()
+	if s := m.lookup(id); s != nil && s.user.UID == user.UID {
 		return i18n.New("backend.terminal.archiveMustBeClosed")
 	}
 	_, err := files.Run(ctx, user, files.Request{Operation: "terminal-delete", Instance: m.HistoryInstance, Path: id})

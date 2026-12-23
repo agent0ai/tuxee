@@ -14,8 +14,19 @@ export async function apply(bytes: number[], columns?:number, rows?:number) {
   const replies = await engine.applyBatch([{data:bytes.length ? new Uint8Array(bytes) : undefined, size:columns ? {columns,rows:rows!} : undefined}]);
   return result(Array.from(replies[0]??[]));
 }
-export async function capture() { return JSON.stringify(await engine.capture()); }
-export async function checkpoint() { return JSON.stringify({version:1,display:await engine.capture(),archive:recorder.checkpoint()}); }
+// Keep cells packed through validation and encode them natively, without
+// materializing millions of boxed numbers in the interpreter.
+declare function __encodeLines(lines: unknown[]): string;
+function encodeBuffer({lines, ...metadata}: any) {
+  return `${JSON.stringify(metadata).slice(0, -1)},"lines":${__encodeLines(lines)}}`;
+}
+export async function capture() {
+  const {normal, alternate, ...metadata} = await engine.capture(true);
+  return `${JSON.stringify(metadata).slice(0, -1)},"normal":${encodeBuffer(normal)},"alternate":${encodeBuffer(alternate)}}`;
+}
+export async function checkpoint() {
+  return `{"version":1,"display":${await capture()},"archive":${JSON.stringify(recorder.checkpoint())}}`;
+}
 export function restore(data:string) {
   const saved = JSON.parse(data);
   if (saved?.version !== 1) throw new MessageError('engine.unknownStateVersion');

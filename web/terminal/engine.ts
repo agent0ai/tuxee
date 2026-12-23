@@ -122,8 +122,8 @@ export class TerminalEngine {
     return reply;
   }
 
-  capture(): Promise<ReturnType<typeof captureTerminal>> {
-    return this.#ordered(() => captureTerminal(this.terminal));
+  capture(native = false): Promise<ReturnType<typeof captureTerminal>> {
+    return this.#ordered(() => captureTerminal(this.terminal, native));
   }
 
   async close(): Promise<void> {

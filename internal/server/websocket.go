@@ -50,17 +50,36 @@ func terminalOutput(ctx context.Context, connection *websocket.Conn, attachment 
 				copy(frame[8:], next.Data)
 				err = connection.Write(writeCtx, websocket.MessageBinary, frame)
 			} else {
-				// Safari needs compressed terminal messages in one frame, so avoid the streaming Writer API.
-				err = wsjson.Write(writeCtx, connection, struct {
+				// Safari requires a single compressed frame, including large recoveries.
+				snapshot := next.Snapshot
+				next.Snapshot = nil
+				frame, marshalErr := json.Marshal(struct {
 					terminal.Event
 					Sequence uint64 `json:"sequence"`
 				}{*next, sequence})
+				if marshalErr != nil {
+					stop()
+					return marshalErr
+				}
+				if snapshot != nil {
+					// Already validated and encoded. Avoid a second JSON scan and
+					// escape pass over every cell in the scrollback.
+					const key = `,"snapshot":`
+					data := make([]byte, 0, len(frame)+len(key)+len(snapshot))
+					data = append(data, frame[:len(frame)-1]...)
+					data = append(data, key...)
+					data = append(data, snapshot...)
+					frame = append(data, '}')
+				}
+				err = connection.Write(writeCtx, websocket.MessageText, frame)
 			}
 			stop()
 			if err != nil {
 				return err
 			}
-			next.Snapshot = nil // Keep the allocation permit until acknowledgement, not the serialized copy.
+			if next.Type == "snapshot" {
+				attachment.SnapshotWritten()
+			}
 			bytes += next.Bytes()
 			sent = append(sent, sentEvent{*next, sequence, time.Now().Add(timeout)})
 			next = nil

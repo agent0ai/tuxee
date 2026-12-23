@@ -41,8 +41,10 @@ func (m *Manager) StartArchives(state string) {
 }
 
 func (m *Manager) RegisterArchiveUser(user identity.User) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	m.lifecycle.RLock()
+	defer m.lifecycle.RUnlock()
+	m.registryMu.Lock()
+	defer m.registryMu.Unlock()
 	if m.archiveAccountsPath == "" || m.closed {
 		return
 	}
@@ -75,12 +77,12 @@ func (m *Manager) RegisterArchiveUser(user identity.User) {
 }
 
 func (m *Manager) cleanArchives() {
-	m.mu.Lock()
+	m.registryMu.Lock()
 	accounts := make(map[string]uint32, len(m.archiveAccounts))
 	for name, uid := range m.archiveAccounts {
 		accounts[name] = uid
 	}
-	m.mu.Unlock()
+	m.registryMu.Unlock()
 	for name, uid := range accounts {
 		select {
 		case <-m.archiveStop:

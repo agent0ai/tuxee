@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 	"tuxee/internal/files"
@@ -71,6 +72,7 @@ type Info struct {
 }
 
 type Manager struct {
+	registryMu          sync.Mutex
 	archiveAccountsPath string
 	archiveAccounts     map[string]uint32
 	archiveStop         chan struct{}
@@ -81,13 +83,16 @@ type Manager struct {
 	closing             sync.WaitGroup
 	sessions            map[string]*Session
 	closed              bool
-	recoveries          chan struct{}
-	recoveryWaiters     chan struct{}
+	lifecycle           sync.RWMutex
+	starting            map[string]bool
+	accounts            sync.Map
+	snapshotBytes       [2]atomic.Int64
 }
 
 type Session struct {
-	Display *desktop.Display
-	mu      sync.Mutex
+	metadata atomic.Pointer[sessionMetadata]
+	Display  *desktop.Display
+	mu       sync.Mutex
 	// hangupMu serializes guardian hangup across concurrent closers.
 	hangupMu       sync.Mutex
 	hungUp         bool
@@ -106,6 +111,7 @@ type Session struct {
 	redrawTimer    *time.Timer
 	background     string
 	foreground     string
+	archiveVersion atomic.Uint64
 	archiveDirty   bool
 	archiveDead    bool
 	used           bool
@@ -138,7 +144,7 @@ type inputFrame struct {
 }
 
 func NewManager() *Manager {
-	return &Manager{sessions: make(map[string]*Session), recoveries: make(chan struct{}, 2), recoveryWaiters: make(chan struct{}, 34)}
+	return &Manager{sessions: make(map[string]*Session), starting: make(map[string]bool)}
 }
 func newID() string {
 	var b [12]byte
@@ -162,9 +168,14 @@ func (m *Manager) Create(user identity.User, directory, name string, columns, ro
 	if len(name) > maxTerminalNameBytes || len(command) > 16384 {
 		return nil, i18n.New("backend.terminal.terminalNameOrCommandIsTooLong")
 	}
+	m.lifecycle.RLock()
+	defer m.lifecycle.RUnlock()
+	account := m.account(user.UID)
+	account.mu.Lock()
+	defer account.mu.Unlock()
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	if m.closed {
+		m.mu.Unlock()
 		return nil, i18n.New("backend.terminal.serverIsStopping")
 	}
 	count := 0
@@ -173,10 +184,13 @@ func (m *Manager) Create(user identity.User, directory, name string, columns, ro
 			count++
 		}
 	}
-	if count >= 32 || len(m.sessions) >= 128 {
+	id := newID()
+	if count >= 32 || len(m.sessions)+len(m.starting) >= 128 || !m.reserve(id) {
+		m.mu.Unlock()
 		return nil, i18n.New("backend.terminal.closeUnusedTerminalsBeforeCreatingAnother")
 	}
-	id := newID()
+	m.mu.Unlock()
+	defer m.unreserve(id)
 	var guardian *keeper.Client
 	if m.HistoryInstance != "" {
 		var err error
@@ -297,8 +311,7 @@ func (m *Manager) Create(user identity.User, directory, name string, columns, ro
 		master.Close()
 		s.pty = nil
 	}
-	m.sessions[s.info.ID] = s
-	m.closing.Add(1)
+	m.publish(s)
 	created = true
 	retained = true
 	if display != nil {
@@ -330,10 +343,12 @@ func (m *Manager) Create(user identity.User, directory, name string, columns, ro
 }
 
 func (m *Manager) SetBackground(user identity.User, color, foreground string) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for _, s := range m.sessions {
-		if s.user.UID != user.UID {
+	account := m.account(user.UID)
+	account.mu.Lock()
+	defer account.mu.Unlock()
+	for _, s := range m.owned(user) {
+		v := s.metadataSnapshot()
+		if v.background == color && v.foreground == foreground {
 			continue
 		}
 		s.mu.Lock()
@@ -351,6 +366,7 @@ func (m *Manager) SetBackground(user identity.User, color, foreground string) {
 			} else {
 				s.background = color
 				s.foreground = foreground
+				s.publishLocked()
 				// A separate event preserves any partial application escape sequence.
 				s.broadcastLocked(Event{Type: "background", Background: color, Foreground: foreground})
 			}
@@ -360,41 +376,25 @@ func (m *Manager) SetBackground(user identity.User, color, foreground string) {
 }
 
 func (m *Manager) Get(user identity.User, id string) (*Session, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	s := m.sessions[id]
+	s := m.lookup(id)
 	if s == nil || s.user.UID != user.UID {
 		return nil, i18n.New("backend.terminal.terminalNotFound")
 	}
 	return s, nil
 }
 func (m *Manager) List(user identity.User) []Info {
-	m.mu.Lock()
-	defer m.mu.Unlock()
 	out := []Info{}
-	for _, s := range m.sessions {
-		if s.user.UID == user.UID {
-			out = append(out, s.Info())
-		}
+	for _, s := range m.owned(user) {
+		out = append(out, s.Info())
 	}
 	return out
 }
 func (m *Manager) Close() {
-	m.mu.Lock()
-	if m.closed {
-		m.mu.Unlock()
+	values := m.stop()
+	if values == nil {
 		m.closing.Wait()
 		return
 	}
-	if !m.closed && m.archiveStop != nil {
-		close(m.archiveStop)
-	}
-	m.closed = true
-	values := make([]*Session, 0, len(m.sessions))
-	for _, s := range m.sessions {
-		values = append(values, s)
-	}
-	m.mu.Unlock()
 	for _, s := range values {
 		s.close(false)
 	}
@@ -404,14 +404,7 @@ func (m *Manager) Close() {
 	}
 	m.Audio.Close()
 }
-func (s *Session) Info() Info {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	info := s.info
-	info.Attached = len(s.views)
-	info.Exited = info.Exited || s.archiveDead
-	return info
-}
+func (s *Session) Info() Info { return s.metadataSnapshot().info }
 
 // WorkingDirectory reads only the still-owned, unreaped terminal process.
 func (s *Session) WorkingDirectory(ctx context.Context) (string, error) {
@@ -441,6 +434,7 @@ func (s *Session) Rename(name string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.info.Name = name
+	s.publishLocked()
 	s.archiveDirty = true
 	if s.keeper != nil {
 		return s.retainLocked()
@@ -448,63 +442,30 @@ func (s *Session) Rename(name string) error {
 	return nil
 }
 
-func (m *Manager) acquireSnapshot(ctx context.Context) (func(), error) {
-	select {
-	case m.recoveryWaiters <- struct{}{}:
-	default:
-		return nil, i18n.New("backend.terminal.terminalRecoveryQueueIsFull")
-	}
-	select {
-	case m.recoveries <- struct{}{}:
-		release := sync.OnceFunc(func() { <-m.recoveries; <-m.recoveryWaiters })
-		if err := ctx.Err(); err != nil {
-			release()
-			return nil, err
-		}
-		return release, nil
-	case <-ctx.Done():
-		<-m.recoveryWaiters
-		return nil, ctx.Err()
-	}
-}
-
 func (s *Session) Attach(ctx context.Context) (*Attachment, error) {
 	return s.AttachViewer(ctx, "")
 }
 
 func (s *Session) AttachViewer(ctx context.Context, viewer string) (*Attachment, error) {
-	if viewer != "" {
-		s.mu.Lock()
-		if err := ctx.Err(); err != nil {
-			s.mu.Unlock()
-			return nil, err
-		}
-		for _, old := range s.views {
-			if old.viewer == viewer {
-				s.detachLocked(old)
-			}
-		}
-		s.mu.Unlock()
+	account := s.manager.account(s.user.UID)
+	lane := account.history
+	if s.engine.outputBytes.Load() < 16<<10 {
+		lane = account.fresh
 	}
-	release, err := s.manager.acquireSnapshot(ctx)
+	release, err := lane.acquire(ctx)
 	if err != nil {
 		return nil, err
 	}
-	attached := false
-	defer func() {
-		if !attached {
-			release()
-		}
-	}()
+	defer release()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if s.closed {
+	if s.closed || s.detached {
 		return nil, i18n.New("backend.terminal.terminalIsClosed")
 	}
-	// A concurrent reconnect may have attached while this recovery waited.
+	// Replace only this viewer; unrelated viewers retain control.
 	if viewer != "" {
 		for _, old := range s.views {
 			if old.viewer == viewer {
@@ -515,8 +476,8 @@ func (s *Session) AttachViewer(ctx context.Context, viewer string) (*Attachment,
 	if len(s.views) >= 8 {
 		return nil, i18n.New("backend.terminal.tooManyTerminalAttachments")
 	}
-	a := &Attachment{session: s, ID: newID(), viewer: viewer, Events: make(chan Event, 512), Done: make(chan struct{}), releaseSnapshot: release}
-	snapshot, err := s.engine.Capture()
+	a := &Attachment{session: s, ID: newID(), viewer: viewer, Events: make(chan Event, 512), Done: make(chan struct{})}
+	snapshot, err := s.engine.viewerSnapshot()
 	if err != nil {
 		return nil, err
 	}
@@ -524,7 +485,15 @@ func (s *Session) AttachViewer(ctx context.Context, viewer string) (*Attachment,
 	if event.Bytes() > 1<<20 {
 		return nil, i18n.New("backend.terminal.terminalDisplayMetadataIsTooLarge")
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	a.releaseSnapshot, err = s.manager.chargeSnapshot(account, int64(len(snapshot)))
+	if err != nil {
+		return nil, err
+	}
 	s.views[a.ID] = a
+	s.publishLocked()
 	if s.controller == "" {
 		s.controller = a.ID
 	}
@@ -534,7 +503,6 @@ func (s *Session) AttachViewer(ctx context.Context, viewer string) (*Attachment,
 	if s.info.Exited {
 		s.sendLocked(a, Event{Type: "exit", Message: i18n.New("terminal.exited").Error(), Text: i18n.Describe(i18n.New("terminal.exited"))})
 	}
-	attached = true
 	return a, nil
 }
 
@@ -552,6 +520,9 @@ func (a *Attachment) TakeControl() error {
 	s.sendLocked(a, Event{Type: "control", Control: true})
 	return nil
 }
+
+// SnapshotWritten drops the byte charge independently of the render ACK.
+func (a *Attachment) SnapshotWritten() { a.releaseSnapshot() }
 func (a *Attachment) Release(event Event) {
 	s := a.session
 	s.mu.Lock()
@@ -577,6 +548,7 @@ func (s *Session) detachLocked(a *Attachment) {
 	}
 	a.closed = true
 	delete(s.views, a.ID)
+	s.publishLocked()
 	if s.controller == a.ID {
 		s.controller = ""
 	}
@@ -751,6 +723,7 @@ func (s *Session) readOutput() {
 					s.syncDisplayLocked(update)
 				}
 				s.archiveDead = true
+				s.publishLocked()
 				s.broadcastLocked(Event{Type: "exit", Message: i18n.New("terminal.exited").Error(), Text: i18n.Describe(i18n.New("terminal.exited"))})
 			}
 			s.mu.Unlock()
@@ -788,6 +761,7 @@ func (s *Session) recordExitLocked() {
 		terminated := time.Now().UTC()
 		s.info.TerminatedAt = &terminated
 	}
+	s.publishLocked()
 }
 
 func (s *Session) releaseProcessResources() {
@@ -799,19 +773,20 @@ func (s *Session) releaseProcessResources() {
 }
 
 func (s *Session) close(explicit bool) error {
-	s.manager.mu.Lock()
+	account := s.manager.account(s.user.UID)
+	account.mu.Lock()
 	s.mu.Lock()
 	wasClosed := s.closed
 	if s.detached {
 		s.mu.Unlock()
-		s.manager.mu.Unlock()
+		account.mu.Unlock()
 		return nil
 	}
 	if !wasClosed && s.keeper != nil {
 		s.mu.Unlock()
 		s.checkpointLocked()
 		// A hangup can wait for a grace period; other terminals must not wait with it.
-		s.manager.mu.Unlock()
+		account.mu.Unlock()
 		s.hangupMu.Lock()
 		var err error
 		if !s.hungUp {
@@ -819,18 +794,18 @@ func (s *Session) close(explicit bool) error {
 			s.hungUp = err == nil
 		}
 		s.hangupMu.Unlock()
-		s.manager.mu.Lock()
+		account.mu.Lock()
 		s.mu.Lock()
 		if err != nil {
 			s.mu.Unlock()
-			s.manager.mu.Unlock()
+			account.mu.Unlock()
 			return fmt.Errorf("terminal cleanup: %w", err)
 		}
 		// A detach or concurrent closer may have finished while unlocked; an
 		// explicit closer still records its closure below.
 		if s.detached {
 			s.mu.Unlock()
-			s.manager.mu.Unlock()
+			account.mu.Unlock()
 			return nil
 		}
 		wasClosed = s.closed
@@ -840,6 +815,7 @@ func (s *Session) close(explicit bool) error {
 		terminated := time.Now().UTC()
 		s.info.TerminatedAt = &terminated
 	}
+	s.publishLocked()
 	record := s.archiveRecordLocked()
 	s.mu.Unlock()
 	if !wasClosed {
@@ -853,8 +829,12 @@ func (s *Session) close(explicit bool) error {
 			log.Printf("terminal archive close %s: %v", s.info.ID, err)
 		}
 	}
-	delete(s.manager.sessions, s.info.ID)
+	s.manager.mu.Lock()
+	if s.manager.sessions[s.info.ID] == s {
+		delete(s.manager.sessions, s.info.ID)
+	}
 	s.manager.mu.Unlock()
+	account.mu.Unlock()
 	if !wasClosed {
 		s.destroy()
 	}

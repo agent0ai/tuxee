@@ -80,6 +80,7 @@ func (s *Session) applyRetainedLocked(record keeper.Record) error {
 		}
 		if err == nil {
 			s.background, s.foreground = colors[0], colors[1]
+			s.publishLocked()
 			s.broadcastLocked(Event{Type: "background", Background: colors[0], Foreground: colors[1]})
 		}
 	case usedRecord:
@@ -91,6 +92,7 @@ func (s *Session) applyRetainedLocked(record keeper.Record) error {
 	case keeper.End:
 		update, err = s.engine.Flush()
 		s.archiveDead = true
+		s.publishLocked()
 		s.broadcastLocked(Event{Type: "exit", Message: i18n.New("terminal.exited").Error(), Text: i18n.Describe(i18n.New("terminal.exited"))})
 	default:
 		return fmt.Errorf("unknown retained terminal record %d", record.Kind)
@@ -176,15 +178,20 @@ func (m *Manager) adoptLocked(user identity.User) {
 		return
 	}
 	for _, record := range response.Terminals {
-		if m.sessions[record.ID] != nil || record.State == "closed" {
+		m.mu.Lock()
+		reserved := record.State != "closed" && m.reserve(record.ID)
+		m.mu.Unlock()
+		if !reserved {
 			continue
 		}
 		client, err := keeper.Connect(user, record.ID, m.HistoryInstance)
 		if err != nil {
+			m.unreserve(record.ID)
 			log.Printf("terminal keeper attach %s: %v", record.ID, err)
 			continue
 		}
 		if err = m.adoptSessionLocked(user, record, client); err != nil {
+			m.unreserve(record.ID)
 			client.Close()
 			log.Printf("terminal keeper recovery %s: %v", record.ID, err)
 		}
@@ -249,8 +256,7 @@ func (m *Manager) adoptSessionLocked(user identity.User, record files.TerminalRe
 	}
 	s.info.Name = record.Name
 	s.info.Attached = 0
-	m.sessions[record.ID] = s
-	m.closing.Add(1)
+	m.publish(s)
 	go s.readOutput()
 	go s.writeInput()
 	go s.watchArchive()
@@ -280,30 +286,21 @@ func (s *Session) waitRetainedExit(job *keeper.Job) {
 
 // Detach is used for a server restart. Explicit session Close remains destructive.
 func (m *Manager) Detach() {
-	m.mu.Lock()
-	if m.closed {
-		m.mu.Unlock()
+	values := m.stop()
+	if values == nil {
 		return
 	}
-	m.closed = true
-	if m.archiveStop != nil {
-		close(m.archiveStop)
-	}
-	values := make([]*Session, 0, len(m.sessions))
-	for _, s := range m.sessions {
-		values = append(values, s)
-	}
-	m.mu.Unlock()
 	for _, s := range values {
 		if s.keeper == nil {
 			s.close(false)
 			continue
 		}
-		m.mu.Lock()
+		account := m.account(s.user.UID)
+		account.mu.Lock()
 		s.mu.Lock()
 		if s.closed {
 			s.mu.Unlock()
-			m.mu.Unlock()
+			account.mu.Unlock()
 			continue
 		}
 		if err := s.retainLocked(); err != nil {
@@ -320,7 +317,7 @@ func (m *Manager) Detach() {
 		s.mu.Unlock()
 		// Container shutdown also loses the guardian's in-memory checkpoint.
 		s.checkpointLocked()
-		m.mu.Unlock()
+		account.mu.Unlock()
 		s.Display.Detach()
 		s.keeper.Close()
 		<-s.readDone

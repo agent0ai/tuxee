@@ -235,7 +235,9 @@ const geometryKeys = [
   "savedY",
 ];
 
-function buffer(value: any) {
+// Shared only by trusted native captures; external JSON never takes this shortcut.
+const emptyAttributes = Object.freeze({});
+function buffer(value: any, native: boolean) {
   return {
     ...JSON.parse(JSON.stringify({
       geometry: Object.fromEntries(geometryKeys.map((key) => [key, value[key]])),
@@ -245,10 +247,16 @@ function buffer(value: any) {
     })),
     lines: Array.from({ length: value.lines.length }, (_, index) => {
       const line = value.lines.get(index);
+      if (native && !Object.keys(line._combined).length && !Object.keys(line._extendedAttrs).length) {
+        return {
+          wrapped: line.isWrapped, length: line.length, data: line._data.slice(0, line.length * 3),
+          combined: emptyAttributes, extended: emptyAttributes,
+        };
+      }
       return {
         wrapped: line.isWrapped,
         length: line.length,
-        data: Array.prototype.slice.call(line._data, 0, line.length * 3),
+        data: native ? line._data.slice(0, line.length * 3) : Array.prototype.slice.call(line._data, 0, line.length * 3),
         combined: { ...line._combined },
         extended: Object.fromEntries(
           Object.entries(line._extendedAttrs).map((
@@ -307,7 +315,7 @@ function restoreHandlers(value: any[], saved: any[]) {
   });
 }
 
-export function captureTerminal(terminal: any) {
+export function captureTerminal(terminal: any, native = false) {
   const c = terminal._core;
   const b = c._bufferService.buffers;
   const h = c._inputHandler;
@@ -324,8 +332,8 @@ export function captureTerminal(terminal: any) {
     cols: terminal.cols,
     rows: terminal.rows,
     scrollback: terminal.options.scrollback,
-    normal: buffer(b.normal),
-    alternate: buffer(b.alt),
+    normal: buffer(b.normal, native),
+    alternate: buffer(b.alt, native),
     active: b.active === b.alt ? "alternate" : "normal",
     modes: c.coreService.modes,
     decModes: c.coreService.decPrivateModes,
@@ -378,7 +386,7 @@ export function captureTerminal(terminal: any) {
   // Cell arrays are already detached; JSON-copy the remaining engine metadata.
   const { normal, alternate, ...metadata } = snapshot;
   const result = { ...JSON.parse(JSON.stringify(metadata)), normal, alternate };
-  validateSnapshot(result);
+  validateSnapshot(result, native);
   return result;
 }
 
@@ -471,10 +479,10 @@ export function restoreTerminal(terminal: any, snapshot: any, preserveViewport =
 
 // This boundary accepts only bounded JSON data, never objects with behavior.
 // Detailed engine access is intentionally confined to this versioned module.
-export function validateSnapshot(snapshot: any): void {
+export function validateSnapshot(snapshot: any, native = false): void {
   let nodes = 0;
   let strings = 0;
-  const cellArrays = new Set<any[]>();
+  const cellArrays = new Set<any[] | Uint32Array>();
   const walk = (value: any, depth: number): void => {
     if (++nodes > 3_000_000 || depth > 32) {
       throw new MessageError("engine.terminalStateExceedsStructuralBounds");
@@ -489,7 +497,11 @@ export function validateSnapshot(snapshot: any): void {
         throw new MessageError("engine.invalidTerminalStateNumber");
       }
     } else if (value !== null && typeof value === "object") {
-      if (Array.isArray(value)) {
+      if (native && value.combined === emptyAttributes && value.extended === emptyAttributes) {
+        // Validated below: two scalars, two empty maps, one dense array and its cells.
+        nodes += 5 + value.data.length;
+        if (nodes > 3_000_000) throw new MessageError("engine.terminalStateExceedsStructuralBounds");
+      } else if (Array.isArray(value) || cellArrays.has(value)) {
         if (cellArrays.has(value)) {
           // Cells are already validated; retain their structural budget.
           nodes += value.length;
@@ -543,13 +555,16 @@ export function validateSnapshot(snapshot: any): void {
       }
     }
     for (const line of value.lines) {
+      // Only locally captured Uint32Arrays guarantee dense, exact uint32 cells.
+      const typed = native && line.data instanceof Uint32Array;
       if (
-        !integer(line.length, 0, 500) || !Array.isArray(line.data) ||
+        !integer(line.length, 0, 500) || (!typed && !Array.isArray(line.data)) ||
         line.data.length !== line.length * 3 ||
         typeof line.wrapped !== "boolean"
       ) throw new MessageError("engine.invalidTerminalLine");
       const data = line.data;
-      for (let index = 0; index < data.length; index++) {
+      if (typed && line.combined === emptyAttributes && line.extended === emptyAttributes) continue;
+      if (!typed) for (let index = 0; index < data.length; index++) {
         const n = data[index];
         // Exact uint32 values only; indexed reads also reject sparse entries.
         if ((n >>> 0) !== n) throw new MessageError("engine.invalidTerminalLine");

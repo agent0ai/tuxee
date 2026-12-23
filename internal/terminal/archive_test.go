@@ -345,16 +345,16 @@ func TestArchiveCleanupRegisteredIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The hourly job resolves the current account and must not follow a reused UID/name pair.
-	m.mu.Lock()
+	m.registryMu.Lock()
 	m.archiveAccounts[user.Name] = user.UID + 1
-	m.mu.Unlock()
+	m.registryMu.Unlock()
 	m.cleanArchives()
 	if _, err := os.Stat(path); err != nil {
 		t.Fatal("cleanup crossed identity mismatch")
 	}
-	m.mu.Lock()
+	m.registryMu.Lock()
 	m.archiveAccounts[user.Name] = user.UID
-	m.mu.Unlock()
+	m.registryMu.Unlock()
 	m.cleanArchives()
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatal("registered cleanup did not expire archive")

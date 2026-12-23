@@ -557,3 +557,54 @@ func TestTerminalSnapshotCompression(t *testing.T) {
 		t.Fatalf("empty recovery did not compress: %d wire, %d JSON", wire.bytes.Load(), len(event.Snapshot))
 	}
 }
+
+func TestConcurrentTerminalRecovery(t *testing.T) {
+	server, first, address := terminalFixture(t, "exec sleep 90")
+	user, err := identity.Lookup("root")
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := strings.TrimSuffix(address, first.Info().ID+"/ws")
+	n := 5
+	if os.Getenv("TUXEE_TERMINAL_BENCHMARK") != "" {
+		n = 32
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	var sockets []*websocket.Conn
+	for i := 0; i < n; i++ {
+		session := first
+		if i != 0 {
+			session, err = server.Terminals.Create(user, t.TempDir(), "load", 80, 24, "exec sleep 90", "", "", "/bin/sh", false, "en")
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		sockets = append(sockets, dialTerminal(t, ctx, base+session.Info().ID+"/ws"))
+	}
+	// Deliberately withhold every render ACK until all initial snapshots arrive.
+	for i, c := range sockets {
+		event, seq, err := readTerminalFrame(ctx, c)
+		if err != nil || event.Type != "snapshot" || seq != 1 {
+			t.Fatalf("terminal %d: %s %v", i, event.Type, err)
+		}
+	}
+	for _, c := range sockets {
+		if err := terminalAck(ctx, c, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Logf("%d independent unacknowledged snapshots", n)
+}
+
+func TestSettingsLockIsPerAccount(t *testing.T) {
+	s := &Server{}
+	defer s.lockSettings(1)()
+	done := make(chan struct{})
+	go func() { defer s.lockSettings(2)(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("settings lock blocked another account")
+	}
+}

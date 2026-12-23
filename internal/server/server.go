@@ -117,7 +117,7 @@ type Server struct {
 	mu             sync.Mutex
 	eventsMu       sync.Mutex
 	inboxWatches   map[uint32]*inboxWatch
-	settingsMu     sync.Mutex
+	settingsMu     sync.Map
 	resets         resetJobs
 	closed         atomic.Bool
 	logins         map[[32]byte]*login
@@ -525,8 +525,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		jsonResponse(w, 200, info)
 	case r.URL.Path == "/api/me" && r.Method == "GET":
-		s.settingsMu.Lock()
-		defer s.settingsMu.Unlock()
+		defer s.lockSettings(session.user.UID)()
 		settings, err := LoadSettings(ctx, session.user)
 		if err != nil {
 			failure(w, 500, err)
@@ -564,8 +563,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		data, _ := json.Marshal(value)
-		s.settingsMu.Lock()
-		defer s.settingsMu.Unlock()
+		defer s.lockSettings(session.user.UID)()
 		if _, err = files.Run(ctx, session.user, files.Request{Operation: "settings-save", Settings: data}); err != nil {
 			failure(w, 400, err)
 			return
@@ -608,8 +606,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// Keep creation ordered with saved colors and updates to retained terminals.
-		s.settingsMu.Lock()
-		defer s.settingsMu.Unlock()
+		defer s.lockSettings(session.user.UID)()
 		settings, err := LoadSettings(ctx, session.user)
 		if err != nil {
 			failure(w, 500, err)
@@ -813,8 +810,7 @@ func (s *Server) fileOperation(w http.ResponseWriter, r *http.Request, session *
 	switch input.Operation {
 	case "list", "stat", "mkdir", "delete", "trash", "trash-list", "trash-restore", "trash-delete", "trash-empty", "chmod", "permissions", "rename", "copy", "move", "read", "write", "archive-formats", "compress", "extract":
 	case "editor-open", "editor-load", "editor-read", "editor-checkpoint", "editor-save", "editor-close":
-		s.settingsMu.Lock()
-		defer s.settingsMu.Unlock()
+		defer s.lockSettings(session.user.UID)()
 		settings, err := LoadSettings(r.Context(), session.user)
 		if err != nil {
 			failure(w, 500, err)
@@ -909,4 +905,12 @@ func ValidateOrigin(value string) error {
 		return i18n.New("backend.server.originMustBeAnHTTPSOriginWithoutAPath")
 	}
 	return nil
+}
+
+// Settings, terminal creation, editors and reset share one lock per Linux UID.
+func (s *Server) lockSettings(uid uint32) func() {
+	value, _ := s.settingsMu.LoadOrStore(uid, &sync.Mutex{})
+	lock := value.(*sync.Mutex)
+	lock.Lock()
+	return lock.Unlock
 }

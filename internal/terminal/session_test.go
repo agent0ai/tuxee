@@ -263,8 +263,8 @@ func TestReconnectReplacesOnlyItsOwnViewer(t *testing.T) {
 	}
 	go func() {
 		<-a.Done
-		if len(m.recoveries) != 2 {
-			t.Error("stale snapshot permit released before transport closure")
+		if m.snapshotBytes[1].Load() == 0 {
+			t.Error("premature snapshot release")
 		}
 		a.Close()
 	}()
@@ -411,42 +411,88 @@ func TestReattachEndedProcessReportsExit(t *testing.T) {
 
 func TestSnapshotAdmission(t *testing.T) {
 	m := NewManager()
-	first, err := m.acquireSnapshot(context.Background())
-	if err != nil {
-		t.Fatal(err)
+	a, b := m.account(1), m.account(2)
+	ctx := context.Background()
+	for range cap(a.history.active) {
+		release, err := a.history.acquire(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer release()
 	}
-	second, err := m.acquireSnapshot(context.Background())
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	deadline, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
 	defer cancel()
-	if _, err := m.acquireSnapshot(ctx); err != context.DeadlineExceeded {
-		t.Fatal("third recovery must wait", err)
+	if _, err := a.history.acquire(deadline); err != context.DeadlineExceeded {
+		t.Fatal(err)
 	}
-	if len(m.recoveryWaiters) != 2 {
-		t.Fatal("cancelled waiter retained admission")
-	}
-	for range 32 {
-		m.recoveryWaiters <- struct{}{}
-	}
-	if _, err := m.acquireSnapshot(context.Background()); err == nil {
-		t.Fatal("unbounded recovery waiters")
+	if len(a.history.pending) != cap(a.history.active) {
+		t.Fatal("cancelled waiter leaked")
 	}
 	for range 32 {
-		<-m.recoveryWaiters
+		a.history.pending <- struct{}{}
 	}
-	first()
-	first()
-	second()
-	if len(m.recoveries) != 0 || len(m.recoveryWaiters) != 0 {
-		t.Fatal("snapshot permit leak")
+	if _, err := a.history.acquire(ctx); err == nil {
+		t.Fatal("unbounded queue")
 	}
-	third, err := m.acquireSnapshot(context.Background())
+	for _, lane := range []captureLane{a.fresh, b.history, b.fresh} {
+		ctx, cancel := context.WithTimeout(ctx, time.Second)
+		release, err := lane.acquire(ctx)
+		cancel()
+		if err != nil {
+			t.Fatal(err)
+		}
+		release()
+	}
+	for range 2 {
+		release, err := m.chargeSnapshot(a, MaxSnapshotBytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer release()
+	}
+	if _, err := m.chargeSnapshot(a, MaxSnapshotBytes); err == nil {
+		t.Fatal("unbounded payloads")
+	}
+	for _, other := range []*account{a, b} {
+		release, err := m.chargeSnapshot(other, 32768)
+		if err != nil {
+			t.Fatal(err)
+		}
+		release()
+		release()
+	}
+	release, err := m.chargeSnapshot(b, MaxSnapshotBytes)
 	if err != nil {
 		t.Fatal(err)
 	}
-	third()
+	release()
+}
+
+func TestInventoryIndependentOfCapture(t *testing.T) {
+	m := NewManager()
+	u := identity.User{UID: 1001}
+	s := &Session{manager: m, user: u, info: Info{ID: "busy", Name: "busy"}}
+	s.publishLocked()
+	m.sessions["busy"] = s
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	other := m.account(1002)
+	other.mu.Lock()
+	defer other.mu.Unlock()
+	done := make(chan bool, 1)
+	go func() {
+		values, err := m.ArchiveInventory(context.Background(), u)
+		m.SetBackground(u, "", "")
+		done <- err == nil && len(values) == 1 && values[0].Name == "busy" && m.RunningCount() == 1
+	}()
+	select {
+	case ok := <-done:
+		if !ok {
+			t.Fatal("inventory mismatch")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("metadata blocked on output lock")
+	}
 }
 
 func TestSnapshotPermitFollowsAttachment(t *testing.T) {
@@ -473,21 +519,24 @@ func TestSnapshotPermitFollowsAttachment(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer b.Close()
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	if _, err := s.Attach(ctx); err != context.DeadlineExceeded {
-		t.Fatal("unacknowledged recoveries must hold both permits", err)
-	}
-	a.Release(<-a.Events)
-	c, err := s.Attach(context.Background())
+	c, err := s.Attach(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
+	a.SnapshotWritten()
+	b.SnapshotWritten()
+	c.SnapshotWritten()
+	if m.snapshotBytes[1].Load() != 0 {
+		t.Fatal("render ACK blocked memory release")
+	}
+	a.Release(<-a.Events)
 	defer c.Close()
 	b.Close()
 	c.Close()
 	a.Close()
-	if len(m.recoveries) != 0 || len(m.recoveryWaiters) != 0 {
+	if m.snapshotBytes[1].Load() != 0 {
 		t.Fatal("closed attachment leaked recovery admission")
 	}
 	slow, err := s.Attach(context.Background())
@@ -503,11 +552,11 @@ func TestSnapshotPermitFollowsAttachment(t *testing.T) {
 	if s.Info().Attached != 0 || s.Info().Exited {
 		t.Fatal("overflow must detach only the slow view")
 	}
-	if len(m.recoveries) != 1 {
+	if m.snapshotBytes[1].Load() == 0 {
 		t.Fatal("overflow released a snapshot still owned by the transport")
 	}
 	slow.Close()
-	if len(m.recoveries) != 0 {
+	if m.snapshotBytes[1].Load() != 0 {
 		t.Fatal("closed transport leaked snapshot admission")
 	}
 }
@@ -517,5 +566,91 @@ func TestWorkingDirectoryClosed(t *testing.T) {
 		if _, err := session.WorkingDirectory(context.Background()); err == nil {
 			t.Fatal("closed session exposed a working directory")
 		}
+	}
+}
+
+// Exercise the real metadata -> creation -> initial snapshot path while an
+// existing PTY holds its output lock for a full scrollback recovery.
+func TestCreateDuringFullRecovery(t *testing.T) {
+	if os.Getenv("TUXEE_TERMINAL_BENCHMARK") == "" || os.Geteuid() != 0 {
+		t.Skip("opt-in PTY benchmark")
+	}
+	user, err := identity.Lookup("root")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager()
+	defer m.Close()
+	dir := t.TempDir()
+	create := func() *Session {
+		s, err := m.Create(user, dir, "load", 80, 24, "exec sleep 90", "", "", "/bin/sh", false, "en")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	old := create()
+	measure := func(label string) {
+		start := time.Now()
+		if _, err := m.ArchiveInventory(t.Context(), user); err != nil {
+			t.Fatal(err)
+		}
+		inventory := time.Since(start)
+		fresh := create()
+		a, err := fresh.Attach(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.Release(<-a.Events)
+		a.Close()
+		t.Logf("%s: inventory %s, through first snapshot %s", label, inventory, time.Since(start))
+	}
+	measure("idle")
+	block := []byte(strings.Repeat(strings.Repeat("x", 79)+"\r\n", 100))
+	old.mu.Lock()
+	for range 50 {
+		_, err = old.engine.Apply(block, 0, 0)
+		if err != nil {
+			break
+		}
+	}
+	old.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		old.mu.Lock()
+		_, err = old.engine.Apply([]byte("x"), 0, 0)
+		old.mu.Unlock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan *Attachment, 1)
+		go func() {
+			a, err := old.Attach(t.Context())
+			if err != nil {
+				t.Error(err)
+			}
+			done <- a
+		}()
+		deadline := time.Now().Add(3 * time.Second)
+		for old.mu.TryLock() {
+			old.mu.Unlock()
+			if time.Now().After(deadline) {
+				t.Fatal("capture never started")
+			}
+			time.Sleep(time.Millisecond)
+		}
+		measure("during 5000-line capture")
+		a := <-done
+		if a == nil {
+			t.Fatal("missing recovery")
+		}
+		event := <-a.Events
+		if len(event.Snapshot) < 4<<20 {
+			t.Fatal("expected multi-megabyte snapshot")
+		}
+		a.Release(event)
+		a.Close()
 	}
 }

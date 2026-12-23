@@ -11,9 +11,10 @@ import (
 
 // InputDraft shares the archive lock so saves cannot race closure or deletion.
 func (m *Manager) InputDraft(ctx context.Context, user identity.User, id string, draft *files.TerminalDraft) (*files.TerminalDraft, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if session := m.sessions[id]; session != nil && session.user.UID != user.UID {
+	account := m.account(user.UID)
+	account.mu.Lock()
+	defer account.mu.Unlock()
+	if session := m.lookup(id); session != nil && session.user.UID != user.UID {
 		return nil, i18n.New("backend.terminal.terminalNotFound")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -36,21 +37,21 @@ func (m *Manager) reconcileHistory(user identity.User, adopt bool) {
 	if m.HistoryInstance == "" {
 		return
 	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	if adopt {
+		m.lifecycle.RLock()
+		defer m.lifecycle.RUnlock()
+	}
+	account := m.account(user.UID)
+	account.mu.Lock()
+	defer account.mu.Unlock()
 	if adopt {
 		m.adoptLocked(user)
 	}
 	live := []string{}
-	for id, s := range m.sessions {
-		if s.user.UID != user.UID {
-			continue
+	for _, s := range m.owned(user) {
+		if s.running() {
+			live = append(live, s.info.ID)
 		}
-		s.mu.Lock()
-		if !s.closed && !s.info.Exited && !s.archiveDead {
-			live = append(live, id)
-		}
-		s.mu.Unlock()
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -65,11 +66,10 @@ func (s *Session) InputHistory(ctx context.Context, text string) ([]string, erro
 		return nil, i18n.New("backend.terminal.inputIsTooLarge")
 	}
 	// Serialize append and cleanup without holding the PTY/output lock during disk I/O.
-	s.manager.mu.Lock()
-	defer s.manager.mu.Unlock()
-	s.mu.Lock()
-	alive := !s.closed && !s.info.Exited && !s.archiveDead
-	s.mu.Unlock()
+	account := s.manager.account(s.user.UID)
+	account.mu.Lock()
+	defer account.mu.Unlock()
+	alive := s.running()
 	if !alive {
 		if text == "" {
 			return []string{}, nil

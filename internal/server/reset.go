@@ -241,8 +241,7 @@ func (s *Server) resetAccount(user identity.User, job *resetJob) {
 	defer cancel()
 	unlock := s.lockFactor(user.UID)
 	defer unlock()
-	s.settingsMu.Lock()
-	defer s.settingsMu.Unlock()
+	defer s.lockSettings(user.UID)()
 	for _, info := range s.Terminals.List(user) {
 		session, err := s.Terminals.Get(user, info.ID)
 		if err != nil {

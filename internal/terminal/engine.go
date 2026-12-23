@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 	"tuxee/internal/i18n"
 
@@ -22,15 +23,39 @@ var compiledEngine = sync.OnceValues(func() (*goja.Program, error) {
 const MaxSnapshotBytes = 64 << 20
 
 type Engine struct {
-	loop   *eventloop.EventLoop
-	vm     *goja.Runtime
-	fault  chan error
-	failed error
+	cached      *snapshotCache
+	outputBytes atomic.Uint64
+	loop        *eventloop.EventLoop
+	vm          *goja.Runtime
+	fault       chan error
+	failed      error
 }
 
 type DisplayUpdate struct {
 	Reply        []byte `json:"reply"`
 	Synchronized bool   `json:"synchronized"`
+}
+
+// The interpreter exports Uint32Array as []uint32 without boxing each cell.
+// Marshal synchronously while the event loop owns the detached line buffers.
+func encodeLines(lines []*goja.Object) (string, error) {
+	type row struct {
+		Wrapped  bool     `json:"wrapped"`
+		Length   int      `json:"length"`
+		Data     []uint32 `json:"data"`
+		Combined any      `json:"combined"`
+		Extended any      `json:"extended"`
+	}
+	rows := make([]row, len(lines))
+	for i, line := range lines {
+		data, ok := line.Get("data").Export().([]uint32)
+		if !ok {
+			return "", i18n.New("engine.invalidTerminalLine")
+		}
+		rows[i] = row{line.Get("wrapped").ToBoolean(), len(data) / 3, data, line.Get("combined").Export(), line.Get("extended").Export()}
+	}
+	data, err := json.Marshal(rows)
+	return string(data), err
 }
 
 func NewEngine(cols, rows int) (*Engine, error) {
@@ -44,6 +69,7 @@ func NewEngine(cols, rows int) (*Engine, error) {
 	e.loop.RunOnLoop(func(vm *goja.Runtime) {
 		e.vm = vm
 		_ = vm.Set("__archiveText", archiveText)
+		_ = vm.Set("__encodeLines", encodeLines)
 		_ = vm.Set("__encodeUTF8", func(s string) []byte { return []byte(s) })
 		_ = vm.Set("process", map[string]any{"title": "tuxee"})
 		started := time.Now()
@@ -69,6 +95,12 @@ func NewEngine(cols, rows int) (*Engine, error) {
 }
 
 func (e *Engine) call(name string, args ...any) (string, error) {
+	// Only read-only operations may preserve a reusable viewer snapshot.
+	switch name {
+	case "capture", "checkpoint", "sampleArchive", "archive":
+	default:
+		e.cached = nil
+	}
 	if e.failed != nil {
 		return "", e.failed
 	}
@@ -129,6 +161,7 @@ func (e *Engine) call(name string, args ...any) (string, error) {
 }
 
 func (e *Engine) Apply(data []byte, cols, rows int) (DisplayUpdate, error) {
+	e.outputBytes.Add(uint64(len(data)))
 	if data == nil {
 		data = []byte{}
 	}
@@ -168,6 +201,7 @@ func (e *Engine) Checkpoint() (json.RawMessage, error) {
 }
 
 func (e *Engine) Restore(data json.RawMessage) error {
+	e.outputBytes.Store(uint64(len(data)))
 	if len(data) > MaxSnapshotBytes {
 		return i18n.New("backend.terminal.terminalSnapshotExceedsItsByteLimit")
 	}

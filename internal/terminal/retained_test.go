@@ -212,13 +212,14 @@ func TestRetainedDisconnectDoesNotMarkShellExited(t *testing.T) {
 		client.Close()
 		s.releaseShell()
 	}()
-	m.mu.Lock()
+	account := m.account(user.UID)
+	account.mu.Lock()
 	defer func() {
 		// Let the output reader finish through detach after inspecting the job watcher.
 		s.mu.Lock()
 		s.detached = true
 		s.mu.Unlock()
-		m.mu.Unlock()
+		account.mu.Unlock()
 	}()
 	s.keeper.Close()
 	select {

@@ -6,11 +6,9 @@ func (m *Manager) RunningCount() int {
 	defer m.mu.Unlock()
 	count := 0
 	for _, s := range m.sessions {
-		s.mu.Lock()
-		if !s.closed && !s.info.Exited && !s.archiveDead {
+		if s.running() {
 			count++
 		}
-		s.mu.Unlock()
 	}
 	return count
 }
