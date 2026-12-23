@@ -123,7 +123,22 @@ func TestTerminalViewerReplacesUnacknowledgedSnapshot(t *testing.T) {
 
 func waitTerminalViewport(t *testing.T, ctx context.Context, session *terminal.Session, address string) {
 	t.Helper()
-	// Wait for the PTY writer using an independent viewer, never a fixed sleep.
+	// A viewer attached during the 5,000-line burst can legitimately exhaust
+	// its event queue. Wait for the writer first, then verify the PTY drained
+	// through the marker using an independent viewer.
+	seeded := session.Info().Directory + "/seeded"
+	for {
+		if _, err := os.Stat(seeded); err == nil {
+			break
+		} else if !os.IsNotExist(err) {
+			t.Fatal(err)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(time.Millisecond):
+		}
+	}
 	observer := dialTerminal(t, ctx, address+"?rows=1")
 	defer observer.CloseNow()
 	var seen []byte
@@ -157,7 +172,7 @@ func waitTerminalViewport(t *testing.T, ctx context.Context, session *terminal.S
 }
 
 func TestTerminalProgressiveRecovery(t *testing.T) {
-	_, session, address := terminalFixture(t, `printf 'row%05d\n' {1..5000}; printf 'VISIBLE\n'; read -r line; printf 'LIVE:%s\n' "$line"; exec sleep 60`)
+	_, session, address := terminalFixture(t, `printf 'row%05d\n' {1..5000}; printf 'VISIBLE\n'; : > seeded; read -r line; printf 'LIVE:%s\n' "$line"; exec sleep 60`)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	waitTerminalViewport(t, ctx, session, address)
@@ -763,7 +778,7 @@ func TestSettingsLockIsPerAccount(t *testing.T) {
 }
 
 func TestTerminalRecoveryKeepalive(t *testing.T) {
-	_, session, address := terminalFixture(t, `printf '%079d\n' {1..5000}; printf 'VISIBLE\n'; exec sleep 90`)
+	_, session, address := terminalFixture(t, `printf '%079d\n' {1..5000}; printf 'VISIBLE\n'; : > seeded; exec sleep 90`)
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	waitTerminalViewport(t, ctx, session, address)
@@ -830,7 +845,7 @@ func TestTerminalRecoveryKeepalive(t *testing.T) {
 }
 
 func TestTerminalBlockedHistoryInput(t *testing.T) {
-	server, session, address := terminalFixture(t, `printf '%079d\n' {1..5000}; printf 'VISIBLE\n'; read -r line; printf '%s' "$line" > received; exec sleep 60`)
+	server, session, address := terminalFixture(t, `printf '%079d\n' {1..5000}; printf 'VISIBLE\n'; : > seeded; read -r line; printf '%s' "$line" > received; exec sleep 60`)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	waitTerminalViewport(t, ctx, session, address)
@@ -921,7 +936,7 @@ func TestTerminalBlockedHistoryInput(t *testing.T) {
 }
 
 func TestTerminalChunkedRecovery(t *testing.T) {
-	_, session, address := terminalFixture(t, `printf 'row%05d\n' {1..5000}; printf 'VISIBLE\n'; read -r line; printf 'LIVE:%s\n' "$line"; exec sleep 60`)
+	_, session, address := terminalFixture(t, `printf 'row%05d\n' {1..5000}; printf 'VISIBLE\n'; : > seeded; read -r line; printf 'LIVE:%s\n' "$line"; exec sleep 60`)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	waitTerminalViewport(t, ctx, session, address)
