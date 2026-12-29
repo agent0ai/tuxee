@@ -326,61 +326,10 @@ func TestNativeShellPTY(t *testing.T) {
 }
 
 func testNativeShellPTY(t *testing.T, shell, promptText string) {
-	if os.Geteuid() != 0 {
-		t.Skip("credential switching requires root")
-	}
-	home, err := os.MkdirTemp("", "tuxee-native-*")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer os.RemoveAll(home)
-	user := identity.User{Name: "nobody", UID: 65534, GID: 65534, Home: home, Shell: "/bin/bash"}
-	if err = os.Chown(home, 65534, 65534); err != nil {
-		t.Fatal(err)
-	}
-	m := NewManager()
-	defer m.Close()
+	s, a, wait := nativePTY(t, shell)
 	start := time.Now()
-	s, err := m.Create(user, home, "native", 80, 24, "", "", "", shell, true, "en")
-	if err != nil {
-		t.Fatal(err)
-	}
-	a, err := s.Attach(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer a.Close()
-	wait := func(want string) {
-		t.Helper()
-		until := time.After(10 * time.Second)
-		var output strings.Builder
-		for {
-			select {
-			case ev, ok := <-a.Events:
-				if !ok {
-					t.Fatal("closed")
-				}
-				output.Write(ev.Data)
-				a.Release(ev)
-				if strings.Contains(output.String(), want) {
-					return
-				}
-				if ev.Type == "snapshot" {
-					s.mu.Lock()
-					cp, e := s.engine.Capture()
-					s.mu.Unlock()
-					if e != nil {
-						t.Fatal(e)
-					}
-					if strings.Contains(snapshotText(t, cp, "normal"), want) {
-						return
-					}
-				}
-			case <-until:
-				t.Fatal("timed out")
-			}
-		}
-	}
+	var err error
+
 	wait(promptText)
 	prompt := time.Since(start)
 	if err = a.Resize(116, 32); err != nil {
@@ -401,6 +350,67 @@ func testNativeShellPTY(t *testing.T, shell, promptText string) {
 		t.Fatal("short history")
 	}
 	t.Logf("first prompt %s; seq through marker %s", prompt, duration)
+}
+
+func nativePTY(t *testing.T, shell string) (*Session, *Attachment, func(string)) {
+	if os.Geteuid() != 0 {
+		t.Skip("credential switching requires root")
+	}
+	home, err := os.MkdirTemp("", "tuxee-native-*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(home) })
+	user := identity.User{Name: "nobody", UID: 65534, GID: 65534, Home: home, Shell: "/bin/bash"}
+	if err = os.Chown(home, 65534, 65534); err != nil {
+		t.Fatal(err)
+	}
+	m := NewManager()
+	t.Cleanup(func() { m.Close() })
+
+	s, err := m.Create(user, home, "native", 80, 24, "", "", "", shell, true, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := s.Attach(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.Close() })
+	wait := func(want string) {
+		t.Helper()
+		until := time.After(10 * time.Second)
+		var output strings.Builder
+		for {
+			select {
+			case ev, ok := <-a.Events:
+				if !ok {
+					t.Fatal("closed")
+				}
+				if len(ev.Data) > 0 {
+					output.Write(ev.Data)
+				}
+				a.Release(ev)
+				if strings.Contains(output.String()[max(0, output.Len()-len(ev.Data)-len(want)):], want) {
+					return
+				}
+				if ev.Type == "snapshot" {
+					s.mu.Lock()
+					cp, e := s.engine.Capture()
+					s.mu.Unlock()
+					if e != nil {
+						t.Fatal(e)
+					}
+					if strings.Contains(snapshotText(t, cp, "normal"), want) {
+						return
+					}
+				}
+			case <-until:
+				t.Fatalf("timed out waiting for %q after %d bytes", want, output.Len())
+			}
+		}
+	}
+	return s, a, wait
 }
 
 func TestNativeResizeAndUTF8(t *testing.T) {
@@ -429,7 +439,12 @@ func TestNativeResizeAndUTF8(t *testing.T) {
 		}
 		compareNative(t, e, ref)
 	}
+	step("\x1b[2J\x1b[3J\x1b[H\x1b[?2026h", 0, 0)
+	step(strings.Repeat("\x1b[38;2;30;20;150me wrapped text \x1b[0m", 13)+"\r\n╭──╮\r\n│❯ │\r\n╰──╯\x1b[?2026l", 0, 0)
+	step("", 47, 21)
 	step("", 115, 32)
+	step("é\x1b[4:3munderlined\x1b[0m", 0, 0)
+	step("\x1b[2J\x1b[3J\x1b[H", 0, 0)
 	step("\x1b[?2004h~ ❯ ", 46, 15)
 	for _, b := range []byte("é界👋\x1b[6n") {
 		step(string([]byte{b}), 0, 0)
@@ -448,36 +463,6 @@ func TestNativeResizeAndUTF8(t *testing.T) {
 		}
 	}
 	compareNative(t, e, ref)
-}
-
-func BenchmarkNativeHandoff(b *testing.B) {
-	src, err := NewEngine(80, 24)
-	if err != nil {
-		b.Fatal(err)
-	}
-	defer src.Close()
-	if _, err = src.Apply(bytes.Repeat([]byte(strings.Repeat("x", 79)+"\r\n"), 5000), 0, 0); err != nil {
-		b.Fatal(err)
-	}
-	for _, mode := range []string{"json", "typed"} {
-		b.Run(mode, func(b *testing.B) {
-			b.ReportAllocs()
-			for b.Loop() {
-				e := &Engine{native: src.native}
-				var cp json.RawMessage
-				if mode == "json" {
-					cp, err = e.Checkpoint()
-					if err != nil {
-						b.Fatal(err)
-					}
-				}
-				if err = e.handoff(cp); err != nil {
-					b.Fatal(err)
-				}
-				e.Close()
-			}
-		})
-	}
 }
 
 func TestNativeClosed(t *testing.T) {
@@ -584,8 +569,8 @@ func TestNativeMixedRendition(t *testing.T) {
 						t.Fatal(err)
 					}
 				}
-				if e.native != nil {
-					t.Fatal("inserting before a shifted wide tail must hand off")
+				if e.native == nil {
+					t.Fatal("wide edit left native engine")
 				}
 				compareNative(t, e, ref)
 			}
@@ -777,5 +762,83 @@ func BenchmarkNativeArchiveBody(b *testing.B) {
 				}
 			}
 		})
+	}
+}
+
+func TestNativeRedrawPTY(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 required")
+	}
+	s, a, wait := nativePTY(t, "bash")
+	wait("❯")
+	const script = `import os, signal
+signals = {signal.SIGWINCH}
+signal.pthread_sigmask(signal.SIG_BLOCK, signals)
+print("READY-" + "WINCH", flush=True)
+while True:
+    signal.sigwait(signals)
+    width = os.get_terminal_size().columns
+    line = "\033[38;2;80;150;225m" + "message " * 10 + "\033[0m\n"
+    print("\033[2J\033[3J\033[H" + line * 14000 + "╭──╮\n│❯ │\n╰──╯\nDONE-%d" % width, flush=True)`
+	if err := a.Write(t.Context(), []byte("python3 -c '"+script+"'\n")); err != nil {
+		t.Fatal(err)
+	}
+	wait("READY-WINCH")
+	previous := ""
+	for _, width := range []int{120, 95, 140} {
+		if err := a.Resize(width, 32); err != nil {
+			t.Fatal(err)
+		}
+		marker := fmt.Sprintf("DONE-%d", width)
+		wait(marker)
+		s.mu.Lock()
+		cp, err := s.engine.Checkpoint()
+		native := s.engine.native != nil
+		s.mu.Unlock()
+		if err != nil || !native {
+			t.Fatal("native checkpoint", err)
+		}
+		restored := restoreNative(cp)
+		if restored == nil || restored.used != restored.limit() {
+			t.Fatal("incomplete redraw checkpoint")
+		}
+		text := restored.archiveText()
+		if !strings.Contains(text, marker) || !strings.Contains(text, "│❯ │") || previous != "" && strings.Contains(text, previous) {
+			t.Fatal("stale or missing redraw")
+		}
+		previous = marker
+	}
+}
+
+func TestNativeRichRecovery(t *testing.T) {
+	e, err := NewEngine(20, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	const link = "\x1b]8;id=shared;https://example.invalid\x1b\\é\x1b]8;;\x1b\\\r\n"
+	if _, err = e.Apply([]byte(strings.Repeat(link, 6)+"\x1b[4:3"), 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	cp, err := e.Checkpoint()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = e.restore(cp, false); err != nil || e.native == nil || e.native.packable() {
+		t.Fatal("rich restore", err)
+	}
+	if _, err = e.Apply([]byte("m\x1b[0m\x1b[2J\x1b[3J\x1b[H"), 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if !e.native.unsafeHistory || !e.native.packable() || len(e.native.links) != 0 {
+		t.Fatal("stale rich history after ED")
+	}
+	// Only legacy envelopes may use the xterm reader for smaller scrollback limits.
+	legacy := bytes.Replace(cp, []byte(`"scrollback":5000`), []byte(`"scrollback":3`), 1)
+	if err = e.restore(legacy, false); err == nil || e.native == nil {
+		t.Fatal("native restore silently switched engines")
+	}
+	if err = e.Restore(legacy); err != nil || e.native != nil {
+		t.Fatal("legacy reader", err)
 	}
 }

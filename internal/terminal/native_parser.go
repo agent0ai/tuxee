@@ -21,42 +21,71 @@ const (
 
 func (s *nativeScreen) consume(p []byte) (int, DisplayUpdate, error) {
 	u := DisplayUpdate{Reply: []byte{}}
-	start := 0
+	s.unsafeHistory = false
 	if s.interim[0] != 0 {
-		// xterm 6 treats a saved 0x80 as the end of its partial sequence.
-		// Let that decoder handle this case and all malformed continuations.
-		var buf [utf8.UTFMax]byte
-		n := 0
-		for _, c := range s.interim {
-			if c == 0 {
-				break
-			}
-			if c == 0x80 {
-				return 0, u, nil
-			}
-			buf[n] = c
-			n++
-		}
-		chunk := buf[:n+copy(buf[n:], p)]
-		if !utf8.FullRune(chunk) {
-			copy(s.interim[:], chunk)
-			return len(p), u, nil
-		}
-		r, size := utf8.DecodeRune(chunk)
-		if size == 1 || r < 0xa0 || r == 0xfeff || nativeWidth(r) == 0 {
-			return 0, u, nil
-		}
-		s.print(r, nativeWidth(r))
+		pending := bytes.TrimRight(s.interim[:], "\x00")
+		p = append(pending[:len(pending):len(pending)], p...)
 		clear(s.interim[:])
-		start = size - n
 	}
-	for i := start; i < len(p); i++ {
+	for i := 0; i < len(p); i++ {
 		c := p[i]
+		if c == 24 || c == 26 {
+			s.state = ground
+			s.body = nil
+			continue
+		}
+		if s.state == 8 || s.state == 13 || s.state == 7 {
+			if c == 27 || c == 7 && s.state == 8 {
+				if s.state == 8 {
+					s.finishOSC(&u)
+				} else if s.state == 13 {
+					s.finishDCS(&u)
+					s.dcs = 0
+					s.collect = 0
+				}
+				s.body = nil
+				s.state = ground
+				s.preceding = 0
+				if c == 27 {
+					s.state = escape
+				}
+				if len(u.Reply) > 65536 {
+					return i, u, i18n.New("engine.terminalQueryResponseLimitExceeded")
+				}
+				continue
+			}
+			if c >= 128 && !utf8.FullRune(p[i:]) && utf8.RuneStart(c) {
+				copy(s.interim[:], p[i:])
+				return len(p), u, nil
+			}
+			if c >= 32 && len(s.body) < 8192 {
+				s.body = append(s.body, c)
+			}
+			continue
+		}
+		if c == 27 {
+			s.state = escape
+			s.params[0] = 0
+			s.subLength = 0
+			s.indices[0] = 0
+			s.digitIsSub = false
+			s.length = 1
+			s.collect = 0
+			continue
+		}
 		switch s.state {
 		case ground:
 			switch {
 			case c >= 32 && c <= 126:
-				s.print(rune(c), 1)
+				ch := rune(c)
+				if c >= 96 && s.graphics[s.level] {
+					ch = decGraphics[c-96]
+				}
+				s.print(ch, 1)
+			case c == 14:
+				s.level = 1
+			case c == 15:
+				s.level = 0
 			case c == '\r':
 				s.x = 0
 				s.preceding = 0
@@ -74,11 +103,6 @@ func (s *nativeScreen) consume(p []byte) (int, DisplayUpdate, error) {
 					s.x = min((s.x/8+1)*8, s.cols-1)
 				}
 				s.preceding = 0
-			case c == 27:
-				s.state = escape
-				s.params[0] = 0
-				s.length = 1
-				s.collect = 0
 			case c >= utf8.RuneSelf:
 				if !utf8.FullRune(p[i:]) {
 					copy(s.interim[:], p[i:])
@@ -86,66 +110,84 @@ func (s *nativeScreen) consume(p []byte) (int, DisplayUpdate, error) {
 				}
 				r, n := utf8.DecodeRune(p[i:])
 				if n == 1 || r < 0xa0 || r == 0xfeff {
-					return i, u, nil
+					i += n - 1
+					continue
 				}
 				width := nativeWidth(r)
-				if width == 0 {
-					return i, u, nil
-				}
 				s.print(r, width)
 				i += n - 1
-			default:
-				return i, u, nil
 			}
-		case escape:
-			if c == '(' && i+1 < len(p) && p[i+1] == 'B' {
-				// Explicitly designating ASCII leaves a slot in xterm's G0 table.
-				s.asciiG0 = true
-				s.collect, s.state, s.preceding = '(', ground, 0
-				i++
+		case escape, 2:
+			if c >= 32 && c <= 47 {
+				s.collect = (s.collect&65535)<<8 | int(c)
+				s.state = 2
 				continue
 			}
-			if c == ']' {
-				n := s.osc(p[i+1:], &u)
-				if n == 0 {
-					return i, u, nil
+			if s.state == escape {
+				switch c {
+				case '[':
+					s.state = csiEntry
+					continue
+				case ']':
+					s.state = 8
+					continue
+				case 'P':
+					s.state = 9
+					continue
+				case '_', '^', 'X':
+					s.state = 7
+					continue
 				}
-				if len(u.Reply) > 65536 {
-					return i, u, i18n.New("engine.terminalQueryResponseLimitExceeded")
-				}
-				i += n
-				s.state, s.preceding = ground, 0
-				continue
 			}
-			if c == '=' || c == '>' {
-				s.keypad = c == '='
-				s.state, s.preceding = ground, 0
-				continue
+			s.esc(c)
+			s.state = ground
+			s.preceding = 0
+		case 9, 10, 11, 12:
+			if c >= 32 && c <= 47 {
+				s.collect = (s.collect&65535)<<8 | int(c)
+				s.state = 12
+			} else if c >= 64 && c <= 126 {
+				s.dcs = s.collect<<8 | int(c)
+				s.state = 13
+			} else if c >= 48 && c <= 63 {
+				s.state = 10
 			}
-			if c != '[' {
-				return i, u, nil
-			}
-			s.state = csiEntry
-		case csiEntry, csiParam:
+		case csiEntry, csiParam, 5, 6:
 			switch {
+			case c < 32:
+				continue
+			case c >= 32 && c <= 47:
+				s.collect = (s.collect&65535)<<8 | int(c)
+				s.state = 5
 			case (c == '?' || c == '>' || c == '=') && s.state == csiEntry:
 				s.collect = int(c)
 				s.state = csiParam
 			case c >= '0' && c <= '9':
-				n := s.params[s.length-1]
-				if n > 999999 {
-					return i, u, nil
+				v := &s.params[s.length-1]
+				if s.digitIsSub {
+					v = &s.sub[s.subLength-1]
 				}
-				s.params[s.length-1] = n*10 + int(c-'0')
+				*v = min(2147483647, max(0, *v)*10+int(c-'0'))
 				s.state = csiParam
-			case c == ';' && s.length < len(s.params):
+			case c == ':':
+				if s.subLength < 32 {
+					s.sub[s.subLength] = -1
+					s.subLength++
+					s.indices[s.length-1]++
+					s.digitIsSub = true
+				}
+				s.state = csiParam
+			case c == ';':
+				if s.length == len(s.params) {
+					continue
+				}
+				s.digitIsSub = false
+				s.indices[s.length] = s.subLength * 257
 				s.params[s.length] = 0
 				s.length++
 				s.state = csiParam
 			default:
-				if !s.dispatch(c, &u) {
-					return i, u, nil
-				}
+				s.dispatch(c, &u)
 				if len(u.Reply) > 65536 {
 					return i, u, i18n.New("engine.terminalQueryResponseLimitExceeded")
 				}
@@ -159,52 +201,20 @@ func (s *nativeScreen) consume(p []byte) (int, DisplayUpdate, error) {
 
 const maxNativeTitle = 1024
 
-// Handle only complete, bounded OSCs. On a partial string or unknown command
-// leave the parser at ESC so xterm receives the original introducer and body.
-func (s *nativeScreen) osc(p []byte, u *DisplayUpdate) int {
-	end := bytes.IndexAny(p[:min(len(p), maxNativeTitle+3)], "\a\x1b")
-	if end < 2 {
-		return 0
-	}
-	n := end + 1
-	if p[end] == 27 {
-		if n == len(p) || p[n] != '\\' {
-			return 0
-		}
-		n++
-	}
-	title := p[0] >= '0' && p[0] <= '2' && p[1] == ';'
-	if title || bytes.HasPrefix(p[:end], []byte("7;")) || bytes.HasPrefix(p[:end], []byte("133;")) {
-		for _, c := range string(p[2:end]) {
-			if c < 32 || c >= 127 && c < 160 || c == utf8.RuneError || c == 0xfeff {
-				return 0
-			}
-		}
-		// Fish reports cwd and prompt boundaries. Pinned xterm has no handlers;
-		// Tuxee reads cwd from the shell process, never from output.
-		if !title {
-			return n
-		}
-		text := string(p[2:end])
-		if p[0] != '1' {
-			s.title = text
-		}
-		if p[0] != '2' {
-			s.icon = text
-		}
-		return n
-	}
-	if end != 4 || p[0] != '1' || p[1] < '0' || p[1] > '2' || p[2] != ';' || p[3] != '?' {
-		return 0
-	}
-	color := nativePalette[256+int(p[1]-'0')]
-	if p[1] == '0' && s.fg != 0 {
-		color = s.fg
-	} else if p[1] == '1' && s.bg != 0 {
-		color = s.bg
+func (s *nativeScreen) colorReply(u *DisplayUpdate, id int) {
+	color := s.defaultColor(id)
+	if s.palette != nil {
+		color = s.palette[id]
 	}
 	const hex = "0123456789abcdef"
-	u.Reply = append(u.Reply, 27, ']', '1', p[1], ';', 'r', 'g', 'b', ':')
+	u.Reply = append(u.Reply, 27, ']')
+	if id < 256 {
+		u.Reply = append(u.Reply, '4', ';')
+	} else {
+		id -= 246
+	}
+	u.Reply = strconv.AppendInt(u.Reply, int64(id), 10)
+	u.Reply = append(u.Reply, ";rgb:"...)
 	for shift := 24; shift >= 8; shift -= 8 {
 		if shift != 24 {
 			u.Reply = append(u.Reply, '/')
@@ -213,7 +223,6 @@ func (s *nativeScreen) osc(p []byte, u *DisplayUpdate) int {
 		u.Reply = append(u.Reply, hex[v>>4], hex[v&15], hex[v>>4], hex[v&15])
 	}
 	u.Reply = append(u.Reply, 27, '\\')
-	return n
 }
 
 func (s *nativeScreen) dispatch(c byte, u *DisplayUpdate) bool {
@@ -237,23 +246,16 @@ func (s *nativeScreen) dispatch(c byte, u *DisplayUpdate) bool {
 		// xterm 6 has no modifyOtherKeys handler. These are not SGR.
 		return c == 'm' && len(p) == 2 && p[0] == 4 && p[1] <= 2
 	}
-	if s.collect == '?' && !(c == 'n' && len(p) == 1 && p[0] == 6) {
-		if len(p) != 1 || c != 'h' && c != 'l' {
-			return false
+	if s.collect == '?' && (c == 'h' || c == 'l') {
+		for _, v := range p {
+			s.mode(v, c == 'h')
 		}
-		on := c == 'h'
-		switch p[0] {
-		case 1:
-			s.cursorKeys = on
-		case 25:
-			s.hidden = !on
-		case 66:
-			s.keypad = on
-		case 2004:
-			s.paste = on
-		default:
-			return false
-		}
+		return true
+	}
+	if s.collect != 0 && !(s.collect == '?' && c == 'n') {
+		return s.privateCSI(c, p, u)
+	}
+	if s.control(c, p) {
 		return true
 	}
 	if len(p) == 1 {
@@ -272,12 +274,7 @@ func (s *nativeScreen) dispatch(c byte, u *DisplayUpdate) bool {
 		case '@', 'P', 'X':
 			return s.editChars(c, min(s.x, last), n)
 		case 'J':
-			// Rows below the native cursor are already blank. Styled erase
-			// there would violate the resize and restore invariant.
-			if p[0] != 0 || s.y+1 < s.rows && s.attr.bg&colorMask != 0 {
-				return false
-			}
-			s.eraseLine(0)
+			s.eraseDisplay(p[0])
 			return true
 		case 'K':
 			if p[0] > 2 {
@@ -311,14 +308,53 @@ func (s *nativeScreen) dispatch(c byte, u *DisplayUpdate) bool {
 	return false
 }
 
-// Do not commit any part of an SGR sequence until every parameter is known.
+// Unknown SGR attributes do not cancel the rest of the rendition.
 func (s *nativeScreen) sgr(params []int) bool {
 	a := s.attr
 	for i := 0; i < len(params); i++ {
 		p := params[i]
+		idx := s.indices[i]
+		sub := s.sub[idx>>8 : idx&255]
+		if len(sub) > 0 {
+			switch p {
+			case 4:
+				style := max(0, min(5, sub[0]))
+				if style == 0 {
+					p = 24
+				} else {
+					a.fg |= 1 << 28
+					a.bg |= 1 << 28
+					s.ext = s.ext&colorMask | uint32(style)<<26
+					continue
+				}
+			case 38, 48, 58:
+				var color uint32
+				if sub[0] == 5 && len(sub) > 1 {
+					color = 2<<24 | uint32(sub[1]&255)
+				} else if sub[0] == 2 && len(sub) >= 4 {
+					rgb := sub[len(sub)-3:]
+					color = 3<<24 | uint32(rgb[0]&255)<<16 | uint32(rgb[1]&255)<<8 | uint32(rgb[2]&255)
+				} else {
+					continue
+				}
+				switch p {
+				case 38:
+					a.fg = a.fg&^colorMask | color
+				case 48:
+					a.bg = a.bg&^colorMask | color
+				case 58:
+					s.ext = s.ext&^colorMask | color
+				}
+				continue
+			}
+		}
 		switch p {
 		case 0:
 			a = nativeStyle{}
+			s.ext = 0
+			if s.url != 0 {
+				a.bg |= 1 << 28
+			}
 		case 1:
 			a.fg |= 1 << 27
 		case 2:
@@ -332,8 +368,35 @@ func (s *nativeScreen) sgr(params []int) bool {
 			a.bg &^= 1 << 27
 		case 23:
 			a.bg &^= 1 << 26
-		case 24, 25, 28, 29, 55:
-			// Clearing attributes that would already have forced handoff.
+		case 4, 21:
+			a.fg |= 1 << 28
+			a.bg |= 1 << 28
+			s.ext = 1 << 26
+			if p == 21 {
+				s.ext = 2 << 26
+			}
+		case 5, 6:
+			a.fg |= 1 << 29
+		case 8:
+			a.fg |= 1 << 30
+		case 9:
+			a.fg |= 1 << 31
+		case 53:
+			a.bg |= 1 << 30
+		case 24:
+			a.fg &^= 1 << 28
+			s.ext = 0
+			if s.url == 0 {
+				a.bg &^= 1 << 28
+			}
+		case 25:
+			a.fg &^= 1 << 29
+		case 28:
+			a.fg &^= 1 << 30
+		case 29:
+			a.fg &^= 1 << 31
+		case 55:
+			a.bg &^= 1 << 30
 		case 27:
 			a.fg &^= 1 << 26
 		case 39:
@@ -370,8 +433,6 @@ func (s *nativeScreen) sgr(params []int) bool {
 				a.fg = a.fg&^indexedMask | 1<<24 | uint32(p-30+base)
 			case p >= 40 && p <= 47:
 				a.bg = a.bg&^indexedMask | 1<<24 | uint32(p-40+base)
-			default:
-				return false
 			}
 		}
 	}
@@ -399,9 +460,11 @@ func (s *nativeScreen) editChars(op byte, x, n int) bool {
 	row := &s.screen[s.y]
 	cells := row.cells
 	n = min(n, s.cols-x)
-	if op == '@' && n < s.cols-x && cells != nil && cells[x].char == wideTail {
-		// xterm shifts an orphan tail here, which packed rows cannot represent.
-		return false
+	orphan := op == '@' && n < s.cols-x && cells != nil && cells[x].char == wideTail
+	if orphan && x > 0 {
+		// Shifted orphan tails require full cell triples, not TXR width inference.
+		s.rich = true
+		cells[x-1] = nativeCell{nativeStyle: nativeStyle{bg: s.attr.bg & colorMask}}
 	}
 	s.x = x
 	if op == 'P' && cells == nil {
@@ -424,7 +487,13 @@ func (s *nativeScreen) editChars(op byte, x, n int) bool {
 			x = s.cols - n
 		}
 	}
-	s.blank(row, x, x+n)
+	if orphan {
+		tail := cells[x+n]
+		s.blank(row, x, x+n)
+		cells[x+n] = tail
+	} else {
+		s.blank(row, x, x+n)
+	}
 	return true
 }
 
@@ -436,7 +505,7 @@ func (s *nativeScreen) blank(row *nativeRow, start, end int) {
 		}
 		row.cells = make([]nativeCell, s.cols)
 	}
-	if start < s.cols && row.cells[start].char == wideTail {
+	if start > 0 && start < s.cols && row.cells[start].char == wideTail {
 		start--
 	}
 	if end < s.cols && row.cells[end].char == wideTail {

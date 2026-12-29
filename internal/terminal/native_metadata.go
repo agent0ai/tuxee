@@ -81,52 +81,76 @@ var nativeMetadata = sync.OnceValues(func() (metadataTemplate, [2][]byte) {
 	d["title"] = metadataField(func(s *nativeScreen) any { return s.title })
 	d["icon"] = metadataField(func(s *nativeScreen) any { return s.icon })
 	d["utf8Interim"] = metadataField(func(s *nativeScreen) any { return s.interim })
-	d["charset"].(obj)["charsets"] = metadataField(func(s *nativeScreen) any {
-		if s.asciiG0 {
-			return [1]any{nil}
+	d["charset"] = metadataField((*nativeScreen).charset)
+	d["active"] = metadataField(func(s *nativeScreen) any {
+		if s.alt != nil {
+			return "alternate"
 		}
-		return [0]any{}
+		return "normal"
 	})
-	modes := d["decModes"].(obj)
-	modes["bracketedPasteMode"] = metadataField(func(s *nativeScreen) any { return s.paste })
-	modes["applicationCursorKeys"] = metadataField(func(s *nativeScreen) any { return s.cursorKeys })
-	modes["applicationKeypad"] = metadataField(func(s *nativeScreen) any { return s.keypad })
-	attr := d["attr"].(obj)
-	attr["fg"] = metadataField(func(s *nativeScreen) any { return s.attr.fg })
-	attr["bg"] = metadataField(func(s *nativeScreen) any { return s.attr.bg })
+	d["initialized"] = metadataField(func(s *nativeScreen) any { return s.initialized })
+	d["alternate"].(obj)["lines"] = metadataField((*nativeScreen).altRows)
+	d["modes"].(obj)["insertMode"] = metadataField(func(s *nativeScreen) any { return s.insert })
+	d["decModes"] = metadataField(func(s *nativeScreen) any {
+		m := obj{"applicationCursorKeys": s.cursorKeys, "applicationKeypad": s.keypad, "bracketedPasteMode": s.paste, "origin": s.origin, "reverseWraparound": s.reverseWrap, "sendFocus": s.focus, "synchronizedOutput": s.syncOutput, "wraparound": !s.noWrap}
+		if s.cursor != "" {
+			m["cursorStyle"] = s.cursor
+			m["cursorBlink"] = s.blink
+		}
+		return m
+	})
+	d["mouse"] = metadataField(func(s *nativeScreen) any {
+		p, e := s.mouse, s.encoding
+		if p == "" {
+			p = "NONE"
+		}
+		if e == "" {
+			e = "DEFAULT"
+		}
+		return obj{"protocol": p, "encoding": e}
+	})
+	d["attr"] = metadataField(func(s *nativeScreen) any { return wireAttr{int32(s.attr.fg), int32(s.attr.bg), s.ext, s.url} })
+	d["links"] = metadataField(func(s *nativeScreen) any {
+		if s.links == nil {
+			return []nativeLink{}
+		}
+		return s.links
+	})
+	d["nextLinkId"] = metadataField(func(s *nativeScreen) any { return s.nextLink })
 	d["erase"].(obj)["bg"] = metadataField(func(s *nativeScreen) any { return s.erase })
 	parser := d["parser"].(obj)
+	parser["osc"] = metadataField((*nativeScreen).oscState)
 	parser["preceding"] = metadataField(func(s *nativeScreen) any { return s.preceding })
 	parser["state"] = metadataField(func(s *nativeScreen) any { return s.state })
 	parser["collect"] = metadataField(func(s *nativeScreen) any { return s.collect })
-	params := parser["params"].(obj)
-	params["length"] = metadataField(func(s *nativeScreen) any { return s.length })
-	params["params"] = metadataField(func(s *nativeScreen) any { return s.params })
-	for _, k := range []string{"colors", "defaults"} {
-		colors := d["palette"].(obj)[k].([]any)
-		fg, bg := colors[256], colors[257]
-		colors[256] = metadataField(func(s *nativeScreen) any {
-			if s.fg != 0 {
-				return s.fg
-			}
-			return fg
-		})
-		colors[257] = metadataField(func(s *nativeScreen) any {
-			if s.bg != 0 {
-				return s.bg
-			}
-			return bg
-		})
-	}
-	for _, buf := range []obj{normal, d["alternate"].(obj)} {
+	parser["params"] = metadataField((*nativeScreen).parameters)
+	parser["dcs"] = metadataField((*nativeScreen).dcsState)
+	defaults := d["palette"].(obj)["defaults"].([]any)
+	defaults[256] = metadataField(func(s *nativeScreen) any { return s.defaultColor(256) })
+	defaults[257] = metadataField(func(s *nativeScreen) any { return s.defaultColor(257) })
+	d["palette"].(obj)["colors"] = metadataField(func(s *nativeScreen) any {
+		if s.palette != nil {
+			return s.palette
+		}
+		p := nativePalette
+		p[256] = s.defaultColor(256)
+		p[257] = s.defaultColor(257)
+		return p
+	})
+	for i, buf := range []obj{normal, d["alternate"].(obj)} {
 		buf["tabs"] = metadataField(func(s *nativeScreen) any { return tabs[(s.tabCols-1)/8] })
-		buf["geometry"].(obj)["scrollBottom"] = metadataField(func(s *nativeScreen) any { return s.rows - 1 })
+		buf["geometry"] = metadataField(func(s *nativeScreen) any { return s.geometry(i == 1) })
+		buf["savedAttrs"] = metadataField(func(s *nativeScreen) any {
+			b := &s.nativeBuffer
+			if i == 1 {
+				b = s.alt
+			}
+			if b == nil {
+				return wireAttr{}
+			}
+			return wireAttr{Fg: int32(b.saved.fg), Bg: int32(b.saved.bg)}
+		})
 	}
-	g := normal["geometry"].(obj)
-	g["x"] = metadataField(func(s *nativeScreen) any { return s.x })
-	g["y"] = metadataField(func(s *nativeScreen) any { return s.y })
-	g["ybase"] = metadataField(func(s *nativeScreen) any { return s.used })
-	g["ydisp"] = g["ybase"]
 	m := metadataTemplate{{}}
 	m.compile(d)
 	// The normal lines are streamed last, independently of metadata.
@@ -155,6 +179,9 @@ func (s *nativeScreen) envelope(checkpoint bool) (prefix, suffix []byte, err err
 		suffix = archives[0]
 		if s.hidden {
 			suffix = archives[1]
+		}
+		if s.Full || s.Leaving || s.Boundary != nil || s.Column != 0 || len(s.History)+len(s.Alternate) != 0 {
+			suffix = s.archiveSuffix()
 		}
 	} else {
 		suffix = []byte(`]}}`)

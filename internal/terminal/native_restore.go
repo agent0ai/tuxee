@@ -12,6 +12,12 @@ import (
 // Compare the entire envelope, including archive and palette, before loading
 // cells. Never install a partially decoded buffer.
 func restoreNative(data []byte) *nativeScreen {
+	if s := restoreSimple(data); s != nil {
+		return s
+	}
+	return restoreRich(data)
+}
+func restoreSimple(data []byte) *nativeScreen {
 	const marker = `"lines":[{"wrapped":`
 	cut := bytes.Index(data[:min(len(data), 32768)], []byte(marker))
 	if cut < 0 {
@@ -170,7 +176,7 @@ func restoreNative(data []byte) *nativeScreen {
 				}
 				wide = width == 2
 			}
-			scratch[j] = nativeCell{c, style}
+			scratch[j] = nativeCell{c, style, nil}
 		}
 		if wide || !input.take(`],"combined":{},"extended":{}}`) {
 			return nil

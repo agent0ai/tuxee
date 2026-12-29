@@ -7,23 +7,25 @@ import (
 	"io"
 	"sort"
 	"strconv"
-	"strings"
 	"time"
 	"tuxee/internal/i18n"
-
-	"github.com/dop251/goja"
 )
 
-// The native path owns the normal buffer until an operation requires the full
-// xterm interpreter. It only consumes bytes it can represent exactly, including
-// parser state between CSI parameters. The checkpoint remains xterm version 1.
-type nativeScreen struct {
-	cols, rows, x, y                  int
-	tabCols                           int
-	interim                           [3]byte
+// Both screens share one parser and rendition. Only the normal buffer has history.
+type nativeBuffer struct {
+	x, y, top, bottom, savedX, savedY int
+	saved                             nativeStyle
 	screen                            []nativeRow
 	history                           []historyBlock
 	first, used                       int
+}
+type nativeScreen struct {
+	nativeBuffer
+	normal              *nativeBuffer
+	cols, rows, tabCols int
+	nativeModes
+	transcript
+	interim                           [3]byte
 	attr                              nativeStyle
 	erase                             uint32
 	state, collect, preceding, length int
@@ -37,6 +39,7 @@ type nativeStyle struct{ fg, bg uint32 }
 type nativeCell struct {
 	char rune // code point, or wideTail for the second half of a wide cell
 	nativeStyle
+	extra *cellExtra
 }
 type nativeRow struct {
 	wrapped bool
@@ -45,7 +48,7 @@ type nativeRow struct {
 }
 
 func newNativeScreen(cols, rows int) *nativeScreen {
-	return &nativeScreen{tabCols: cols, cols: cols, rows: rows, screen: make([]nativeRow, rows), length: 1}
+	return &nativeScreen{nativeBuffer: nativeBuffer{screen: make([]nativeRow, rows), bottom: rows - 1}, tabCols: cols, cols: cols, rows: rows, length: 1, nativeModes: nativeModes{nextLink: 1}}
 }
 
 func (s *nativeScreen) limit() int { return min(5000, 512000/s.cols-s.rows) }
@@ -63,6 +66,7 @@ const (
 const blockRows = 64
 
 type historyBlock struct {
+	extras  map[int]map[int]*cellExtra
 	shared  bool // Published prefixes stay immutable through ring rollover.
 	data    []byte
 	offsets [blockRows + 1]uint32
@@ -80,11 +84,23 @@ func (s *nativeScreen) storeRow(i int, row nativeRow) {
 	block := &s.history[pos/blockRows]
 	j := pos % blockRows
 	if j == 0 {
+		block.extras = nil
 		if block.shared {
 			block.data = nil
 			block.shared = false
 		} else {
 			block.data = block.data[:0]
+		}
+	}
+	for x, c := range row.cells {
+		if c.extra != nil {
+			if block.extras == nil {
+				block.extras = make(map[int]map[int]*cellExtra)
+			}
+			if block.extras[j] == nil {
+				block.extras[j] = make(map[int]*cellExtra)
+			}
+			block.extras[j][x] = c.extra
 		}
 	}
 	block.data = appendPackedRow(block.data, row)
@@ -235,7 +251,7 @@ func (r nativeRow) unpack(dst []nativeCell) []nativeCell {
 			p = p[n:]
 			c = rune(v)
 		}
-		dst[i] = nativeCell{c, style}
+		dst[i] = nativeCell{c, style, nil}
 		i++
 	}
 	clear(dst[i:])
@@ -255,80 +271,43 @@ func (s *nativeScreen) row(i int) nativeRow {
 	if i < s.used {
 		data, _ := s.historySpan(i)
 		header := binary.LittleEndian.Uint16(data)
-		return nativeRow{wrapped: header&0x8000 != 0, packed: data[2 : 2+int(header&0x7fff)]}
+		r := nativeRow{wrapped: header&0x8000 != 0, packed: data[2 : 2+int(header&0x7fff)]}
+		pos := s.historyIndex(i)
+		if extra := s.history[pos/blockRows].extras[pos%blockRows]; extra != nil {
+			r.cells = r.unpack(make([]nativeCell, s.cols))
+			r.packed = nil
+			for x, v := range extra {
+				r.cells[x].extra = v
+			}
+		}
+		return r
 	}
 	return s.screen[i-s.used]
 }
 
-// xterm changes the scrollback limit before resizing the viewport. Keep
-// unwrapped lines native when they fit; leave logical-line reflow to xterm.
-// Build the replacement separately so fallback always sees the old geometry.
-func (s *nativeScreen) resize(cols, rows int) bool {
-	if cols == s.cols && rows == s.rows {
-		return true
-	}
-	if !validSize(cols, rows) {
-		return false
-	}
-	next := *s
-	next.cols, next.rows = cols, rows
-	next.tabCols = max(s.tabCols, cols) // xterm retains old stops on shrink
-	next.x = min(s.x, cols-1)
-	cursor := s.used + s.y
-	start := max(0, s.used-next.limit(), cursor+1-rows-next.limit())
-	next.used = max(0, cursor+1-rows-start)
-	next.y = cursor - start - next.used
-	next.first = 0
-	next.history = nil
-	next.screen = make([]nativeRow, rows)
-	scratch := make([]nativeCell, s.cols)
-	for i := start; i <= cursor; i++ {
-		row := s.row(i)
-		if cols != s.cols && row.wrapped {
-			return false
-		}
-		if cols >= s.cols && i < min(s.used, start+next.used) {
-			next.storeRow(i-start, row)
-			continue
-		}
-		if i-start >= next.used && row.cells == nil && len(row.packed) == 0 && !row.wrapped {
-			continue
-		}
-		cells := row.unpack(scratch)
-		if cols < s.cols {
-			for _, c := range cells[cols:] {
-				if c != (nativeCell{}) {
-					return false
-				}
-			}
-			cells = cells[:cols]
-		}
-		if i-start < next.used {
-			next.storeRow(i-start, nativeRow{wrapped: row.wrapped, cells: cells})
-		} else {
-			dst := make([]nativeCell, cols)
-			copy(dst, cells)
-			next.screen[i-start-next.used] = nativeRow{wrapped: row.wrapped, cells: dst}
-		}
-	}
-	*s = next
-	return true
-}
-
 func (s *nativeScreen) down(wrap bool) {
-	if s.y+1 < s.rows {
+	if s.y != s.bottom {
+		if s.y+1 >= s.rows {
+			return
+		}
 		s.y++
 		s.screen[s.y].wrapped = wrap
 		return
 	}
-	old := s.screen[0]
-	s.storeRow(s.used, old)
-	if s.used < s.limit() {
-		s.used++
-	} else {
-		s.first = s.historyIndex(1)
+	old := s.screen[s.top]
+	if s.top == 0 && s.normal == nil {
+		s.storeRow(s.used, old)
+		if s.used < s.limit() {
+			s.used++
+		} else {
+			s.first = s.historyIndex(1)
+			s.trimMarkers(1)
+		}
 	}
-	copy(s.screen, s.screen[1:])
+	if s.normal != nil && s.top == 0 {
+		s.trimMarkers(1)
+	}
+	copy(s.screen[s.top:s.bottom], s.screen[s.top+1:])
 	s.erase = s.attr.bg & colorMask
 	clear(old.cells)
 	if s.erase != 0 {
@@ -345,6 +324,16 @@ func (s *nativeScreen) down(wrap bool) {
 const wideTail = 0x110000
 
 func (s *nativeScreen) print(c rune, width int) {
+	if width == 0 {
+		s.combine(c)
+		return
+	}
+	if s.noWrap && s.x+width > s.cols {
+		s.x = s.cols - 1
+		if width == 2 {
+			return
+		}
+	}
 	row := &s.screen[s.y]
 	if row.cells != nil && s.x > 0 && s.x < s.cols && row.cells[s.x].char == wideTail {
 		row.cells[s.x-1] = nativeCell{nativeStyle: s.attr}
@@ -363,10 +352,21 @@ func (s *nativeScreen) print(c rune, width int) {
 	if row.cells == nil {
 		row.cells = make([]nativeCell, s.cols)
 	}
-	row.cells[s.x] = nativeCell{c, s.attr}
+	if s.insert {
+		s.editChars('@', s.x, width)
+	}
+	var extra *cellExtra
+	if s.attr.bg&(1<<28) != 0 {
+		extra = &cellExtra{Ext: s.ext, URL: s.url}
+		s.rich = true
+	}
+	if (s.attr.fg|s.attr.bg)>>28 != 0 {
+		s.rich = true
+	}
+	row.cells[s.x] = nativeCell{c, s.attr, extra}
 	s.x++
 	if width == 2 {
-		row.cells[s.x] = nativeCell{wideTail, s.attr}
+		row.cells[s.x] = nativeCell{wideTail, s.attr, extra}
 		s.x++
 	}
 	if s.x < s.cols && row.cells[s.x].char == wideTail {
@@ -426,40 +426,24 @@ func (s *nativeScreen) background(bg, fg string) error {
 		s.fg = f
 	}
 	s.bg = b
+	if s.palette != nil {
+		s.palette[257] = s.defaultColor(257)
+		if fg != "" {
+			s.palette[256] = s.fg
+		}
+	}
 	return nil
 }
 
-// A live handoff has trusted cells already. Fill xterm's final typed arrays
-// synchronously on its event loop instead of parsing a multi-MiB JSON array.
-// External checkpoints never enter this path.
-func (s *nativeScreen) transfer(next *Engine) error {
-	prefix, suffix, err := s.envelope(true)
-	if err != nil {
-		return err
-	}
-	scratch := make([]nativeCell, s.cols)
-	fill := func(index int, array goja.Value) (bool, error) {
-		dst, ok := array.Export().([]uint32)
-		if !ok || len(dst) != 3*s.cols || index < 0 || index >= s.used+s.rows {
-			return false, i18n.New("engine.invalidTerminalLine")
-		}
-		row := s.row(index)
-		cells := row.unpack(scratch)
-		for j, c := range cells {
-			dst[3*j], dst[3*j+1], dst[3*j+2] = cellContent(cells, j), c.fg, c.bg
-		}
-		return row.wrapped, nil
-	}
-	_, err = next.call("restore", string(append(prefix, suffix...)), fill)
-	return err
-}
-
 func cellContent(cells []nativeCell, j int) uint32 {
+	if cells[j].extra != nil && cells[j].extra.Text != "" {
+		return uint32(1<<21 | nativeWidth(cells[j].char)<<22)
+	}
 	if cells[j].char == wideTail {
 		return 0
 	}
 	content := 1<<22 + uint32(cells[j].char)
-	if j+1 < len(cells) && cells[j+1].char == wideTail {
+	if cells[j].char != 0 && j+1 < len(cells) && cells[j+1].char == wideTail {
 		content += 1 << 22
 	}
 	return content
@@ -470,6 +454,7 @@ func (s *nativeScreen) snapshot(checkpoint bool) (json.RawMessage, error) {
 }
 
 func (s *nativeScreen) appendSnapshot(w io.Writer, header []byte, checkpoint bool) (json.RawMessage, error) {
+	s = s.primary()
 	prefix, suffix, err := s.envelope(checkpoint)
 	if err != nil {
 		return nil, err
@@ -517,64 +502,12 @@ func (s *nativeScreen) appendSnapshot(w io.Writer, header []byte, checkpoint boo
 				out = strconv.AppendUint(out, uint64(c.bg), 10)
 			}
 		}
-		out = append(out, `],"combined":{},"extended":{}}`...)
+		out = appendExtras(out, cells)
 	}
 	if written+len(out)+len(suffix)-len(header) > MaxSnapshotBytes {
 		return nil, i18n.New("backend.terminal.terminalSnapshotExceedsItsByteLimit")
 	}
 	return append(out, suffix...), nil
-}
-
-func (s *nativeScreen) archiveText() string {
-	end := s.used + s.y
-	last := s.screen[s.y]
-	if s.x > 0 {
-		end++
-	} else {
-		for _, c := range last.cells {
-			if c.char != 0 {
-				end++
-				break
-			}
-		}
-	}
-	start := max(0, end-min(5000, 512000/s.cols))
-	var b strings.Builder
-	scratch := make([]nativeCell, s.cols)
-	// Match the recorder's initial boundary: a blank prefix immediately
-	// followed by a wrapped line contributes no logical columns.
-	if start == 0 {
-		for start+1 < end && s.row(start+1).wrapped {
-			blank := true
-			for _, c := range s.row(start).unpack(scratch) {
-				if c.char != 0 {
-					blank = false
-					break
-				}
-			}
-			if !blank {
-				break
-			}
-			start++
-		}
-	}
-	b.Grow((end - start) * (s.cols + 1))
-	for i := start; i < end; i++ {
-		if i > start {
-			b.WriteByte('\n')
-		}
-		for _, c := range s.row(i).unpack(scratch) {
-			if c.char == wideTail {
-				continue
-			}
-			if c.char == 0 {
-				b.WriteByte(' ')
-			} else {
-				b.WriteRune(c.char)
-			}
-		}
-	}
-	return b.String()
 }
 
 func (s *nativeScreen) archive() (string, error) {

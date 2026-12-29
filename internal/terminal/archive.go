@@ -140,9 +140,9 @@ func (s *Session) watchArchive() {
 				s.mu.Unlock()
 				continue
 			}
-			// Only the interpreter has fullscreen samples. Don't append a
+			// Sample both alternate and normal fullscreen visits. Don't append a
 			// no-op to the journal or synchronously drain a replay backlog.
-			if s.engine.native == nil {
+			if s.engine.native == nil || s.engine.native.fullscreen() {
 				if s.keeper == nil {
 					_, _ = s.engine.call("sampleArchive")
 				} else if s.archiveDirty {

@@ -66,25 +66,19 @@ func exportRows(lines []*goja.Object) ([]interpreterRow, error) {
 }
 
 func NewEngine(cols, rows int) (*Engine, error) {
-	if !validSize(cols, rows) {
-		return newInterpreter(cols, rows)
+	if err := ValidateSize(cols, rows); err != nil {
+		return nil, err
 	}
 	return &Engine{native: newNativeScreen(cols, rows)}, nil
 }
 
-// Transfer state only after the reference interpreter accepts it. Never replay
-// PTY bytes before the handoff point: those queries have already been answered.
-func (e *Engine) handoff(data json.RawMessage) error {
-	n := e.native
-	next, err := newInterpreter(n.cols, n.rows)
+// Only legacy checkpoints outside the native schema may start Goja.
+func (e *Engine) restoreLegacy(data json.RawMessage) error {
+	next, err := newInterpreter(e.native.cols, e.native.rows)
 	if err != nil {
 		return err
 	}
-	if data == nil {
-		err = n.transfer(next)
-	} else {
-		err = next.Restore(data)
-	}
+	err = next.Restore(data)
 	if err != nil {
 		next.Close()
 		return err
@@ -145,6 +139,7 @@ func (e *Engine) call(name string, args ...any) (string, error) {
 		case "archive":
 			return e.native.archive()
 		case "sampleArchive":
+			e.native.sample()
 			return "", nil
 		}
 	}
@@ -208,27 +203,15 @@ func (e *Engine) Apply(data []byte, cols, rows int) (DisplayUpdate, error) {
 	e.outputBytes.Add(uint64(len(data)))
 	if e.native != nil {
 		e.cached = nil
-		var update DisplayUpdate
-		if cols == 0 || e.native.resize(cols, rows) {
-			used, u, err := e.native.consume(data)
-			if err != nil || used == len(data) {
-				return u, err
+		if cols != 0 {
+			if err := ValidateSize(cols, rows); err != nil {
+				return DisplayUpdate{}, err
 			}
-			data = data[used:]
-			update = u
-			cols, rows = 0, 0
+			e.native.resize(cols, rows)
 		}
-		if err := e.handoff(nil); err != nil {
-			return DisplayUpdate{}, err
-		}
-		tail, err := decodeUpdate(e.call("apply", data, cols, rows))
-		if len(update.Reply) != 0 {
-			tail.Reply = append(update.Reply, tail.Reply...)
-			if len(tail.Reply) > 65536 {
-				return DisplayUpdate{}, i18n.New("engine.terminalQueryResponseLimitExceeded")
-			}
-		}
-		return tail, err
+		_, u, err := e.native.consume(data)
+		u.Synchronized = e.native.syncOutput
+		return u, err
 	}
 	if data == nil {
 		data = []byte{}
@@ -238,6 +221,8 @@ func (e *Engine) Apply(data []byte, cols, rows int) (DisplayUpdate, error) {
 
 func (e *Engine) Flush() (DisplayUpdate, error) {
 	if e.native != nil {
+		e.cached = nil
+		e.native.syncOutput = false
 		return DisplayUpdate{}, nil
 	}
 	return decodeUpdate(e.call("flush"))
@@ -353,6 +338,10 @@ func (e *Engine) writeInterpreter(w io.Writer, operation string) error {
 }
 
 func (e *Engine) Restore(data json.RawMessage) error {
+	return e.restore(data, true)
+}
+
+func (e *Engine) restore(data json.RawMessage, allowLegacy bool) error {
 	e.outputBytes.Store(uint64(len(data)))
 	if len(data) > MaxSnapshotBytes {
 		return i18n.New("backend.terminal.terminalSnapshotExceedsItsByteLimit")
@@ -363,10 +352,13 @@ func (e *Engine) Restore(data json.RawMessage) error {
 			e.cached = nil
 			return nil
 		}
+		if !allowLegacy {
+			return errors.New("invalid native terminal checkpoint")
+		}
 		if data == nil {
 			data = json.RawMessage{}
 		}
-		return e.handoff(data)
+		return e.restoreLegacy(data)
 	}
 	if meta, rows := splitCheckpointCells(data); rows != nil {
 		decode := func(i int, target goja.Value) bool {

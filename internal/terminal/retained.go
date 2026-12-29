@@ -25,6 +25,7 @@ const sampleRecord = 6
 const flushRecord = 7
 
 type retainedState struct {
+	Native         bool            `json:"native,omitempty"`
 	Version        int             `json:"version"`
 	Info           Info            `json:"info"`
 	Background     string          `json:"background"`
@@ -84,7 +85,7 @@ func decodeRetained(data []byte) (retainedState, error) {
 
 // The guardian swaps the sealed snapshot and journal cursor in one operation.
 func (s *Session) retainLocked() error {
-	state := retainedState{Version: 1, Info: s.info, Background: s.background, Foreground: s.foreground, Used: s.used, ShellDirectory: s.shellDirectory}
+	state := retainedState{Native: s.engine.native != nil, Version: 1, Info: s.info, Background: s.background, Foreground: s.foreground, Used: s.used, ShellDirectory: s.shellDirectory}
 	err := s.keeper.CommitWith(s.offset, func(w io.Writer) error { return state.write(w, s.engine) })
 	if err == nil {
 		s.stopRotationRetryLocked()
@@ -140,7 +141,7 @@ func (s *Session) applyRetainedLocked(record keeper.Record) error {
 			}
 		}
 		if err == nil {
-			s.broadcastLocked(Event{Type: "data", Data: record.Data, HistorySafe: s.engine.native != nil})
+			s.broadcastLocked(Event{Type: "data", Data: record.Data, HistorySafe: s.engine.native != nil && !s.engine.native.unsafeHistory})
 		}
 	case keeper.Resize:
 		if len(record.Data) != 4 {
@@ -241,7 +242,14 @@ func (s *Session) readRetained() {
 			log.Printf("retained terminal %s: %v", s.info.ID, err)
 			s.broadcastLocked(Event{Type: "error", Message: err.Error(), Text: i18n.Describe(err)})
 		}
+		var pause func()
+		if err == nil && record.Kind == keeper.Output {
+			pause = s.outputPauseLocked()
+		}
 		s.mu.Unlock()
+		if pause != nil {
+			pause()
+		}
 		if err != nil {
 			s.close(false)
 			return
@@ -316,7 +324,7 @@ func (m *Manager) adoptSessionLocked(user identity.User, record files.TerminalRe
 	if err != nil {
 		return err
 	}
-	if err = engine.Restore(state.Engine); err != nil {
+	if err = engine.restore(state.Engine, !state.Native); err != nil {
 		engine.Close()
 		return err
 	}

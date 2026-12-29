@@ -500,6 +500,26 @@ finally: termios.tcsetattr(0,termios.TCSANOW,old)
     await input('q'); await idle();
     console.log('PASS real PTY resize reconstructs in the background beyond one second, preserving the old frame and scrollbar until completion');
 
+    // A fast producer can outrun the live queue even on a healthy local connection.
+    const burstConnections = connections;
+    const replay = `import os,signal
+signals={signal.SIGWINCH}
+signal.pthread_sigmask(signal.SIG_BLOCK,signals)
+print('READY_'+'REPLAY',flush=True)
+for i in range(2):
+ signal.sigwait(signals)
+ line='\\033[38;2;80;150;225m'+'message '*9+'\\033[0m\\n'
+ print('\\033[2J\\033[3J\\033[H'+line*36000+'╭──╮\\n│❯ │\\n╰──╯\\nREPLAY_%d'%i,flush=True)`;
+    await input(`python3 -c "import base64;exec(base64.b64decode('${Buffer.from(replay).toString('base64')}'))"\n`);
+    await page.waitForFunction(() => document.querySelector('.xterm-rows').textContent.includes('READY_REPLAY'));
+    for (const [i, width] of [900, 680].entries()) {
+        await page.locator('#terminal').evaluate((node, w) => node.style.width = `${w}px`, width);
+        await page.waitForFunction(i => document.querySelector('.xterm-rows').textContent.includes(`REPLAY_${i}`), i);
+        assert.ok(await page.evaluate(() => document.querySelector('.xterm-rows').textContent.includes('│❯ │')));
+        await idle();
+    }
+    assert.equal(connections, burstConnections, 'multi-megabyte SIGWINCH redraws must not reconnect');
+
     for(const malformed of [Buffer.alloc(3),JSON.stringify({type:'resize',columns:999,rows:24,sequence:2}),JSON.stringify({type:'mystery'}),JSON.stringify({type:'ack'}),JSON.stringify({type:'exit',sequence:Number.MAX_SAFE_INTEGER+1}),JSON.stringify({type:'closed'})]) {
         const before=connections; client.send(malformed);
         await page.locator('#terminal[data-state=disconnected]').waitFor();
@@ -509,7 +529,9 @@ finally: termios.tcsetattr(0,termios.TCSANOW,old)
     assert.equal((await (await api(`/terminals/${info.id}`)).json()).pid,info.pid);
     assert.deepEqual(errors,[]);
     console.log('PASS malformed output disconnects only its view and recovers the same shell');
-    await input("seq -f 'HISTORY_%04g' 1 2000; printf 'HISTORY_%s\\n' END\n");
+    // A combined cell explicitly exercises large JSON recovery, independent
+    // of whether any preceding program still has rich cells on screen.
+    await input("printf 'e\u0301\\n'; seq -f 'HISTORY_%04g' 1 2000; printf 'HISTORY_%s\\n' END\n");
     await page.waitForFunction(()=>[...Array(view.term.buffer.active.length)].some((_,i)=>view.term.buffer.active.getLine(i).translateToString().includes('HISTORY_END')), null, { timeout: 120000 });
     await idle();
     client.close({code:4000}); upstream.close({code:4000});

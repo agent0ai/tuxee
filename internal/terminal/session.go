@@ -143,6 +143,7 @@ type Attachment struct {
 	Events          chan Event
 	Done            chan struct{}
 	queued          int
+	drained         chan struct{}
 	closed          bool
 	releaseSnapshot func()
 }
@@ -509,7 +510,7 @@ func (s *Session) AttachDisplay(ctx context.Context, viewer string, rowsMode str
 	}
 	a := &Attachment{session: s, ID: newID(), viewer: viewer, Events: make(chan Event, 512), Done: make(chan struct{})}
 	event := Event{Type: "snapshot", Display: s.Display.State()}
-	if (rowsMode == "1" || rowsMode == "2" || rowsMode == "3") && s.engine.native != nil {
+	if (rowsMode == "1" || rowsMode == "2" || rowsMode == "3") && s.engine.native != nil && s.engine.native.packable() {
 		event.HistoryRows = s.engine.native.used
 		if rowsMode == "3" && event.HistoryRows >= 256 {
 			event.History = &PackedHistory{}
@@ -571,6 +572,17 @@ func (a *Attachment) Release(event Event) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	a.queued -= event.Bytes()
+	if a.drained != nil {
+		if a.queued <= 512<<10 && len(a.Events) <= 256 {
+			close(a.drained)
+			a.drained = nil
+		} else {
+			select {
+			case a.drained <- struct{}{}:
+			default:
+			}
+		}
+	}
 	if event.Type == "snapshot" && event.HistoryRows == 0 {
 		a.releaseSnapshot()
 	}
@@ -686,6 +698,43 @@ func (a *Attachment) Resize(cols, rows int) error {
 	s.syncDisplayLocked(update)
 	return nil
 }
+
+// A native producer can fill the live queue faster than a healthy browser
+// can acknowledge one redraw. Give the controller a bounded drain window;
+// do not wait under the session lock, on observers or during journal replay.
+func (s *Session) outputPauseLocked() func() {
+	a := s.views[s.controller]
+	if a == nil || a.queued < 768<<10 && len(a.Events) < 384 || a.drained != nil {
+		return nil
+	}
+	a.drained = make(chan struct{}, 1)
+	progress := a.drained
+	return func() {
+		// A busy renderer or high RTT can take several ACK windows to
+		// reach low water. Stop waiting on a stall or at the hard deadline.
+		idle := time.NewTimer(time.Second)
+		defer idle.Stop()
+		deadline := time.After(2 * time.Second)
+		for {
+			select {
+			case _, ok := <-progress:
+				if !ok {
+					return
+				}
+				idle.Reset(time.Second)
+			case <-a.Done:
+				return
+			case <-s.done:
+				return
+			case <-idle.C:
+				return
+			case <-deadline:
+				return
+			}
+		}
+	}
+}
+
 func (s *Session) sendLocked(a *Attachment, event Event) {
 	if a.closed {
 		return
@@ -764,9 +813,13 @@ func (s *Session) readOutput() {
 					return
 				}
 			}
-			s.broadcastLocked(Event{Type: "data", Data: data, HistorySafe: s.engine.native != nil})
+			s.broadcastLocked(Event{Type: "data", Data: data, HistorySafe: s.engine.native != nil && !s.engine.native.unsafeHistory})
 			s.syncDisplayLocked(update)
+			pause := s.outputPauseLocked()
 			s.mu.Unlock()
+			if pause != nil {
+				pause()
+			}
 		}
 		if err != nil {
 			s.mu.Lock()
