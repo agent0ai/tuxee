@@ -258,6 +258,7 @@ func (m *Manager) Create(user identity.User, directory, name string, columns, ro
 		}
 	}()
 	cmd.Dir = directory
+	cmd.Env = append(cmd.Env, "COLORTERM=truecolor")
 	cmd.Env = append(cmd.Env, languageEnvironment(language, installedLocales())...)
 	cmd.Env = append(cmd.Env, audioEnv...)
 	if display != nil {

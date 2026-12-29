@@ -41,7 +41,7 @@ func TestTerminalChildLanguage(t *testing.T) {
 	manager := NewManager()
 	defer manager.Close()
 	// A real child program sees the same preferences as a GUI launched from this shell.
-	command := `python3 -c 'import json,os;json.dump({k:os.environ.get(k) for k in ["LANG","LC_MESSAGES","LANGUAGE","LC_ALL","LC_NUMERIC","LC_TIME"]},open("language.json","w"))'; exec sleep 30`
+	command := `python3 -c 'import json,os;json.dump({k:os.environ.get(k) for k in ["TERM","COLORTERM","LANG","LC_MESSAGES","LANGUAGE","LC_ALL","LC_NUMERIC","LC_TIME"]},open("language.json","w"))'; exec sleep 30`
 	session, err := manager.Create(user, dir, "language", 80, 24, command, "", "", "/bin/sh", false, "cs")
 	if err != nil {
 		t.Fatal(err)
@@ -63,6 +63,9 @@ func TestTerminalChildLanguage(t *testing.T) {
 	var values map[string]*string
 	if err := json.Unmarshal(data, &values); err != nil {
 		t.Fatal(err)
+	}
+	if values["TERM"] == nil || *values["TERM"] != "xterm-256color" || values["COLORTERM"] == nil || *values["COLORTERM"] != "truecolor" {
+		t.Fatal(string(data))
 	}
 	if values["LANG"] == nil || *values["LANG"] != "C.UTF-8" || values["LANGUAGE"] == nil || *values["LANGUAGE"] != "cs:en" || values["LC_MESSAGES"] == nil {
 		t.Fatal(string(data))
