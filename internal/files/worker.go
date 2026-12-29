@@ -24,6 +24,8 @@ import (
 )
 
 type Request struct {
+	Protection *security.LoginProtection `json:"protection,omitempty"`
+
 	Notice      *Notification   `json:"notification,omitempty"`
 	Replacement string          `json:"replacement,omitempty"`
 	EditorID    string          `json:"editorId,omitempty"`

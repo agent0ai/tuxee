@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os/exec"
 	"os/user"
 	"strconv"
@@ -36,8 +37,10 @@ func Lookup(name string) (User, error) {
 func LookupAccount(name string) (User, error) {
 	var result User
 	account, err := user.Lookup(name)
-	if err != nil {
+	if _, missing := err.(user.UnknownUserError); missing {
 		return result, i18n.New("backend.identity.accountNotFound")
+	} else if err != nil {
+		return result, i18n.Wrap("backend.identity.invalidUsernamePasswordOrAccountPolicy", err, nil)
 	}
 	uid, err := strconv.ParseUint(account.Uid, 10, 32)
 	if err != nil {
@@ -62,6 +65,11 @@ func LookupAccount(name string) (User, error) {
 	return result, nil
 }
 
+// Keep account policy denials distinct for private auditing only.
+var ErrAccountPolicy = errors.New("PAM account policy denied login")
+
+const AccountPolicyExit = 3
+
 func Authenticate(ctx context.Context, service, name string, password []byte) (User, error) {
 	defer clear(password)
 	request, err := json.Marshal(authRequest{Service: service, Username: name, Password: password})
@@ -75,6 +83,9 @@ func Authenticate(ctx context.Context, service, name string, password []byte) (U
 	cmd.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LANG=C.UTF-8"}
 	cmd.Stdin = bytes.NewReader(request)
 	if err = cmd.Run(); err != nil {
+		if cmd.ProcessState != nil && cmd.ProcessState.ExitCode() == AccountPolicyExit {
+			return User{}, i18n.Wrap("backend.identity.invalidUsernamePasswordOrAccountPolicy", ErrAccountPolicy, nil)
+		}
 		return User{}, i18n.New("backend.identity.invalidUsernamePasswordOrAccountPolicy")
 	}
 	return Lookup(name)

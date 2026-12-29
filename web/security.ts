@@ -3,6 +3,10 @@ import { t, errorText, formatDateTime } from './i18n';
 import './security.css';
 
 type Factor = { enabled: boolean; recoveryRemaining: number; recoveryCodes?: string[] };
+type Protection = {
+    passwordAttempts: number; challengeAttempts: number; challengeMinutes: number; factorFailures: number; cooldownMinutes: number;
+    dummyChallenges: boolean; showTimeouts: boolean;
+};
 type Network = { allowedNetworks: string[]; trustedProxies: string[] };
 type Warning = {
     shown: () => boolean;
@@ -20,7 +24,7 @@ type ActiveLogin = { id: string; created: string; expires?: string; ip: string; 
 type LoginEvent = { time: string; name: string; ip?: string; agent?: string; detail?: string };
 type History = { history?: LoginEvent[]; historyDays?: number; historyTotals?: Record<string, number>; historyTruncated?: boolean; historyVersion?: string };
 type Logins = History & { logins?: ActiveLogin[]; logs?: string };
-type Status = { user: Factor; canAdmin: boolean; clientIP: string; network?: Network; networkRecoveryCommand?: string; logs?: string; globalLogs?: string; logins?: ActiveLogin[]; inactivityMinutes: number } & History;
+type Status = { user: Factor; canAdmin: boolean; clientIP: string; protection?: Protection; protectionDefaults?: Protection; protectionMaxima?: Protection; network?: Network; networkRecoveryCommand?: string; logs?: string; globalLogs?: string; logins?: ActiveLogin[]; inactivityMinutes: number } & History;
 
 // A short product and system name; the full user agent stays in the tooltip.
 function browserName(agent: string) {
@@ -426,8 +430,61 @@ export async function openSecurity(warning: Warning, resume = true) {
         const configure = stateButton(button('', undefined, editNetwork, 'security-action security-network-button'),
             t(enabled ? 'security.networkFilterEnabled' : 'security.networkFilterDisabled'), enabled ? 'CircleCheck' : 'CircleAlert', enabled ? 'on' : '');
         panel.replaceChildren(section(t('security.networkFilter'), configure));
+        if (status.protection) {
+            const settings = stateButton(button('', undefined, editProtection, 'security-action security-protection-button'), t('app.settings'), 'ShieldCheck');
+            panel.append(section(t('security.loginProtection'), settings));
+        }
         if (status.globalLogs) panel.append(logsSection(status.globalLogs));
         dialog.setFooter();
+    }
+    function editProtection() {
+        const step = el('div', 'security-settings security-protection');
+        const view = modal(t('security.loginProtection'), step);
+        const scope = new AbortController(), signal = scope.signal;
+        view.dialog.addEventListener('close', () => scope.abort(), { once: true });
+        dialog.dialog.addEventListener('close', view.close, { once: true, signal });
+        const draft = { ...status.protection! };
+        const body = form(t('common.save'), async () => {
+            status.protection = await api<Protection>('/security/protection', 'PUT', draft, signal);
+            view.close();
+        }, step, view, signal);
+        function number(name: Exclude<keyof Protection, 'dummyChallenges' | 'showTimeouts'>, label: string) {
+            const input = el('input');
+            input.type = 'number'; input.name = name; input.required = true; input.min = '1';
+            input.max = String(status.protectionMaxima![name]); input.value = String(draft[name]);
+            input.oninput = () => { draft[name] = input.valueAsNumber; };
+            const row = el('label', 'security-limit');
+            row.append(el('span', '', label), input);
+            return row;
+        }
+        function toggle(name: 'dummyChallenges' | 'showTimeouts', text: HTMLElement) {
+            const row = el('label', 'settings-switch'), input = el('input');
+            input.type = 'checkbox'; input.setAttribute('role', 'switch'); input.name = name; input.checked = draft[name];
+            input.onchange = () => { draft[name] = input.checked; updateTimeoutLabel(); };
+            row.append(text, input);
+            return row;
+        }
+        const timeoutLabel = el('span');
+        function updateTimeoutLabel() {
+            timeoutLabel.textContent = t(draft.dummyChallenges ? 'security.showIPTimeouts' : 'security.showTimeouts');
+        }
+        const fields = el('div');
+        function render() {
+            updateTimeoutLabel();
+            fields.replaceChildren(
+                section(t('security.logins'),
+                    number('passwordAttempts', t('security.passwordAttempts')),
+                    toggle('dummyChallenges', el('span', '', t('security.dummyChallenges'))),
+                    toggle('showTimeouts', timeoutLabel)),
+                section(t('security.twoFactor'),
+                    number('challengeAttempts', t('security.challengeAttempts')),
+                    number('challengeMinutes', t('security.challengeMinutes')),
+                    number('factorFailures', t('security.factorFailures')),
+                    number('cooldownMinutes', t('security.cooldownMinutes'))));
+        }
+        render();
+        const restore = button(t('security.restoreDefaults'), undefined, () => { Object.assign(draft, status.protectionDefaults); render(); }, 'security-action');
+        body.prepend(fields, restore);
     }
     // The network filter edits in its own dialog; saving returns to the Global tab.
     function editNetwork() {

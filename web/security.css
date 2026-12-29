@@ -56,3 +56,7 @@
 .security-login-severe .security-login-note { color: var(--warning); }
 .security-login-count { margin: 0; font-size: 12px; }
 .security-login-warning { padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--warning) 45%, transparent); border-radius: 6px; }
+.security-protection .security-limit, .security-protection .settings-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
+.security-protection .security-limit input { width: 76px; min-width: 0; flex: none; text-align: center; font-variant-numeric: tabular-nums; }
+.security-protection .security-limit span, .security-protection .settings-switch span { overflow-wrap: anywhere; }
+.security-protection .security-action { margin-top: 6px; }

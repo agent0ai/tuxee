@@ -57,7 +57,7 @@ try {
     const api = (index, path, method = 'GET', data) => contexts[index].request.fetch(base + '/api' + path, { method, data, headers: { 'X-Tuxee-CSRF': csrf[index], 'X-Tuxee-Client': 'web' } });
     for (const [path, method, data] of [
         ['/security', 'GET'], ['/security/setup', 'POST', {}], ['/security/disable', 'POST', {}],
-        ['/security/network', 'POST', { ip: '127.0.0.1' }], ['/security/network', 'PUT', { confirmDisconnect: true }],
+        ['/security/protection', 'PUT', {}], ['/security/network', 'POST', { ip: '127.0.0.1' }], ['/security/network', 'PUT', { confirmDisconnect: true }],
     ]) {
         const response = await api(1, path, method, data);
         assert.equal(response.status(), 403);
@@ -253,6 +253,8 @@ try {
     await timed.getByRole('dialog', { name: 'Security', exact: true }).locator('[name=password]').waitFor();
     await timed.close();
     const ordinary = await (await api(0, '/security')).json();
+    assert.equal(ordinary.protection, undefined);
+    assert.equal((await api(0, '/security/protection', 'PUT', {})).status(), 403);
     assert.equal(ordinary.canAdmin, false); assert.equal(ordinary.network, undefined);
     assert.equal((await api(0, '/security/network', 'PUT', { allowedNetworks: [], trustedProxies: [] })).status(), 403);
     assert.equal(await dialog.getByRole('tab', { name: 'Global', exact: true }).count(), 0);
@@ -281,12 +283,26 @@ try {
     assert.equal((await api(0, '/security')).status(), 403, 'changing a factor clears the grant');
     assert.equal((await api(0, '/files', 'POST', { operation: 'security-clear' })).status(), 400, 'internal recovery leaked through the files API');
     assert.equal((await api(0, '/logout', 'POST', {})).status(), 200);
+    const probe = await browser.newContext();
+    const submit = data => probe.request.post(base + '/api/login', { data, headers: { 'X-Tuxee-Client': 'web' } });
+    const dummy = await submit({ username: users[0].name, password: 'wrong' });
+    assert.equal(dummy.status(), 200);
+    const body = await dummy.json();
+    assert.deepEqual(Object.keys(body), ['challenge']);
+    assert.match(body.challenge, /^[a-f0-9]{64}$/);
+    for (let i = 0; i < 3; i++) {
+        const rejected = await submit({ ...body, code: codes[0] });
+        assert.equal(rejected.status(), 401);
+        assert.equal((await rejected.json()).text.key, 'app.signInFailed');
+    }
+    assert.equal((await (await probe.request.get(base + '/api/connection')).json()).authenticated, false);
+    await probe.close();
     await page.goto(base);
     await page.locator('[name=username]').fill(users[0].name); await page.locator('[name=password]').fill(users[0].password);
     await page.locator('.login-submit').click(); await page.locator('[name=code]').waitFor({ state: 'visible' });
     assert.equal((await (await contexts[0].request.get(base + '/api/connection')).json()).authenticated, false, 'first factor must not authenticate');
     assert.equal(await page.locator('[name=password]').inputValue(), '');
-    await page.locator('[name=code]').fill('bad-code'); await page.locator('.login-submit').click(); await page.locator('.login-error').filter({ hasText: 'Invalid' }).waitFor();
+    await page.locator('[name=code]').fill('bad-code'); await page.locator('.login-submit').click(); await page.locator('.login-error').filter({ hasText: 'Login failed. Check your credentials or try again later.' }).waitFor();
     assert.equal(await page.locator('.login-cancel').evaluate(button => getComputedStyle(button).backgroundColor), 'rgba(0, 0, 0, 0)');
     for (const width of [390, 320]) {
         await page.setViewportSize({ width, height: 700 }); await page.locator('.login-cancel').scrollIntoViewIfNeeded();
@@ -305,9 +321,27 @@ try {
     assert.ok(appChallenge.challenge);
     const verified = await appCodeLogin.request.post(base + '/api/login', { data: { challenge: appChallenge.challenge, code: totp(secret) }, headers: { 'X-Tuxee-Client': 'web' } });
     assert.equal(verified.status(), 200); assert.ok((await verified.json()).csrf, 'authenticator code completes login');
-    run(executable, ['security', 'unlock', '--user', users[0].name]);
-    assert.equal((await api(0, '/security/unlock', 'POST', { password: users[0].password })).status(), 200);
-    assert.equal((await (await api(0, '/security')).json()).user.enabled, false, 'CLI unlock applies live');
+    // Two challenges share one persisted cooldown. A valid unused recovery
+    // code must fail both on an exhausted challenge and during that cooldown.
+    const check = await browser.newContext();
+    const postLogin = data => check.request.post(base + '/api/login', { data, headers: { 'X-Tuxee-Client': 'web' } });
+    const prove = async () => {
+        const response = await postLogin({ username: users[0].name, password: users[0].password });
+        assert.equal(response.status(), 200);
+        const { challenge } = await response.json();
+        assert.ok(challenge);
+        return challenge;
+    };
+    const first = await prove(), next = await prove();
+    const rejected = async data => {
+        const response = await postLogin(data);
+        assert.equal(response.status(), 401);
+        assert.equal(response.headers()['set-cookie'], undefined);
+        assert.deepEqual(await response.json(), { error: 'Login failed. Check your credentials or try again later.', text: { key: 'app.signInFailed' } });
+    };
+    for (let i = 0; i < 3; i++) await rejected({ challenge: first, code: 'bad' });
+    await rejected({ challenge: first, code: codes[1] });
+    await rejected({ challenge: next, code: codes[1] });
     const adminPage = await appPage(contexts[1]); await adminPage.goto(base); await adminPage.locator('.topbar').waitFor();
     dialog = await open(adminPage, 1); await dialog.getByRole('tab', { name: 'Global', exact: true }).click();
     const global = await (await api(1, '/security')).json();
@@ -315,6 +349,58 @@ try {
     const networkButton = dialog.locator('.security-network-button');
     assert.equal(await networkButton.textContent(), 'Network filter is disabled');
     await dialog.screenshot({ path: 'test-results/security/global-sections.png' });
+    const defaults = global.protectionDefaults;
+    assert.deepEqual(global.protection, defaults);
+    const saveProtection = data => api(1, '/security/protection', 'PUT', data);
+    assert.equal((await saveProtection({ ...defaults, passwordAttempts: 0 })).status(), 422);
+    const protection = adminPage.locator('dialog[open]:has(.security-protection)');
+    const edit = dialog.locator('.security-protection-button');
+    await edit.click();
+    await protection.screenshot({ path: 'test-results/security/login-protection.png' });
+    for (const width of [320, 390, 1440]) {
+        await adminPage.setViewportSize({ width, height: 900 });
+        assert.ok(await protection.evaluate(node => node.scrollWidth <= node.clientWidth));
+    }
+    const setting = name => protection.locator(`[name=${name}]`);
+    const saveProtectionDialog = async () => {
+        await protection.getByRole('button', { name: 'Save', exact: true }).click();
+        await protection.waitFor({ state: 'hidden' });
+    };
+    assert.ok(await setting('dummyChallenges').isChecked());
+    await setting('showTimeouts').check();
+    await saveProtectionDialog();
+    await rejected({ challenge: next, code: codes[1] }); // dummy mode hides even real cooldowns
+    await edit.click();
+    await setting('dummyChallenges').uncheck();
+    const changed = { passwordAttempts: 100, challengeAttempts: 4, challengeMinutes: 6, factorFailures: 5, cooldownMinutes: 8 };
+    for (const [name, value] of Object.entries(changed)) await setting(name).fill(String(value));
+    await saveProtectionDialog();
+    assert.deepEqual((await (await api(1, '/security')).json()).protection, { ...changed, dummyChallenges: false, showTimeouts: true });
+    const waitTime = async data => {
+        const response = await postLogin(data);
+        assert.equal(response.status(), 401);
+        const { text } = await response.json();
+        assert.equal(text.key, 'backend.identity.loginAttemptLimit');
+        return text.vars.seconds;
+    };
+    const delay = await waitTime({ challenge: next, code: codes[1] });
+    assert.ok(delay > 0 && delay <= 300);
+    await rejected({ username: users[0].name, password: 'wrong' });
+    await rejected({ username: users[0].name + '-missing', password: 'wrong' });
+    assert.equal((await saveProtection({ ...defaults, showTimeouts: true, passwordAttempts: 1 })).status(), 200);
+    const ipDelay = await waitTime({ username: users[0].name, password: 'wrong' });
+    assert.ok(ipDelay > 0 && ipDelay <= 60);
+    await edit.click();
+    await protection.getByRole('button', { name: 'Restore defaults' }).click();
+    assert.equal(await setting('passwordAttempts').inputValue(), '30');
+    assert.ok(await setting('dummyChallenges').isChecked());
+    assert.equal((await (await api(1, '/security')).json()).protection.passwordAttempts, 1, 'restore only stages edits');
+    await saveProtectionDialog();
+    assert.deepEqual((await (await api(1, '/security')).json()).protection, defaults);
+    await check.close();
+    run(executable, ['security', 'unlock', '--user', users[0].name]);
+    assert.equal((await api(0, '/security/unlock', 'POST', { password: users[0].password })).status(), 200);
+    assert.equal((await (await api(0, '/security')).json()).user.enabled, false, 'CLI unlock applies live');
     await networkButton.click();
     const net = adminPage.locator('dialog[open]:has([name=allowedNetworks])'); await net.waitFor();
     for (const width of [1440, 390, 320]) {

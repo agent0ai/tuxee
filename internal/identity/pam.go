@@ -33,9 +33,13 @@ static int authenticate(const char *service, const char *user, const char *passw
     pam_handle_t *handle = NULL;
     int status = pam_start(service, user, &conv, &handle);
     if (status == PAM_SUCCESS) status = pam_authenticate(handle, PAM_DISALLOW_NULL_AUTHTOK);
-    if (status == PAM_SUCCESS) status = pam_acct_mgmt(handle, 0);
+    int denied = 0;
+    if (status == PAM_SUCCESS) {
+        status = pam_acct_mgmt(handle, 0);
+        denied = status != PAM_SUCCESS;
+    }
     if (handle) pam_end(handle, status);
-    return status;
+    return denied ? -1 : status;
 }
 static void clear_free(char *s) { if (s) { explicit_bzero(s, strlen(s)); free(s); } }
 static char *account_shell(const char *name) {
@@ -78,7 +82,9 @@ func RunAuthHelper() error {
 	defer C.free(unsafe.Pointer(s))
 	defer C.free(unsafe.Pointer(u))
 	defer C.clear_free(p)
-	if C.authenticate(s, u, p) != C.PAM_SUCCESS {
+	if status := C.authenticate(s, u, p); status == -1 {
+		return ErrAccountPolicy
+	} else if status != C.PAM_SUCCESS {
 		return i18n.New("backend.identity.authenticationFailed")
 	}
 	return nil

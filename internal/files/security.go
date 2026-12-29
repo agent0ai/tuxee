@@ -184,6 +184,13 @@ func securityOperation(ctx context.Context, request Request) (Response, error) {
 		status.RecoveryCodes = codes
 		return response, nil
 	case "security-verify":
+		policy := security.DefaultProtection()
+		if request.Protection != nil {
+			policy = *request.Protection
+			if err := policy.Validate(); err != nil {
+				return response, err
+			}
+		}
 		if !status.Enabled {
 			if request.Mode == "required" || request.Mode == "authenticator" {
 				return response, i18n.New("security.invalidCode")
@@ -192,7 +199,7 @@ func securityOperation(ctx context.Context, request Request) (Response, error) {
 		}
 		now := time.Now()
 		if now.Unix() < factor.RetryAfter {
-			return response, i18n.New("backend.identity.loginAttemptLimit", i18n.Vars{"seconds": 60})
+			return response, i18n.New("backend.identity.loginAttemptLimit", i18n.Vars{"seconds": factor.RetryAfter - now.Unix()})
 		}
 		step, valid := security.Verify(factor.Secret, request.Content, factor.LastStep, now)
 		if valid {
@@ -209,9 +216,9 @@ func securityOperation(ctx context.Context, request Request) (Response, error) {
 		}
 		if !valid {
 			factor.Failures++
-			if factor.Failures >= 5 {
+			if factor.Failures >= policy.FactorFailures {
 				factor.Failures = 0
-				factor.RetryAfter = now.Add(time.Minute).Unix()
+				factor.RetryAfter = now.Add(time.Duration(policy.CooldownMinutes) * time.Minute).Unix()
 			}
 			if err = save(); err != nil {
 				return response, err

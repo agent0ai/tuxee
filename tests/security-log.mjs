@@ -54,7 +54,7 @@ try {
 
     // Before the account ever used Tuxee, a failed login reaches only the instance log.
     assert.equal((await attempt(name, 'wrong')).status(), 401);
-    assert.equal((await attempt('no such\nuser\x1b[2J', 'wrong')).status(), 401);
+    assert.ok((await (await attempt('no such\nuser\x1b[2J', 'wrong')).json()).challenge);
     await until(() => globalLog().includes(`login.failed user="${name}"`), 'instance log line');
     await sleep(500);
     assert.equal(exec(['test', '-e', `${home}/.local`]).status, 1, 'anonymous attempts must not create files in an unused account');

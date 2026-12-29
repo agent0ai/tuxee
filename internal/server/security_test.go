@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -110,24 +109,20 @@ func TestSecondFactorChallengeHasNoSession(t *testing.T) {
 	s := New("mfa-test", nil, nil, nil, "", web.Assets())
 	r := httptest.NewRequest("POST", "http://tuxee.test/api/login", nil)
 	r.RemoteAddr = "192.0.2.1:1000"
-	w := httptest.NewRecorder()
-	s.beginSecondFactor(w, r, identity.User{Name: "alice"}, "cs")
-	var result map[string]string
-	if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
-		t.Fatal(err)
-	}
-	if len(result) != 1 || len(result["challenge"]) != 64 || len(s.logins) != 0 || w.Header().Get("Set-Cookie") != "" {
+	token := s.beginSecondFactor(r, identity.User{Name: "alice"}, "cs", security.DefaultProtection())
+	if len(token) != 64 || len(s.logins) != 0 {
 		t.Fatal("first factor granted access")
 	}
-	pending := s.pendingLogins[sha256.Sum256([]byte(result["challenge"]))]
+	pending := s.pendingLogins[sha256.Sum256([]byte(token))]
+	if d := time.Until(pending.expires); d > 2*time.Minute || d < 119*time.Second {
+		t.Fatal(d)
+	}
 	if pending.language != "cs" {
 		t.Fatal("lost login language")
 	}
 	other := httptest.NewRequest("POST", "http://tuxee.test/api/login", nil)
 	other.RemoteAddr = "192.0.2.2:1000"
-	w = httptest.NewRecorder()
-	s.completeSecondFactor(w, other, result["challenge"], "123456")
-	if w.Code != 401 || len(s.logins) != 0 {
+	if s.completeSecondFactor(httptest.NewRecorder(), other, token, "123456", security.DefaultProtection()) == nil || len(s.logins) != 0 {
 		t.Fatal("challenge moved to another client")
 	}
 }
@@ -148,25 +143,15 @@ func TestFactorLocksKeepAccountsIndependent(t *testing.T) {
 func TestSecondFactorChallengesBoundedPerAccount(t *testing.T) {
 	s := New("mfa-limit-test", nil, nil, nil, "", web.Assets())
 	r := httptest.NewRequest("POST", "http://tuxee.test/api/login", nil)
-	var first map[string]string
-	for i := range 130 {
-		w := httptest.NewRecorder()
-		s.beginSecondFactor(w, r, identity.User{UID: 1000}, "en")
-		if w.Code != 200 {
-			t.Fatalf("login %d could not start: %d", i, w.Code)
-		}
-		if i == 0 {
-			if err := json.Unmarshal(w.Body.Bytes(), &first); err != nil {
-				t.Fatal(err)
-			}
-		}
+	first := s.beginSecondFactor(r, identity.User{UID: 1000}, "en", security.DefaultProtection())
+	for range 129 {
+		s.beginSecondFactor(r, identity.User{UID: 1000}, "en", security.DefaultProtection())
 	}
-	if len(s.pendingLogins) != 4 || s.pendingLogins[sha256.Sum256([]byte(first["challenge"]))] != nil {
+	if len(s.pendingLogins) != 4 || s.pendingLogins[sha256.Sum256([]byte(first))] != nil {
 		t.Fatal("abandoned challenges were not replaced")
 	}
-	w := httptest.NewRecorder()
-	s.beginSecondFactor(w, r, identity.User{UID: 1001}, "en")
-	if w.Code != 200 {
+	s.beginSecondFactor(r, identity.User{UID: 1001}, "en", security.DefaultProtection())
+	if len(s.pendingLogins) != 5 {
 		t.Fatal("one account exhausted another account's challenges")
 	}
 }
@@ -198,5 +183,22 @@ func TestSecurityGrantOpenAndCloseWindows(t *testing.T) {
 	session.closeSecurity(now)
 	if !session.securityAuthorizedUntil.Equal(now.Add(time.Minute)) {
 		t.Fatal("closing extended a grant that was about to expire")
+	}
+}
+
+func TestCustomLoginChallengeLimits(t *testing.T) {
+	s := New("factor-policy", nil, nil, nil, "", web.Assets())
+	r := httptest.NewRequest("POST", "http://tuxee.test/api/login", nil)
+	policy := security.DefaultProtection()
+	policy.ChallengeMinutes = 6
+	policy.ChallengeAttempts = 1
+	token := s.beginSecondFactor(r, identity.User{Name: "alice"}, "en", policy)
+	pending := s.pendingLogins[sha256.Sum256([]byte(token))]
+	if d := time.Until(pending.expires); d < 359*time.Second || d > 360*time.Second {
+		t.Fatal(d)
+	}
+	pending.attempts = 1
+	if s.completeSecondFactor(httptest.NewRecorder(), r, token, "bad", policy) == nil || pending.attempts != 1 {
+		t.Fatal("exhausted challenge used")
 	}
 }

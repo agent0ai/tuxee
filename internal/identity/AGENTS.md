@@ -16,7 +16,7 @@ Passwords travel only through transient stdin to a short-lived PAM helper. Perfo
 
 # Work Guidance
 
-Use libc/NSS and PAM instead of parsing password hashes. Reject non-login shells when admitting a session. Notification delivery resolves file-worker credentials even for existing accounts with login disabled. Bound concurrent authentication at the server boundary.
+Use libc/NSS and PAM instead of parsing password hashes. Reject non-login shells when admitting a session. Notification delivery resolves file-worker credentials even for existing accounts with login disabled. The shared gate permits four concurrent PAM calls and tracks up to 1,024 resolved peers. Within a fixed minute per peer admit the instance-configured number of password submissions (default 30) across all usernames without a separate username limit, including Security unlocks. Never lock a username across peers. The auth helper reports account-policy denial separately for private auditing; keep the public error generic.
 
 # Verification
 

@@ -34,10 +34,21 @@ type auditEntry struct {
 // counter. The queue keeps anonymous requests from waiting on, or measuring,
 // work done for an existing account; a full queue drops only that account copy.
 func (s *Server) audit(r *http.Request, name string, account *identity.User, username, detail, counter string) {
-	event := security.Event{Time: time.Now(), Name: name, User: username, IP: s.clientIP(r), Detail: detail, Agent: r.UserAgent()}
 	if account != nil {
-		event.User = account.Name
+		username = account.Name
 	}
+	event := s.auditInstance(r, name, username, detail)
+	if event.User == "" {
+		return
+	}
+	select {
+	case s.audits <- auditEntry{event, account, counter}:
+	default:
+	}
+}
+
+func (s *Server) auditInstance(r *http.Request, name, username, detail string) security.Event {
+	event := security.Event{Time: time.Now(), Name: name, User: username, IP: s.clientIP(r), Detail: detail, Agent: r.UserAgent()}
 	if s.SecurityLogs != "" {
 		s.auditMu.Lock()
 		err := security.AppendLog(s.SecurityLogs, event.Time, event.String())
@@ -46,13 +57,7 @@ func (s *Server) audit(r *http.Request, name string, account *identity.User, use
 			log.Printf("security log: %v", err)
 		}
 	}
-	if event.User == "" {
-		return
-	}
-	select {
-	case s.audits <- auditEntry{event, account, counter}:
-	default:
-	}
+	return event
 }
 
 func (s *Server) deliverAudits(ctx context.Context) {

@@ -63,7 +63,9 @@ func main() {
 			}
 			return
 		case "__auth":
-			if identity.RunAuthHelper() != nil {
+			if err := identity.RunAuthHelper(); errors.Is(err, identity.ErrAccountPolicy) {
+				os.Exit(identity.AccountPolicyExit)
+			} else if err != nil {
 				os.Exit(1)
 			}
 			return

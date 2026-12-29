@@ -163,7 +163,7 @@ try {
     await page.locator('[name=username]').fill(a.name);
     await page.locator('[name=password]').fill('not-the-password');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await page.locator('.login-error').filter({ hasText: 'invalid' }).waitFor();
+    await page.locator('.login-error').filter({ hasText: 'Login failed. Check your credentials or try again later.' }).waitFor();
     check('failed PAM login');
     await login(a);
     assert.equal(await page.locator('.panel').count(), 3);

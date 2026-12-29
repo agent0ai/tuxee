@@ -108,10 +108,10 @@ func (s *Server) pruneSecurity() {
 	}
 }
 
-func (s *Server) beginSecondFactor(w http.ResponseWriter, r *http.Request, user identity.User, language string) {
+func (s *Server) beginSecondFactor(r *http.Request, user identity.User, language string, policy security.LoginProtection) string {
 	const maxPendingPerUser = 4
+	peer := s.clientIP(r)
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	now := time.Now()
 	var oldestKey [32]byte
 	var oldest time.Time
@@ -131,22 +131,24 @@ func (s *Server) beginSecondFactor(w http.ResponseWriter, r *http.Request, user 
 		delete(s.pendingLogins, oldestKey)
 	}
 	if len(s.pendingLogins) >= 128 || s.closed.Load() {
-		failure(w, 503, i18n.New("backend.identity.authenticationIsBusyTryAgainShortly"))
-		return
+		s.mu.Unlock()
+		s.audit(r, "login.busy", nil, user.Name, "challenge capacity", "")
+		return randomToken()
 	}
 	token := randomToken()
-	s.pendingLogins[sha256.Sum256([]byte(token))] = &pendingLogin{user: user, language: language, peer: s.clientIP(r), expires: time.Now().Add(5 * time.Minute)}
-	jsonResponse(w, 200, map[string]string{"challenge": token})
+	s.pendingLogins[sha256.Sum256([]byte(token))] = &pendingLogin{user: user, language: language, peer: peer, expires: now.Add(time.Duration(policy.ChallengeMinutes) * time.Minute)}
+	s.mu.Unlock()
+	return token
 }
 
-func (s *Server) completeSecondFactor(w http.ResponseWriter, r *http.Request, challenge, code string) {
+func (s *Server) completeSecondFactor(w http.ResponseWriter, r *http.Request, challenge, code string, policy security.LoginProtection) error {
+	denied := i18n.New("app.signInFailed")
 	key := sha256.Sum256([]byte(challenge))
 	s.mu.Lock()
 	pending := s.pendingLogins[key]
 	s.mu.Unlock()
 	if pending == nil {
-		failure(w, 401, i18n.New("security.challengeExpired"))
-		return
+		return denied
 	}
 	pending.mu.Lock()
 	defer pending.mu.Unlock()
@@ -155,23 +157,44 @@ func (s *Server) completeSecondFactor(w http.ResponseWriter, r *http.Request, ch
 	s.mu.Lock()
 	current := s.pendingLogins[key] == pending
 	s.mu.Unlock()
-	if !current || pending.used || time.Now().After(pending.expires) || pending.peer != s.clientIP(r) || pending.attempts >= 5 {
-		failure(w, 401, i18n.New("security.challengeExpired"))
-		return
+	reason := ""
+	switch {
+	case !current || pending.used:
+		reason = "challenge replaced or used"
+	case !time.Now().Before(pending.expires):
+		reason = "challenge expired"
+	case pending.peer != s.clientIP(r):
+		reason = "challenge IP mismatch"
+	case pending.attempts >= policy.ChallengeAttempts:
+		reason = "challenge attempts exhausted"
+	}
+	if reason != "" {
+		s.audit(r, "login.rejected", nil, pending.user.Name, reason, "")
+		return denied
 	}
 	pending.attempts++
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
-	if _, err := files.Run(ctx, pending.user, files.Request{Operation: "security-verify", Content: strings.TrimSpace(code), Mode: "required"}); err != nil {
-		s.audit(r, "login.failed", &pending.user, "", "second factor", countFailedSecondFactor)
-		failure(w, 401, err)
-		return
+	if _, err := files.Run(ctx, pending.user, files.Request{Operation: "security-verify", Content: strings.TrimSpace(code), Mode: "required", Protection: &policy}); err != nil {
+		switch i18n.Describe(err).Key {
+		case "backend.identity.loginAttemptLimit":
+			s.audit(r, "login.limited", &pending.user, "", "second factor cooldown", "")
+			if policy.ShowTimeouts && !policy.DummyChallenges {
+				return err
+			}
+		case "security.invalidCode":
+			s.audit(r, "login.failed", &pending.user, "", "second factor", countFailedSecondFactor)
+		default:
+			s.audit(r, "login.error", &pending.user, "", "factor verification unavailable", "")
+		}
+		return denied
 	}
 	pending.used = true
 	s.mu.Lock()
 	delete(s.pendingLogins, key)
 	s.mu.Unlock()
 	s.issueLogin(w, r, ctx, pending.user, pending.language)
+	return nil
 }
 
 func (s *Server) securityAdmin(ctx context.Context, user identity.User) error {
@@ -237,6 +260,14 @@ func (s *Server) securityOperation(w http.ResponseWriter, r *http.Request, sessi
 				failure(w, 422, err)
 				return
 			}
+			protection, err := s.Network.LoadProtection()
+			if err != nil {
+				failure(w, 422, err)
+				return
+			}
+			response["protection"] = protection
+			response["protectionDefaults"] = security.DefaultProtection()
+			response["protectionMaxima"] = security.ProtectionMaxima()
 			response["network"] = policy
 			if s.Network != nil {
 				response["networkRecoveryCommand"] = update.Command(s.updatePath) + " security network --clear --state '" + strings.ReplaceAll(s.Network.Directory, "'", "'\\''") + "'"
@@ -296,6 +327,28 @@ func (s *Server) securityOperation(w http.ResponseWriter, r *http.Request, sessi
 			s.audit(r, "login.revoked", &session.user, "", "ip="+revoked.clientIP, "")
 		}
 		jsonResponse(w, 200, map[string]bool{"revoked": revoked != nil})
+		return
+	}
+	if r.URL.Path == "/api/security/protection" && r.Method == "PUT" {
+		if err := s.securityAdmin(ctx, session.user); err != nil {
+			failure(w, 403, i18n.Wrap("security.adminDenied", err, i18n.Vars{"detail": i18n.Describe(err)}))
+			return
+		}
+		if s.Network == nil {
+			failure(w, 503, i18n.New("common.unavailable"))
+			return
+		}
+		policy := security.LoginProtection{DummyChallenges: true}
+		if err := decode(w, r, &policy, 2048); err != nil {
+			failure(w, 400, err)
+			return
+		}
+		if err := s.Network.SaveProtection(policy); err != nil {
+			failure(w, 422, err)
+			return
+		}
+		s.audit(r, "security.protectionChanged", &session.user, "", "", "")
+		jsonResponse(w, 200, policy)
 		return
 	}
 	if r.URL.Path == "/api/security/network" && (r.Method == "PUT" || r.Method == "POST") {
@@ -484,8 +537,13 @@ func (s *Server) unlockSecurity(w http.ResponseWriter, r *http.Request, ctx cont
 		failure(w, 400, err)
 		return
 	}
+	policy, err := s.Network.LoadProtection()
+	if err != nil {
+		failure(w, 422, err)
+		return
+	}
 	if input.Challenge == "" {
-		if _, err := s.Gate.Authenticate(ctx, s.clientIP(r), session.user.Name, []byte(input.Password)); err != nil {
+		if _, err := s.Gate.Authenticate(ctx, s.clientIP(r), session.user.Name, []byte(input.Password), policy.PasswordAttempts); err != nil {
 			s.audit(r, "security.unlockFailed", &session.user, "", "password", "")
 			failure(w, 401, err)
 			return
@@ -508,7 +566,7 @@ func (s *Server) unlockSecurity(w http.ResponseWriter, r *http.Request, ctx cont
 			failure(w, 401, i18n.New("security.challengeExpired"))
 			return
 		}
-		if _, err := files.Run(ctx, session.user, files.Request{Operation: "security-verify", Content: strings.TrimSpace(input.Code), Mode: "authenticator"}); err != nil {
+		if _, err := files.Run(ctx, session.user, files.Request{Operation: "security-verify", Content: strings.TrimSpace(input.Code), Mode: "authenticator", Protection: &policy}); err != nil {
 			s.audit(r, "security.unlockFailed", &session.user, "", "second factor", countFailedSecondFactor)
 			failure(w, 401, err)
 			return

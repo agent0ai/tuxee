@@ -98,39 +98,8 @@ type NetworkStore struct{ Directory string }
 
 func (s *NetworkStore) Load() (Network, error) {
 	value := Network{AllowedNetworks: []string{}, TrustedProxies: []string{}}
-	if s == nil {
-		return value, nil
-	}
-	file, err := os.OpenFile(filepath.Join(s.Directory, "security.json"), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if errors.Is(err, os.ErrNotExist) {
-		return value, nil
-	}
-	if err != nil {
+	if err := s.readPolicy("security.json", &value); err != nil {
 		return value, err
-	}
-	defer file.Close()
-	info, err := file.Stat()
-	if err != nil {
-		return value, err
-	}
-	if !info.Mode().IsRegular() || info.Size() > 32768 || info.Mode().Perm()&0022 != 0 || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) {
-		return value, os.ErrPermission
-	}
-	data, err := io.ReadAll(io.LimitReader(file, 32769))
-	if err != nil {
-		return value, err
-	}
-	if !strings.HasPrefix(strings.TrimSpace(string(data)), "{") {
-		return value, errors.New("invalid network policy")
-	}
-	decoder := json.NewDecoder(strings.NewReader(string(data)))
-	decoder.DisallowUnknownFields()
-	if err = decoder.Decode(&value); err != nil {
-		return value, err
-	}
-	var extra any
-	if decoder.Decode(&extra) != io.EOF {
-		return value, errors.New("invalid network policy")
 	}
 	if value.AllowedNetworks == nil {
 		value.AllowedNetworks = []string{}
@@ -138,10 +107,10 @@ func (s *NetworkStore) Load() (Network, error) {
 	if value.TrustedProxies == nil {
 		value.TrustedProxies = []string{}
 	}
-	if _, err = ParseNetworks(value.AllowedNetworks); err != nil {
+	if _, err := ParseNetworks(value.AllowedNetworks); err != nil {
 		return value, err
 	}
-	_, err = ParseNetworks(value.TrustedProxies)
+	_, err := ParseNetworks(value.TrustedProxies)
 	return value, err
 }
 
@@ -156,6 +125,48 @@ func (s *NetworkStore) Save(value Network) error {
 			*values = append(*values, prefix.String())
 		}
 	}
+	return s.writePolicy("security.json", value)
+}
+
+func (s *NetworkStore) readPolicy(name string, target any) error {
+	if s == nil {
+		return nil
+	}
+	file, err := os.OpenFile(filepath.Join(s.Directory, name), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Size() > 32768 || info.Mode().Perm()&0022 != 0 || info.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) {
+		return os.ErrPermission
+	}
+	data, err := io.ReadAll(io.LimitReader(file, 32769))
+	if err != nil {
+		return err
+	}
+	if !strings.HasPrefix(strings.TrimSpace(string(data)), "{") {
+		return errors.New("invalid security policy")
+	}
+	decoder := json.NewDecoder(strings.NewReader(string(data)))
+	decoder.DisallowUnknownFields()
+	if err = decoder.Decode(target); err != nil {
+		return err
+	}
+	var extra any
+	if decoder.Decode(&extra) != io.EOF {
+		return errors.New("invalid security policy")
+	}
+	return nil
+}
+
+func (s *NetworkStore) writePolicy(name string, value any) error {
 	data, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return err
@@ -175,7 +186,7 @@ func (s *NetworkStore) Save(value Network) error {
 	if err = file.Close(); err != nil {
 		return err
 	}
-	if err = os.Rename(file.Name(), filepath.Join(s.Directory, "security.json")); err != nil {
+	if err = os.Rename(file.Name(), filepath.Join(s.Directory, name)); err != nil {
 		return err
 	}
 	dir, err := os.Open(s.Directory)
@@ -184,7 +195,7 @@ func (s *NetworkStore) Save(value Network) error {
 	}
 	defer dir.Close()
 	if err = dir.Sync(); err != nil {
-		return fmt.Errorf("sync network policy: %w", err)
+		return fmt.Errorf("sync security policy: %w", err)
 	}
 	return nil
 }

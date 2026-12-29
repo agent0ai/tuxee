@@ -2,6 +2,7 @@ package files
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"sync"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"tuxee/internal/i18n"
 	"tuxee/internal/security"
 )
 
@@ -82,13 +84,31 @@ func TestFactorThrottlingAndDisable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for range 5 {
+	for range 3 {
 		if _, err = securityOperation(ctx, Request{Operation: "security-verify", Content: "bad"}); err == nil {
 			t.Fatal("bad code accepted")
 		}
 	}
-	if _, err = securityOperation(ctx, Request{Operation: "security-verify", Content: result.Security.RecoveryCodes[0]}); err == nil {
+	verify := Request{Operation: "security-verify", Content: result.Security.RecoveryCodes[0], Mode: "required"}
+	if _, err = securityOperation(ctx, verify); err == nil || i18n.Describe(err).Key != "backend.identity.loginAttemptLimit" {
 		t.Fatal("guess limit bypassed")
+	}
+	path := filepath.Join(os.Getenv("HOME"), ".config/tuxee/security/two-factor.json")
+	data, err := os.ReadFile(path)
+	var factor security.Factor
+	if err != nil || json.Unmarshal(data, &factor) != nil {
+		t.Fatal("missing factor")
+	}
+	if remaining := factor.RetryAfter - time.Now().Unix(); remaining < 299 || remaining > 300 {
+		t.Fatal("wrong cooldown", remaining)
+	}
+	factor.RetryAfter = time.Now().Unix() - 1
+	data, err = json.Marshal(factor)
+	if err != nil || os.WriteFile(path, data, 0600) != nil {
+		t.Fatal("expire fixture cooldown")
+	}
+	if _, err = securityOperation(ctx, verify); err != nil {
+		t.Fatal("cooldown did not expire", err)
 	}
 	if _, err = securityOperation(ctx, Request{Operation: "security-clear"}); err != nil {
 		t.Fatal(err)
@@ -117,5 +137,30 @@ func TestFactorStatusCreatesNoConfiguration(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(home); len(entries) != 0 {
 		t.Fatal("reading the factor created account configuration")
+	}
+}
+
+func TestCustomFactorProtection(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	policy := security.DefaultProtection()
+	policy.FactorFailures = 1
+	policy.CooldownMinutes = 7
+	secret := security.NewSecret()
+	enrollment, err := securityOperation(t.Context(), Request{Operation: "security-enable", Content: secret, Version: security.Code(secret, time.Now().Unix()/30)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := Request{Operation: "security-verify", Mode: "authenticator", Content: "bad", Protection: &policy}
+	if _, err := securityOperation(t.Context(), req); err == nil || i18n.Describe(err).Key != "security.invalidCode" {
+		t.Fatal(err)
+	}
+	req.Mode = "required"
+	req.Content = enrollment.Security.RecoveryCodes[0]
+	_, err = securityOperation(t.Context(), req)
+	if err == nil || i18n.Describe(err).Key != "backend.identity.loginAttemptLimit" {
+		t.Fatal("cooldown bypassed")
+	}
+	if seconds := i18n.Describe(err).Vars["seconds"].(int64); seconds < 419 || seconds > 420 {
+		t.Fatal(seconds)
 	}
 }

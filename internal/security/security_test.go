@@ -120,3 +120,42 @@ func TestPolicyPersistenceFailsClosed(t *testing.T) {
 		t.Fatal("symlink policy allowed")
 	}
 }
+
+func TestLoginProtectionPersistence(t *testing.T) {
+	dir := t.TempDir()
+	store := &NetworkStore{Directory: dir}
+	if got, err := store.LoadProtection(); err != nil || got != DefaultProtection() {
+		t.Fatal(got, err)
+	}
+	policy := LoginProtection{PasswordAttempts: 7, ChallengeAttempts: 1, ChallengeMinutes: 4, FactorFailures: 2, CooldownMinutes: 9, ShowTimeouts: true}
+	if err := store.SaveProtection(policy); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Save(Network{}); err != nil {
+		t.Fatal(err)
+	}
+	invalid := policy
+	invalid.ChallengeMinutes = 0
+	if store.SaveProtection(invalid) == nil {
+		t.Fatal("accepted zero minutes")
+	}
+	invalid = policy
+	invalid.FactorFailures = ProtectionMaxima().FactorFailures + 1
+	if store.SaveProtection(invalid) == nil {
+		t.Fatal("accepted excessive guesses")
+	}
+	reopened := &NetworkStore{Directory: dir}
+	if got, err := reopened.LoadProtection(); err != nil || got != policy {
+		t.Fatal(got, err)
+	}
+	path := filepath.Join(dir, "login-protection.json")
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0600 {
+		t.Fatal("policy not private")
+	}
+	if err := os.WriteFile(path, []byte(`{"passwordAttempts":-1}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.LoadProtection(); err == nil {
+		t.Fatal("corrupt policy accepted")
+	}
+}

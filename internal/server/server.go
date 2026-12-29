@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"html"
 	"io"
 	"io/fs"
@@ -697,50 +698,133 @@ func (s *Server) signIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = body.SetReadDeadline(time.Time{})
-	if !s.fileSlot(w) {
+	start := time.Now()
+	select {
+	case s.fileSlots <- struct{}{}:
+	default:
+		s.audit(r, "login.busy", nil, "", "file slots", "")
+		loginFailure(w)
 		return
 	}
-	defer func() { <-s.fileSlots }()
-	if input.Challenge != "" {
-		s.completeSecondFactor(w, r, input.Challenge, input.Code)
-		return
-	}
-	peer := s.clientIP(r)
-	password := []byte(input.Password)
-	input.Password = ""
-	user, err := s.Gate.Authenticate(r.Context(), peer, input.Username, password)
+	policy, err := s.Network.LoadProtection()
 	if err != nil {
-		if s.closed.Load() {
-			failure(w, http.StatusServiceUnavailable, i18n.New("backend.server.serverRestarting"))
-		} else {
-			message := i18n.Describe(err)
-			switch message.Key {
-			case "backend.identity.loginAttemptLimit":
-				s.audit(r, "login.limited", nil, input.Username, "", "")
-			case "backend.identity.authenticationIsBusyTryAgainShortly":
-			default:
-				s.audit(r, "login.failed", nil, input.Username, "password", countFailedLogins)
-				err = i18n.New("backend.identity.invalidUsernamePasswordOrAccountPolicy")
+		<-s.fileSlots
+		s.auditInstance(r, "login.error", "", "login policy unavailable")
+		loginFailure(w)
+		return
+	}
+	if input.Challenge != "" {
+		err := s.completeSecondFactor(w, r, input.Challenge, input.Code, policy)
+		<-s.fileSlots
+		if err != nil {
+			if policy.DummyChallenges {
+				waitLogin(r.Context(), start.Add(150*time.Millisecond))
 			}
 			failure(w, 401, err)
 		}
 		return
+	}
+	password := []byte(input.Password)
+	input.Password = ""
+	token := s.passwordLogin(w, r, input.Username, password, input.Language, policy)
+	<-s.fileSlots
+	if token != "" {
+		// PAM commonly delays rejected passwords. Pad both challenge paths without
+		// holding a worker slot, an account lock or the session mutex.
+		if policy.DummyChallenges {
+			waitLogin(r.Context(), start.Add(3250*time.Millisecond))
+		}
+		jsonResponse(w, 200, map[string]string{"challenge": token})
+	}
+}
+
+func waitLogin(ctx context.Context, until time.Time) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(time.Until(until)):
+	}
+}
+
+func loginFailure(w http.ResponseWriter) {
+	failure(w, http.StatusUnauthorized, i18n.New("app.signInFailed"))
+}
+
+func (s *Server) passwordLogin(w http.ResponseWriter, r *http.Request, name string, password []byte, language string, policy security.LoginProtection) string {
+	user, err := s.Gate.Authenticate(r.Context(), s.clientIP(r), name, password, policy.PasswordAttempts)
+	proved := err == nil
+	if !proved {
+		key := i18n.Describe(err).Key
+		switch key {
+		case "backend.identity.loginAttemptLimit":
+			s.audit(r, "login.limited", nil, name, "password rate limit", "")
+			if policy.ShowTimeouts {
+				failure(w, 401, err)
+				return ""
+			}
+			loginFailure(w)
+			return ""
+		case "backend.identity.authenticationIsBusyTryAgainShortly":
+			s.audit(r, "login.busy", nil, name, "authentication slots", "")
+			loginFailure(w)
+			return ""
+		case "backend.identity.invalidCredentials":
+			s.audit(r, "login.failed", nil, name, "invalid input", "")
+			loginFailure(w)
+			return ""
+		}
+		// Resolve only worker credentials, never a login identity. Audit the
+		// first step even if the client abandons the code prompt.
+		reason, counter := "password", countFailedLogins
+		if errors.Is(err, identity.ErrAccountPolicy) || key == "backend.identity.accountHasNoLoginShell" {
+			reason, counter = "account policy", ""
+		}
+		user, err = identity.LookupAccount(name)
+		if err != nil {
+			reason = "account lookup failed"
+			if i18n.Describe(err).Key == "backend.identity.accountNotFound" {
+				reason = "unknown account"
+			}
+			s.auditInstance(r, "login.failed", name, reason)
+			if policy.DummyChallenges {
+				return randomToken()
+			}
+			loginFailure(w)
+			return ""
+		}
+		s.audit(r, "login.failed", nil, name, reason, counter)
+		if !policy.DummyChallenges {
+			loginFailure(w)
+			return ""
+		}
 	}
 	unlock := s.lockFactor(user.UID)
 	defer unlock()
 	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 	defer cancel()
 	result, err := files.Run(ctx, user, files.Request{Operation: "security-status"})
-	if err != nil {
-		failure(w, 401, i18n.New("backend.identity.invalidUsernamePasswordOrAccountPolicy"))
-		return
+	if err != nil || result.Security == nil {
+		s.audit(r, "login.error", nil, name, "factor status unavailable", "")
+		if policy.DummyChallenges {
+			return randomToken()
+		}
+		loginFailure(w)
+		return ""
+	}
+	if !proved {
+		// Dummy tokens never enter the pending map, displace real challenges,
+		// invoke factor verification or change a user's cooldown.
+		if result.Security.Enabled {
+			return randomToken()
+		}
+		loginFailure(w)
+		return ""
 	}
 	if result.Security.Enabled {
 		s.audit(r, "login.password", &user, "", "second factor required", "")
-		s.beginSecondFactor(w, r, user, input.Language)
-		return
+		return s.beginSecondFactor(r, user, language, policy)
 	}
-	s.issueLogin(w, r, ctx, user, input.Language)
+	s.issueLogin(w, r, ctx, user, language)
+	return ""
 }
 
 func (s *Server) issueLogin(w http.ResponseWriter, r *http.Request, settingsCtx context.Context, user identity.User, language string) {

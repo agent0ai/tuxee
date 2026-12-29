@@ -59,9 +59,23 @@ try {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.locator('[name=username]').fill(user); await page.locator('[name=password]').fill('incorrect');
     await page.locator('.login-submit').click();
-    await page.locator('.login-error').filter({ hasText: 'invalid' }).waitFor();
+    await page.locator('.login-error').filter({ hasText: 'Login failed. Check your credentials or try again later.' }).waitFor();
     assert.equal(await page.locator('[name=password]').inputValue(), '');
     assert.equal(await page.title(), 'Tuxee');
+
+    const missing = user + '-missing';
+    await page.locator('[name=username]').fill(missing);
+    await page.locator('[name=password]').fill('incorrect');
+    await page.locator('.login-submit').click();
+    await page.locator('[name=code]').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('[name=password]').inputValue(), '');
+    const logs = run('sh', ['-c', 'cat "$1"/*.log', 'sh', state + '/state/security-logs']);
+    assert.ok(logs.split('\n').some(line => line.includes(`login.failed user="${missing}"`) && line.includes('detail="unknown account"')));
+    await page.locator('[name=code]').fill('123456');
+    await page.locator('.login-submit').click();
+    await page.locator('.login-error').filter({ hasText: publicCatalog.texts['app.signInFailed'] }).waitFor();
+    assert.deepEqual(await (await context.request.get(base + '/api/connection')).json(), { authenticated: false });
+    await page.locator('.login-cancel').click();
 
     // Seed only this disposable account, then exercise the real browser login.
     assert.equal((await context.request.post(base + '/api/login', { data: { username: user, password }, headers: { 'X-Tuxee-Client': 'web' } })).status(), 200);
