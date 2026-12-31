@@ -68,7 +68,7 @@ async function drop(target, paths) {
             if (overlay?.state === 'connected') {
                 assert.equal(overlay.label, 'Upload and paste'); assert.equal(overlay.content, '"Upload and paste"');
                 assert.notEqual(overlay.fill, 'rgba(0, 0, 0, 0)'); assert.notEqual(overlay.fill, 'transparent');
-                assert.equal(overlay.border, 'dashed'); assert.ok(overlay.z > 10); assert.equal(overlay.pointerEvents, 'none');
+                assert.equal(overlay.border, 'solid'); assert.ok(overlay.z > 10); assert.equal(overlay.pointerEvents, 'none');
             } else if (overlay) assert.equal(overlay.label, null);
         }
     }
@@ -312,6 +312,38 @@ try {
     await expectFile(fixture + '/folder-path', folderPath + '\n');
     check('terminal folder drop pastes just the uploaded root, preserving its hierarchy');
 
+    const picker = terminal.locator('[data-action=browse-shell-folder] + [data-action=upload-and-paste]');
+    const pick = async (label, paths) => {
+        await picker.click();
+        const chooser = page.waitForEvent('filechooser');
+        await page.getByRole('menuitem', { name: label, exact: true }).click();
+        const dialog = await chooser;
+        assert.ok(dialog.isMultiple());
+        await dialog.setFiles(paths);
+    };
+    await input.focus(); await page.keyboard.type(`printf '%s\\n' `);
+    const beforePick = new Set(await readdir(home + '/uploads'));
+    await pick('Files', [quoted, loose]); await done(terminal);
+    const picked = (await readdir(home + '/uploads')).filter(name => !beforePick.has(name)).map(name => home + '/uploads/' + name);
+    published.push(...picked); assert.equal(picked.length, 2);
+    const first = picked.find(path => path.includes("host's file"));
+    assert.equal(await readFile(first, 'utf8'), 'terminal bytes');
+    await page.keyboard.type(`> '${fixture}/picked-paths'`); await page.keyboard.press('Enter');
+    await expectFile(fixture + '/picked-paths', first + '\n' + picked.find(path => path !== first) + '\n');
+    check('terminal footer uploads multiple files and pastes actual quoted paths in selection order');
+
+    await page.evaluate(() => { delete window.showDirectoryPicker; });
+    await input.focus(); await page.keyboard.type(`printf '%s\\n' `);
+    const beforeFolder = new Set(await readdir(home + '/uploads'));
+    await mkdir(terminalFolder + '/nested'); await writeFile(terminalFolder + '/nested/second.txt', 'second');
+    await pick('Folder', terminalFolder); await done(terminal);
+    const roots = (await readdir(home + '/uploads')).filter(name => !beforeFolder.has(name)).map(name => home + '/uploads/' + name);
+    published.push(...roots); assert.equal(roots.length, 1);
+    assert.equal(await readFile(roots[0] + '/nested/second.txt', 'utf8'), 'second');
+    await page.keyboard.type(`> '${fixture}/picked-folder'`); await page.keyboard.press('Enter');
+    await expectFile(fixture + '/picked-folder', roots[0] + '\n');
+    check('folder picker fallback preserves nesting and pastes only the collision-resolved root');
+
     await file.getByRole('button', { name: 'Filter files', exact: true }).click();
     const filter = file.getByRole('searchbox', { name: 'Filter files' });
     await page.evaluate(() => navigator.clipboard.writeText('loose'));
@@ -393,6 +425,7 @@ try {
 
     const copiedRow = file.locator('.file-entry').filter({ has: page.locator('.file-name > span', { hasText: /^loose\.txt$/ }) });
     await drawer.fill('copied: ');
+    await file.locator('.file-list').evaluate(list => { list.scrollTop = list.scrollHeight; });
     await copiedRow.click(); await page.keyboard.press('Control+c');
     const beforeCopied = await page.evaluate(() => window.batchCount);
     await drawer.focus(); await page.keyboard.press('Control+v');
@@ -454,6 +487,7 @@ try {
     assert.equal(await drawer.inputValue(), 'keep this draft');
     assert.ok(await input.evaluate(node => document.activeElement === node));
 
+    await file.locator('.file-list').evaluate(list => { list.scrollTop = list.scrollHeight; });
     await copiedRow.click(); await page.keyboard.press('Control+c');
     const beforeRendererCopy = await page.evaluate(() => window.batchCount);
     await input.focus(); await page.keyboard.press('Shift+Insert');
@@ -516,6 +550,7 @@ try {
     await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
     await page.waitForTimeout(300);
     for (const name of [...cancelled, 'never.txt']) await assert.rejects(stat(`${fixture}/${name}`));
+    await file.locator('.file-list').evaluate(list => { list.scrollTop = list.scrollHeight; });
     await file.locator('.file-entry').filter({ hasText: 'kept.txt' }).waitFor();
     assert.equal(await readFile(fixture + '/kept.txt', 'utf8'), 'completed before cancellation');
     assert.ok(!(await readdir(fixture)).some(name => name.startsWith('.tuxee-upload-')));

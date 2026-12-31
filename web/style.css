@@ -1323,6 +1323,9 @@ h3 {
 .compact .file-footer button, .compact .terminal-footer button { min-width: 28px; min-height: 32px; }
 .compact .terminal-footer { padding-inline: 4px; gap: 2px; }
 .compact .terminal-footer > div { gap: 2px; }
+@media (max-width: 355px) {
+  .compact .terminal-footer:has([data-action=upload-and-paste]) button { min-width: 24px; }
+}
 .compact .terminal-input { font-size: 16px; }
 .compact .file-filter { font-size: 16px; }
 .compact .terminal-host > .xterm, .compact .terminal-archive pre { padding: 2px 0 0; }

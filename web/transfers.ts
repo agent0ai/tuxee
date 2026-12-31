@@ -60,7 +60,7 @@ export async function upload(path: string, file: File, signal: AbortSignal, uniq
         xhr.send(file);
     });
 }
-export type UploadSource = File | FileSystemEntry;
+export type UploadSource = File | FileSystemEntry | FileSystemDirectoryHandle;
 type UploadItem = { name: string; file?: File; children?: UploadItem[] };
 type UploadJob = { parent: string; item: UploadItem; root?: number };
 let uploadConcurrency = 4;
@@ -79,9 +79,20 @@ export async function uploadBatch(destination: string, sources: UploadSource[], 
         view.label.textContent = t("transfers.uploadProgress", { completed, total, sent: size(sent), size: size(bytes) });
         view.progress.value = bytes ? sent / bytes * 100 : total ? completed / total * 100 : 0;
     };
+    function validateName(name: string) {
+        if (!name || name === '.' || name === '..' || /[/\0]/.test(name)) throw new Error(t("transfers.invalidUploadName"));
+    }
     async function collect(source: UploadSource): Promise<UploadItem> {
         signal.throwIfAborted();
-        if (!source.name || source.name === '.' || source.name === '..' || /[/\0]/.test(source.name)) throw new Error(t("transfers.invalidUploadName"));
+        validateName(source.name);
+        if ('kind' in source && source.kind === 'directory') {
+            const children: UploadItem[] = [];
+            for await (const entry of source.values()) {
+                signal.throwIfAborted();
+                children.push(await collect(entry.kind === 'file' ? await entry.getFile() : entry));
+            }
+            return { name: source.name, children };
+        }
         if (!(source instanceof File) && source.isDirectory) {
             const children: UploadItem[] = [], reader = (source as FileSystemDirectoryEntry).createReader();
             while (true) {
@@ -115,7 +126,23 @@ export async function uploadBatch(destination: string, sources: UploadSource[], 
     }
     try {
         const items: UploadItem[] = [];
-        for (const source of sources) items.push(await collect(source));
+        // webkitdirectory exposes files with root-relative paths, not directory entries.
+        const folders = new Map<string, UploadItem[]>();
+        for (const source of sources) {
+            let parent = items, path = '';
+            if (source instanceof File && source.webkitRelativePath) {
+                for (const name of source.webkitRelativePath.split('/').slice(0, -1)) {
+                    validateName(name);
+                    path += '/' + name;
+                    let children = folders.get(path);
+                    if (!children) {
+                        children = []; folders.set(path, children); parent.push({ name, children });
+                    }
+                    parent = children;
+                }
+            }
+            parent.push(await collect(source));
+        }
         signal.throwIfAborted(); update();
         if (ensureDirectory) await api('/files', 'POST', { operation: 'mkdir', path: destination, parents: true }, signal);
         const uploaded: DraggedFile[] = [];

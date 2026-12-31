@@ -368,10 +368,21 @@ export class TerminalView implements View {
         const footer = el('div', 'terminal-footer'), left = el('div'), right = el('div');
         const browse = button(t("term.browseShellFolder"), 'FolderOpen', () => this.openPath('.'));
         browse.dataset.action = 'browse-shell-folder';
+        const upload = button(t("term.uploadAndPaste"), 'Upload', () => {
+            if (!this.canUpload() || this.display.visible) { this.notice(t("term.terminalIsNotReadyForInput")); return; }
+            const menu = el('div', 'menu-actions');
+            for (const [label, icon, folder] of [[t("common.files"), 'Upload', false], [t("files.folder"), 'FolderOpen', true]] as const) {
+                const item = button(label, icon, () => { close(); void this.pickUpload(folder, upload); });
+                item.setAttribute('role', 'menuitem'); item.append(el('span', '', label)); menu.append(item);
+            }
+            const { close } = popover(upload, menu, upload, { focusMenu: true });
+        });
+        upload.dataset.action = 'upload-and-paste';
+        upload.setAttribute('aria-haspopup', 'menu');
         left.append(toggle, previousInput, nextInput, historySeparator, text);
         const separator = el('span', 'terminal-footer-separator', '|');
         separator.setAttribute('aria-hidden', 'true');
-        right.append(button(t("term.renameTerminal"), 'Pencil', () => this.rename()), browse, this.reconnectButton, this.resetButton, separator, top, bottom);
+        right.append(button(t("term.renameTerminal"), 'Pencil', () => this.rename()), browse, upload, this.reconnectButton, this.resetButton, separator, top, bottom);
         footer.append(left, right); this.surface.append(drawerGrip, drawer, footer);
         updateScroll();
         this.rendering.setAttribute('role', 'status');
@@ -495,6 +506,24 @@ export class TerminalView implements View {
         }
         else this.term.paste(text);
         if (point && target.checkVisibility()) animateFileDrop(files, point, target);
+    }
+    private async pickUpload(folder: boolean, anchor: HTMLElement) {
+        const accept = (sources: UploadSource[]) => {
+            if (!sources.length || this.disposed) return;
+            if (!this.canUpload() || this.display.visible) { this.notice(t("term.terminalIsNotReadyForInput")); return; }
+            const rect = anchor.getBoundingClientRect();
+            void this.uploadFiles(sources, { clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 });
+        };
+        // Directory handles include empty subfolders, unlike a flat FileList.
+        if (folder && 'showDirectoryPicker' in window) {
+            try { accept([await window.showDirectoryPicker()]); }
+            catch (error) { if (!(error instanceof DOMException && error.name === 'AbortError')) this.notice(error); }
+            return;
+        }
+        const input = el('input');
+        input.type = 'file'; input.multiple = true; input.webkitdirectory = folder;
+        input.onchange = () => accept(Array.from(input.files || []));
+        input.click();
     }
     private async uploadFiles(sources: UploadSource[], point?: { clientX: number; clientY: number }) {
         const toDrawer = point ? !this.drawer.hidden : document.activeElement === this.drawer;

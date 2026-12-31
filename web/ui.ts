@@ -261,6 +261,8 @@ export function popover(anchor: HTMLElement | { x: number; y: number; opener?: H
                 left = opener.right - content.offsetWidth;
                 top = down ? opener.bottom + 4 : opener.top - content.offsetHeight - 4;
             }
+        } else if (rect && control?.closest('.terminal-footer') && rect.top >= content.offsetHeight + 8) {
+            top = rect.top - content.offsetHeight - 4;
         } else if (panel) {
             const edge = panel.closest<HTMLElement>('#app')?.dataset.panelPosition, bounds = panel.getBoundingClientRect();
             if (edge === 'left' || edge === 'right') {
