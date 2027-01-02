@@ -11,16 +11,8 @@ export function replaceTerminalOscLinks(terminal: any, provider: ILinkProvider, 
   const providers = terminal._core._linkProviderService.linkProviders;
   const original = providers[0];
   providers[0] = provider;
-  // Strip OSC's forced dashed style only from the renderer's scratch cell, preserving SGR underlines and buffer metadata.
-  const cell = terminal._core._renderService._renderer.value._rowFactory._workCell;
-  let extended = cell.extended;
-  Object.defineProperty(cell, 'extended', { configurable: true, get: () => extended, set: value => {
-    extended = value.urlId ? value.clone() : value;
-    if (value.urlId) extended.urlId = 0;
-  } });
   signal.addEventListener('abort', () => {
     if (providers[0] === provider) providers[0] = original;
-    Object.defineProperty(cell, 'extended', { configurable: true, writable: true, value: extended });
   }, { once: true });
   return original;
 }
@@ -899,6 +891,13 @@ export function checkEngineTextBounds(terminal: any): void {
 /** Keep the pinned DOM renderer's text and block geometry on the cell grid. */
 export function installTerminalMetrics(terminal: any): void {
   const renderer = terminal._core._renderService._renderer.value;
+  // Strip OSC's forced dashed style only from the renderer's scratch cell, preserving SGR underlines and buffer metadata.
+  const cell = renderer._rowFactory._workCell;
+  let extended = cell.extended;
+  Object.defineProperty(cell, 'extended', { configurable: true, get: () => extended, set: value => {
+    extended = value.urlId ? value.clone() : value;
+    if (value.urlId) extended.urlId = 0;
+  } });
   const cache = renderer._widthCache;
   let spacingUnmeasured = false;
   cache._measure = (text: string, variant: number) => {
@@ -996,15 +995,18 @@ export function onSynchronizedOutputEnd(
 /** Keep the existing DOM and scrollbar stable while a resize redraw is parsed. */
 export function installTerminalResize(terminal: any): { begin(): void; release(): void; refresh(): void } {
   const core = terminal._core, render = core._renderService;
-  const renderer = render._renderer.value, viewport = core._viewport;
+  const viewport = core._viewport;
   let held = false, synchronized = false;
   let expires = 0;
   let quiet: ReturnType<typeof setTimeout>, deadline: ReturnType<typeof setTimeout>;
-  const originals = ["renderRows", "handleResize", "clear"].map(name => {
-    const original = renderer[name];
-    renderer[name] = (...args: any[]) => { if (!held) return original.apply(renderer, args); };
-    return { name, original };
-  });
+  const bindRenderer = () => {
+    const renderer = render._renderer.value;
+    for (const name of ["renderRows", "handleResize", "clear"]) {
+      const original = renderer[name];
+      renderer[name] = (...args: any[]) => { if (!held) return original.apply(renderer, args); };
+    }
+  };
+  bindRenderer();
   const sync = viewport._sync;
   viewport._sync = (...args: any[]) => { if (!held) return sync.apply(viewport, args); };
   const present = (force = false) => {
@@ -1055,7 +1057,6 @@ export function installTerminalResize(terminal: any): { begin(): void; release()
   }));
   core._register({ dispose() {
     clearTimeout(quiet); clearTimeout(deadline); stop();
-    for (const { name, original } of originals) renderer[name] = original;
     for (const { name, original } of scrolling) viewport[name] = original;
     viewport._sync = sync;
   } });
@@ -1069,7 +1070,21 @@ export function installTerminalResize(terminal: any): { begin(): void; release()
       if (!terminal.element.checkVisibility()) return;
       // A visible footer can receive clicks even if xterm missed its visibility transition.
       if (render._isPaused) render._handleIntersectionChange({ isIntersecting: true });
-      // Remeasure cells and invalidate glyph widths even at unchanged pixel dimensions.
+      // Replace the DOM renderer, not the parser, input handlers or scrollback.
+      // setRenderer disposes the previous rows, styles and glyph cache.
+      const previous = render._renderer.value;
+      const renderer = core._createRenderer();
+      if (terminal.modes.synchronizedOutputMode) {
+        // Keep the last complete frame until the application finishes its redraw.
+        previous._rowElements.forEach((row: HTMLElement, i: number) => {
+          renderer._rowElements[i]?.replaceChildren(...row.childNodes);
+        });
+      }
+      render.setRenderer(renderer);
+      installTerminalMetrics(terminal);
+      guardTerminalPaint(terminal);
+      bindRenderer();
+      if (terminal.textarea === document.activeElement) renderer.handleFocus();
       render.handleDevicePixelRatioChange();
       expires = 0;
       present(true);
@@ -1077,17 +1092,28 @@ export function installTerminalResize(terminal: any): { begin(): void; release()
   };
 }
 
+function guardTerminalPaint(terminal: any): void {
+  const render = terminal._core._renderService, renderer = render._renderer.value;
+  // Focus, selection and buffer switches bypass xterm's normal refresh queue.
+  // Never paint a partially erased synchronized frame through these paths.
+  for (const name of ["renderRows", "clear"]) {
+    const original = renderer[name];
+    renderer[name] = (...args: any[]) => {
+      if (render._isPaused || terminal.modes.synchronizedOutputMode) {
+        terminal.refresh(0, terminal.rows - 1);
+        return;
+      }
+      return original.apply(renderer, args);
+    };
+  }
+}
+
 // Query responses originate synchronously in xterm's parser. Suppress only that
 // origin in a view: keyboard, paste, focus, and mouse events outside parsing keep
 // their ordinary xterm encoding. The canonical headless owner answers queries.
 export function installTerminalView(terminal: any): void {
-  const render = terminal._core._renderService, renderer = render._renderer.value;
-  const renderRows = renderer.renderRows.bind(renderer);
-  // Selection and focus refreshes can bypass xterm's visibility check.
-  renderer.renderRows = (...args: any[]) => {
-    if (render._isPaused) { render._needsFullRefresh = true; return; }
-    return renderRows(...args);
-  };
+  const render = terminal._core._renderService;
+  guardTerminalPaint(terminal);
   const theme = terminal._core._themeService;
   // Whole rows leave spare pixels; paint the entire surface with the active palette.
   const paintBackground = () => terminal.element.style.backgroundColor = theme.colors.background.css;

@@ -797,9 +797,10 @@ for i in range(2):
     const beforeReconnect = connections;
     await page.evaluate(() => {
         window.previousSocket = view.socket;
-        // Simulate a missed visibility transition with an empty DOM but intact scrollback.
+        // A detached row tree cannot be repaired by painting into the same renderer.
+        window.oldRows = document.querySelector('.xterm-rows');
         view.term._core._renderService._isPaused = true;
-        for (const row of document.querySelectorAll('.xterm-rows > div')) row.replaceChildren();
+        oldRows.replaceChildren();
     });
     assert.equal(await page.locator('.xterm-rows').textContent(), '');
     await page.getByRole('button', {name:'Reconnect terminal', exact:true}).click();
@@ -807,6 +808,7 @@ for i in range(2):
     assert.equal(await rendering.count(), 0, 'reconnect does not cover a painted terminal');
     assert.equal(await page.locator('[data-action=reconnect-terminal]').getAttribute('aria-busy'), 'true');
     assert.equal(await page.locator('[data-action=reconnect-terminal]').getAttribute('title'), 'Loading...');
+    assert.equal(await page.evaluate(() => oldRows.isConnected), false, 'manual reconnect replaces the broken renderer');
     assert.equal(await page.locator('.xterm-rows').textContent(), beforeSnapshot.text, 'last frame stays visible while waiting for the replacement snapshot');
     await page.waitForFunction(() => previousSocket.readyState === WebSocket.CLOSED && view.socket !== previousSocket);
     await drawer.focus(); await page.keyboard.press('Enter');
