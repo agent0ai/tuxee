@@ -324,6 +324,22 @@ try {
         const p = ws.panels.find(p => !p.minimized && x >= p.x && x < p.x + p.w && y >= p.y && y < p.y + p.h);
         return p?.id === incoming ? 'D' : p?.id === 'shell' ? 'C' : p?.id || ' ';
     }).join('')).join('\n');
+    // Release at the left crossing without a final move inside its 32px snap band.
+    const cdp = await context.newCDPSession(page);
+    for (const source of [title('D'), page.locator('.add-panel[data-kind=files]')]) {
+        await fixture([workspace('origin', [panel('A', 0, 1, 1, 1), shell(), panel('D', 0, 0, 1, 1, { minimized: true })])]);
+        const grid = await page.locator('.board:not([inert]) .grid-stack').boundingBox();
+        const x = Math.round(grid.x + grid.width / 4), y = Math.round(grid.y + grid.height / 2);
+        await source.hover(); await page.mouse.down();
+        await page.mouse.move(x, y - 36, { steps: 10 });
+        await cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', x, y, clickCount: 1 });
+        await settled();
+        const result = await current();
+        assert.equal(sketch(result, result.active), 'DDCC\nDDCC');
+        assert.ok(result.panels.find(p => p.id === 'A').minimized);
+        await assertGrid(result);
+    }
+    await cdp.detach();
     for (const [name, x, y, expected, hidden] of [
         ['left', .005, .5, 'DDCC\nDDCC', ['A', 'B']],
         ['bottom-left', .25, .75, 'ABCC\nDDCC', []],

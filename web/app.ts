@@ -882,11 +882,19 @@ function beginDrag(event: PointerEvent, kind: Kind, existing?: Panel, favorite?:
     document.addEventListener('keydown', key => { if (key.key === 'Escape') { key.preventDefault(); finish(true); } }, { capture: true, signal: events.signal });
     pointerEvents.addEventListener('pointercancel', () => finish(true), { signal: events.signal });
     pointerEvents.addEventListener('lostpointercapture', lost => { if (lost.target === trigger) finish(true); }, { signal: events.signal });
-    pointerEvents.addEventListener('pointerup', () => finish(), { signal: events.signal });
+    let lastX: number, lastY: number;
+    pointerEvents.addEventListener('pointerup', (up: PointerEvent) => {
+        if (up.pointerId !== event.pointerId) return;
+        // A quick release can cross a snap boundary after the last pointermove.
+        if (active && (up.clientX !== lastX || up.clientY !== lastY)) updateDrag(up);
+        finish();
+    }, { signal: events.signal });
     window.addEventListener('blur', () => finish(true), { signal: events.signal });
     window.addEventListener('resize', () => finish(true), { signal: events.signal });
-    pointerEvents.addEventListener('pointermove', (move: PointerEvent) => {
+    pointerEvents.addEventListener('pointermove', updateDrag, { signal: events.signal });
+    function updateDrag(move: PointerEvent) {
         if (move.pointerId !== event.pointerId) return;
+        lastX = move.clientX; lastY = move.clientY;
         const dx = move.clientX - startX, dy = move.clientY - startY;
         if (!active && Math.hypot(dx, dy) < 5) return;
         if (!active && bar && move.defaultPrevented) return; // Tab reordering owns the bar and its overflow, including the gap.
@@ -957,7 +965,7 @@ function beginDrag(event: PointerEvent, kind: Kind, existing?: Panel, favorite?:
             ? parseFloat(getComputedStyle(value.board).getPropertyValue('--board-padding')) : 0;
         const width = (grid.width - 2 * inset) / ws.columns, height = (grid.height - 2 * inset) / ws.rows;
         showPreview(value.gridEl, { x: inset + rect.x * width, y: inset + rect.y * height, w: rect.w * width, h: rect.h * height }, 'empty', !layout);
-    }, { signal: events.signal });
+    }
 }
 function rearrangeWorkspace() {
     if (!mounted) return;
